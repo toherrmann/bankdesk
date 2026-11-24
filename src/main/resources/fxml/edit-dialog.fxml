@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.SVGPath?>
+
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="de.bankdesk.ui.EditDialogController"
+            prefWidth="560">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css"/>
+    </stylesheets>
+
+    <center>
+        <VBox spacing="16">
+            <padding>
+                <Insets top="28" right="28" bottom="24" left="28"/>
+            </padding>
+
+            <Label fx:id="titleLabel" styleClass="dialog-title"/>
+
+            <VBox spacing="6">
+                <Label text="Name" styleClass="field-label-strong"/>
+                <TextField fx:id="nameField" promptText="z. B. Musterbank Girokonto"/>
+            </VBox>
+
+            <VBox spacing="6">
+                <Label text="BLZ" styleClass="field-label-strong"/>
+                <TextField fx:id="bankCodeField" promptText="8 Ziffern, z. B. 100 000 00"/>
+            </VBox>
+
+            <VBox spacing="6">
+                <Label text="Benutzerkennung" styleClass="field-label-strong"/>
+                <TextField fx:id="userIdField"/>
+            </VBox>
+
+            <VBox spacing="6">
+                <Label text="FinTS-URL" styleClass="field-label-strong"/>
+                <TextField fx:id="fintsUrlField" promptText="https://…"/>
+                <Label text="Adresse des FinTS-Servers deiner Bank (PIN/TAN)." styleClass="hint"/>
+            </VBox>
+
+            <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" visible="false" managed="false"/>
+
+            <HBox styleClass="info-box" alignment="TOP_LEFT">
+                <SVGPath styleClass="icon-lock"
+                         content="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7 M5 7h6a1.5 1.5 0 0 1 1.5 1.5v4A1.5 1.5 0 0 1 11 14H5a1.5 1.5 0 0 1-1.5-1.5v-4A1.5 1.5 0 0 1 5 7z"/>
+                <Label styleClass="info-text" wrapText="true" HBox.hgrow="ALWAYS"
+                       text="PIN und TAN werden hier nicht abgefragt und nicht gespeichert."/>
+            </HBox>
+        </VBox>
+    </center>
+
+    <bottom>
+        <HBox styleClass="dialog-buttons">
+            <Button text="Abbrechen" cancelButton="true" onAction="#onCancel"/>
+            <Button text="Speichern" defaultButton="true" styleClass="primary" onAction="#onSave"/>
+        </HBox>
+    </bottom>
+
+</BorderPane>

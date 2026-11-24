@@ -1,0 +1,14 @@
+.gradle/
+build/
+out/
+.idea/
+*.iml
+.vscode/
+
+# Lokale Daten und Zugangsdaten niemals committen
+data/
+*.mv.db
+*.trace.db
+*.passport
+*.env
+application-local.properties
