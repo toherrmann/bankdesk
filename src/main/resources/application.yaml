@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: bankdesk
+  main:
+    web-application-type: none
+    headless: false
+
+# H2 als Datei-Datenbank im Ordner ./data (lokal, nicht im Repository)
+  datasource:
+    url: jdbc:h2:file:./data/bankdesk;AUTO_SERVER=FALSE
+    username: bankdesk
+    password: ${BANKDESK_DB_PASSWORD:change-me}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
