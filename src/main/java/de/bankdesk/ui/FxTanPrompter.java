@@ -34,6 +34,11 @@ public class FxTanPrompter implements TanPrompter {
         return onFxThread(() -> dialogs.askTan(owner(), challenge));
     }
 
+    @Override
+    public Optional<String> askPhotoTan(String challenge, byte[] image) {
+        return onFxThread(() -> dialogs.askPhotoTan(owner(), challenge, image));
+    }
+
     /** Führt die Aktion im JavaFX-Thread aus und wartet auf das Ergebnis. */
     private static <T> T onFxThread(Supplier<T> action) {
         if (Platform.isFxApplicationThread()) {

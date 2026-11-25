@@ -8,8 +8,8 @@ Es wurde Claude benutzt.
 
 ## Technik
 
-- Java 25, Gradle (Kotlin DSL)
-- JavaFX 25 (UI)
+- Java 27, Gradle (Kotlin DSL)
+- JavaFX 27 (UI)
 - Spring Boot 4 (Dependency Injection, Spring Data JPA)
 - H2 (lokale Datei-Datenbank unter `./data`)
 - hbci4j (FinTS/HBCI-Anbindung, LGPL 2.1)

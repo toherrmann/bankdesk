@@ -94,7 +94,7 @@ public class FinTsBankConnector implements BankConnector {
                 Konto konto = findAccount(passport, iban);
 
                 handle = new HBCIHandler(HBCIVersion.HBCI_300.getId(), passport);
-                HBCIJob umsatzJob = handle.newJob("KUmsAll");
+                HBCIJob<?> umsatzJob = handle.newJob("KUmsAll");
                 umsatzJob.setParam("my", konto);
                 if (since != null) {
                     umsatzJob.setParam("startdate", Date.valueOf(since));

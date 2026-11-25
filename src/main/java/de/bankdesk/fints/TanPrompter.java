@@ -18,6 +18,12 @@ public interface TanPrompter {
     /** Fragt eine TAN ab. {@code challenge} ist der Hinweistext der Bank. */
     Optional<String> askTan(String challenge);
 
+    /**
+     * Fragt eine TAN zu einer Grafik ab (photoTAN oder QR-TAN). {@code image} sind die
+     * Bilddaten (z. B. PNG), {@code challenge} ist der Hinweistext der Bank.
+     */
+    Optional<String> askPhotoTan(String challenge, byte[] image);
+
     /** Eine Auswahloption: {@code code} geht an die Bank zurück, {@code label} sieht der Benutzer. */
     record Choice(String code, String label) {
         @Override

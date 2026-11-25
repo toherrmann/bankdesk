@@ -64,6 +64,17 @@ public class DialogService {
         return controller.getTan();
     }
 
+    /** Fragt eine TAN zu einer photoTAN- oder QR-Grafik ab. Leer = abgebrochen. */
+    public Optional<String> askPhotoTan(Window owner, String challenge, byte[] image) {
+        FXMLLoader loader = loader("/fxml/phototan-dialog.fxml");
+        Parent root = load(loader);
+        PhotoTanDialogController controller = loader.getController();
+        controller.init(challenge, image);
+
+        showAndWait(owner, root, "TAN-Abfrage");
+        return controller.getTan();
+    }
+
     /** Auswahl aus einer Liste (z. B. TAN-Verfahren). Leer = abgebrochen. */
     public Optional<TanPrompter.Choice> choose(Window owner, String title, String message,
                                                List<TanPrompter.Choice> options) {

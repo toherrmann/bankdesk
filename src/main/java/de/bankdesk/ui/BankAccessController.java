@@ -25,11 +25,11 @@ import org.springframework.stereotype.Component;
 import java.util.Arrays;
 
 /**
- * Controller für {@code fxml/main.fxml}. Wird von Spring erzeugt (siehe
+ * Controller für {@code fxml/bankaccess.fxml}. Wird von Spring erzeugt (siehe
  * {@code FxApplication}), daher funktioniert Konstruktor-Injection.
  */
 @Component
-public class MainController {
+public class BankAccessController {
 
     private final BankAccessRepository accessRepository;
     private final BankConnector connector;
@@ -57,9 +57,9 @@ public class MainController {
 
     @FXML private Label countLabel;
 
-    public MainController(BankAccessRepository accessRepository,
-                          BankConnector connector,
-                          DialogService dialogs) {
+    public BankAccessController(BankAccessRepository accessRepository,
+                                BankConnector connector,
+                                DialogService dialogs) {
         this.accessRepository = accessRepository;
         this.connector = connector;
         this.dialogs = dialogs;

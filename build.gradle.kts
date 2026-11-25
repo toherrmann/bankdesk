@@ -13,7 +13,7 @@ val hbci4jVersion = "4.1.8"
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
+        languageVersion = JavaLanguageVersion.of(27)
     }
 }
 
@@ -22,7 +22,7 @@ repositories {
 }
 
 javafx {
-    version = "26.0.2"
+    version = "27.0.1.1"
     modules = listOf("javafx.controls", "javafx.fxml")
 }
 
