@@ -1,8 +1,10 @@
 # BankDesk
 
-Open-Source-Desktop-Anwendung fuer Online-Banking (Kontostand und Umsaetze) in Java.
+Open-Source-Desktop-Anwendung für Online-Banking (Kontostand und Umsaetze vorerst) in Java.
+Die Implementierung basiert auf dem hbci4j-Projekt (Dank an Olaf Willuhn und die hbci4j-Community).
+Es wurde Claude benutzt. 
 
-**Status:** fruehes Geruest, Bankanbindung ist teilweise umgesetzt (Verbindungstest und Umsatzabruf), aber noch nicht gegen echte Banken validiert.
+**Status:** fruehes Geruest, Bankanbindung ist teilweise umgesetzt (Verbindungstest und Umsatzabruf), aber noch nicht gegen echte Banken validiert. 
 
 ## Technik
 
