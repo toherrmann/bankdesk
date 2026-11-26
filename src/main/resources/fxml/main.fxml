@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ProgressIndicator?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<!-- Hauptfenster: Kopfzeile, Tabs (Bank-Zugänge, Umsätze), Statusleiste mit Fortschritt -->
+<BorderPane prefHeight="820.0" prefWidth="1440.0" xmlns="http://javafx.com/javafx/27.0.1.1"
+            xmlns:fx="http://javafx.com/fxml/1" fx:controller="de.bankdesk.ui.MainController">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css" />
+    </stylesheets>
+
+    <top>
+        <HBox alignment="CENTER_LEFT" styleClass="app-header">
+            <VBox spacing="2">
+                <Label styleClass="app-title" text="BankDesk" />
+                <Label styleClass="app-subtitle" text="Online-Banking auf dem eigenen Rechner" />
+            </VBox>
+            <Region HBox.hgrow="ALWAYS" />
+            <Label fx:id="modeLabel" styleClass="mode-badge" />
+        </HBox>
+    </top>
+
+    <center>
+        <TabPane fx:id="tabs" tabClosingPolicy="UNAVAILABLE">
+            <Tab fx:id="accessTab" text="Bank-Zugänge">
+                <fx:include fx:id="bankAccess" source="bankaccess.fxml" />
+            </Tab>
+            <Tab fx:id="bookingsTab" text="Umsätze">
+                <fx:include fx:id="bookings" source="bookings.fxml" />
+            </Tab>
+        </TabPane>
+    </center>
+
+    <bottom>
+        <HBox alignment="CENTER_LEFT" spacing="10" styleClass="footer">
+            <ProgressIndicator fx:id="progress" maxHeight="16" maxWidth="16" visible="false" managed="false" />
+            <Label fx:id="statusLabel" />
+            <Region HBox.hgrow="ALWAYS" />
+            <Label text="Daten lokal gespeichert" />
+        </HBox>
+    </bottom>
+
+</BorderPane>

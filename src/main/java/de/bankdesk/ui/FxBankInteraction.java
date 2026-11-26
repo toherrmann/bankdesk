@@ -1,6 +1,7 @@
 package de.bankdesk.ui;
 
-import de.bankdesk.fints.TanPrompter;
+import de.bankdesk.bank.BankInteraction;
+import de.bankdesk.bank.PayeeCheck;
 import javafx.application.Platform;
 import javafx.stage.Window;
 import org.springframework.stereotype.Component;
@@ -12,15 +13,15 @@ import java.util.concurrent.ExecutionException;
 import java.util.function.Supplier;
 
 /**
- * Zeigt die Rückfragen der FinTS-Bibliothek als Dialoge an. Die Bibliothek ruft von einem
+ * Zeigt die Rückfragen der Bank als Dialoge an. Die Bankanbindung ruft von einem
  * Arbeits-Thread aus auf und wartet; die Dialoge laufen im JavaFX-Thread.
  */
 @Component
-public class FxTanPrompter implements TanPrompter {
+public class FxBankInteraction implements BankInteraction {
 
     private final DialogService dialogs;
 
-    public FxTanPrompter(DialogService dialogs) {
+    public FxBankInteraction(DialogService dialogs) {
         this.dialogs = dialogs;
     }
 
@@ -37,6 +38,16 @@ public class FxTanPrompter implements TanPrompter {
     @Override
     public Optional<String> askPhotoTan(String challenge, byte[] image) {
         return onFxThread(() -> dialogs.askPhotoTan(owner(), challenge, image));
+    }
+
+    @Override
+    public boolean confirmPayee(PayeeCheck check) {
+        return onFxThread(() -> dialogs.confirmPayee(owner(), check));
+    }
+
+    @Override
+    public boolean confirmDecoupled(String message) {
+        return onFxThread(() -> dialogs.confirmDecoupled(owner(), message));
     }
 
     /** Führt die Aktion im JavaFX-Thread aus und wartet auf das Ergebnis. */

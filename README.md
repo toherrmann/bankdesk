@@ -4,7 +4,7 @@ Open-Source-Desktop-Anwendung für Online-Banking (Kontostand und Umsaetze vorer
 Die Implementierung basiert auf dem hbci4j-Projekt (Dank an Olaf Willuhn und die hbci4j-Community).
 Es wurde Claude benutzt. 
 
-**Status:** fruehes Geruest, Bankanbindung ist teilweise umgesetzt (Verbindungstest und Umsatzabruf), aber noch nicht gegen echte Banken validiert. 
+**Status:** Konten/Salden, Umsatzansicht mit Filter und Überweisungen sind gegen eine Mock-Bank umgesetzt. Die FinTS-Anbindung ist noch nicht gegen echte Banken validiert. Details: `docs/architektur.md`.
 
 ## Technik
 
@@ -17,8 +17,9 @@ Es wurde Claude benutzt.
 ## Starten
 
 ```
-gradle wrapper      # einmalig, erzeugt gradlew
-./gradlew bootRun
+./gradlew bootRun                                          # mit Mock-Bank (Testdaten)
+./gradlew bootRun --args='--spring.profiles.active=fints'  # mit echter FinTS-Anbindung
+./gradlew test                                             # Tests (TestFX-Tests brauchen ein Display)
 ```
 
 ## Aufbau
@@ -27,10 +28,11 @@ gradle wrapper      # einmalig, erzeugt gradlew
 de.bankdesk
  |- BankDeskApplication   Einstieg (startet JavaFX)
  |- FxApplication         startet den Spring-Kontext und das Hauptfenster
- |- ui                    JavaFX-Controller, DialogService (FXML unter resources/fxml, Stylesheet unter resources/css)
- |- domain                JPA-Entitaeten (BankAccess, Account, BookingEntry)
- |- repo                  Spring-Data-Repositories
- |- fints                 BankConnector-Interface + FinTS-Implementierung (hbci4j)
+ |- ui                    JavaFX-Controller, Dialoge, BankTaskRunner (FXML unter resources/fxml, Stylesheet unter resources/css)
+ |- service               Fachlogik: Zugänge, Kontenabruf, Umsätze/Filter, Überweisungen
+ |- domain                JPA-Entitaeten (BankAccess, Account, BookingEntry, Transfer), Iban, Amounts
+ |- repo                  Spring-Data-Repositories (Schema über Flyway, resources/db/migration)
+ |- bank                  BankConnector-Interface; bank.fints (hbci4j), bank.mock (Testdaten)
 ```
 
 ## Sicherheit
@@ -44,7 +46,7 @@ de.bankdesk
 
 - FinTS-Verbindungstest gegen eine echte Bank pruefen (mit "UNGEPRUEFT" markierte Annahmen in `FinTsBankConnector` und `BankDeskHbciCallback`)
 - Umsatzabruf gegen echte Banken pruefen (insb. Datenmapping nach `BookingEntry`), Produktregistrierung bei der DK
-- photoTAN, QR-TAN und decoupled-Verfahren (derzeit nicht bzw. nur eingeschraenkt unterstuetzt)
+- photoTAN, QR-TAN, decoupled-Verfahren und Empfängerprüfung gegen echte Banken prüfen
 - FinTS-URL anhand der BLZ vorschlagen (Bankliste von hbci4j)
 - Datenbankverschluesselung
 - Lizenz waehlen (hbci4j ist LGPL 2.1, das ist bei der Wahl zu beachten)

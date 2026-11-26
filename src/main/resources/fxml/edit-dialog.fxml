@@ -57,7 +57,7 @@
     <bottom>
         <HBox styleClass="dialog-buttons">
             <Button text="Abbrechen" cancelButton="true" onAction="#onCancel"/>
-            <Button text="Speichern" defaultButton="true" styleClass="primary" onAction="#onSave"/>
+            <Button fx:id="saveButton" text="Speichern" defaultButton="true" styleClass="primary" onAction="#onSave"/>
         </HBox>
     </bottom>
 

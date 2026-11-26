@@ -32,11 +32,14 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-configuration-processor")
 
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("com.github.hbci4j:hbci4j-core:$hbci4jVersion")
 
     runtimeOnly("com.h2database:h2")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
+    testImplementation("org.testfx:testfx-junit5:4.0.18")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -46,4 +49,6 @@ springBoot {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // JavaFX lädt native Bibliotheken (TestFX-Tests öffnen echte Fenster, brauchen also ein Display)
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
 }

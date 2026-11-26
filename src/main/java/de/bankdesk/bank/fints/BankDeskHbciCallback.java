@@ -1,10 +1,17 @@
-package de.bankdesk.fints;
+package de.bankdesk.bank.fints;
 
+import de.bankdesk.bank.BankInteraction;
+import de.bankdesk.bank.BankLogin;
+import de.bankdesk.bank.PayeeCheck;
+import de.bankdesk.bank.UserCancelledException;
+import org.kapott.hbci.GV_Result.GVRVoP;
 import org.kapott.hbci.callback.AbstractHBCICallback;
 import org.kapott.hbci.exceptions.HBCI_Exception;
 import org.kapott.hbci.manager.MatrixCode;
 import org.kapott.hbci.manager.QRCode;
+import org.kapott.hbci.passport.AbstractHBCIPassport;
 import org.kapott.hbci.passport.HBCIPassport;
+import org.kapott.hbci.passport.HBCIPassportInternal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -14,8 +21,8 @@ import java.util.List;
 
 /**
  * Beantwortet die Rückfragen von hbci4j (Aufbau nach dem offiziellen Beispiel
- * {@code UmsatzAbrufPinTan}). Zugangsdaten kommen aus dem {@link BankConnector.BankLogin},
- * TAN-Verfahren und TANs über den {@link TanPrompter}.
+ * {@code UmsatzAbrufPinTan}). Zugangsdaten kommen aus dem {@link BankLogin}, TAN-Verfahren,
+ * TANs und Bestätigungen über die {@link BankInteraction}.
  *
  * <p>Die PIN wird nie geloggt. Es werden nur Meldungen der Stufen Fehler/Warnung weitergegeben.
  */
@@ -23,12 +30,24 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
 
     private static final Logger LOG = LoggerFactory.getLogger(BankDeskHbciCallback.class);
 
-    private final BankConnector.BankLogin login;
-    private final TanPrompter prompter;
+    private final BankLogin login;
+    private final BankInteraction prompter;
+    private final boolean transfer;
+    private String chosenTanMethod;
 
-    BankDeskHbciCallback(BankConnector.BankLogin login, TanPrompter prompter) {
+    /**
+     * @param transfer {@code true}, wenn die Sitzung eine Überweisung ausführt. Nur dann darf der
+     *                 Benutzer eine Namensabweichung bei der Empfängerprüfung bestätigen.
+     */
+    BankDeskHbciCallback(BankLogin login, BankInteraction prompter, boolean transfer) {
         this.login = login;
         this.prompter = prompter;
+        this.transfer = transfer;
+    }
+
+    /** Das in dieser Sitzung verwendete TAN-Verfahren (Code), falls eines abgefragt wurde. */
+    String chosenTanMethod() {
+        return chosenTanMethod;
     }
 
     @Override
@@ -43,12 +62,11 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
             case NEED_PT_TAN -> answer(retData, askTan(msg));
             case NEED_PT_PHOTOTAN -> answer(retData, askPhotoTan(msg, retData.toString()));
             case NEED_PT_QRTAN -> answer(retData, askQrTan(msg, retData.toString()));
-            case NEED_PT_DECOUPLED -> {
-                // Bestätigung in der Banking-App: hbci4j wartet selbst, hier ist nichts zu liefern.
-            }
-            // Empfängerprüfung betrifft nur Überweisungen. Eine Namensabweichung wird nie
-            // automatisch bestätigt (das Beispiel setzt hier "true" als Platzhalter).
-            case HAVE_VOP_RESULT -> answer(retData, Boolean.toString(false));
+            // Freigabe in der Banking-App: Hinweis zeigen, nach Bestätigung fragt hbci4j den Status ab.
+            case NEED_PT_DECOUPLED -> confirmDecoupled(msg);
+            // Empfängerprüfung: Bei Abrufen wird eine Namensabweichung nie bestätigt (das Beispiel
+            // setzt hier "true" als Platzhalter). Bei Überweisungen entscheidet der Benutzer.
+            case HAVE_VOP_RESULT -> answer(retData, Boolean.toString(transfer && confirmPayee(passport, msg)));
             case HAVE_ERROR -> LOG.warn("FinTS-Fehler: {}", msg);
             default -> {
                 // Übrige Rückfragen werden nicht beantwortet.
@@ -73,29 +91,35 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
 
     private String chooseTanMethod(String rawOptions) {
         // UNGEPRÜFT: Annahme, dass hbci4j die Verfahren als "Code:Name|Code:Name" liefert.
-        List<TanPrompter.Choice> options = parseOptions(rawOptions, true);
+        List<BankInteraction.Choice> options = parseOptions(rawOptions, true);
         if (options.isEmpty()) {
             return ""; // wie im Beispiel: Standardverfahren der Bank
         }
+        String code;
         if (options.size() == 1) {
-            return options.get(0).code();
+            code = options.getFirst().code();
+        } else if (options.stream().anyMatch(o -> o.code().equals(login.preferredTanMethod()))) {
+            code = login.preferredTanMethod();
+        } else {
+            code = prompter.choose("TAN-Verfahren", "Welches TAN-Verfahren möchtest du verwenden?", options)
+                    .map(BankInteraction.Choice::code)
+                    .orElseThrow(UserCancelledException::new);
         }
-        return prompter.choose("TAN-Verfahren", "Welches TAN-Verfahren möchtest du verwenden?", options)
-                .map(TanPrompter.Choice::code)
-                .orElseThrow(UserCancelledException::new);
+        chosenTanMethod = code;
+        return code;
     }
 
     private String chooseTanMedium(String rawOptions) {
         // UNGEPRÜFT: Annahme "Name|Name"; die Antwort ist der Name des Mediums.
-        List<TanPrompter.Choice> options = parseOptions(rawOptions, false);
+        List<BankInteraction.Choice> options = parseOptions(rawOptions, false);
         if (options.isEmpty()) {
             return "";
         }
         if (options.size() == 1) {
-            return options.get(0).code();
+            return options.getFirst().code();
         }
         return prompter.choose("TAN-Medium", "Welches TAN-Medium möchtest du verwenden?", options)
-                .map(TanPrompter.Choice::code)
+                .map(BankInteraction.Choice::code)
                 .orElseThrow(UserCancelledException::new);
     }
 
@@ -132,8 +156,46 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
         return prompter.askPhotoTan(text, image).orElseThrow(UserCancelledException::new);
     }
 
-    private static List<TanPrompter.Choice> parseOptions(String raw, boolean withCode) {
-        List<TanPrompter.Choice> result = new ArrayList<>();
+    private void confirmDecoupled(String message) {
+        String text = (message == null || message.isBlank())
+                ? "Bitte den Auftrag in deiner Banking-App freigeben." : message;
+        if (!prompter.confirmDecoupled(text)) {
+            throw new UserCancelledException();
+        }
+    }
+
+    /**
+     * UNGEPRÜFT: Laut Doku von {@code HAVE_VOP_RESULT} liegt das Ergebnis unter
+     * {@code KEY_VOP_RESULT} im Passport; {@code GVVoP} legt dort ein {@link GVRVoP.VoPResult} ab.
+     */
+    private boolean confirmPayee(HBCIPassport passport, String bankText) {
+        List<PayeeCheck.Item> items = new ArrayList<>();
+        Object data = passport instanceof HBCIPassportInternal internal
+                ? internal.getPersistentData(AbstractHBCIPassport.KEY_VOP_RESULT) : null;
+        if (data instanceof GVRVoP.VoPResult result) {
+            for (GVRVoP.VoPResultItem item : result.getItems()) {
+                items.add(new PayeeCheck.Item(toStatus(item.getStatus()), item.getOriginal(), item.getName(),
+                        item.getIban(), item.getText()));
+            }
+        }
+        return prompter.confirmPayee(new PayeeCheck(bankText == null ? "" : bankText, items));
+    }
+
+    private static PayeeCheck.Status toStatus(GVRVoP.VoPStatus status) {
+        if (status == null) {
+            return PayeeCheck.Status.NOT_APPLICABLE;
+        }
+        return switch (status) {
+            case MATCH -> PayeeCheck.Status.MATCH;
+            case CLOSE_MATCH -> PayeeCheck.Status.CLOSE_MATCH;
+            case NO_MATCH -> PayeeCheck.Status.NO_MATCH;
+            case PENDING -> PayeeCheck.Status.PENDING;
+            default -> PayeeCheck.Status.NOT_APPLICABLE;
+        };
+    }
+
+    private static List<BankInteraction.Choice> parseOptions(String raw, boolean withCode) {
+        List<BankInteraction.Choice> result = new ArrayList<>();
         if (raw == null) {
             return result;
         }
@@ -144,10 +206,10 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
             }
             int colon = option.indexOf(':');
             if (withCode && colon > 0) {
-                result.add(new TanPrompter.Choice(option.substring(0, colon).trim(),
+                result.add(new BankInteraction.Choice(option.substring(0, colon).trim(),
                         option.substring(colon + 1).trim()));
             } else {
-                result.add(new TanPrompter.Choice(option, option));
+                result.add(new BankInteraction.Choice(option, option));
             }
         }
         return result;

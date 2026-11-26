@@ -1,11 +1,5 @@
 spring:
-# H2 als Datei-Datenbank im Ordner ./data (lokal, nicht im Repository)
+# H2 als Datei-Datenbank im Ordner ./data (lokal, nicht im Repository);
+# AUTO_SERVER erlaubt externen Werkzeugen den Zugriff, während die App läuft.
   datasource:
     url: jdbc:h2:file:./data/bankdesk;AUTO_SERVER=TRUE
-    username: bankdesk
-    password: ${BANKDESK_DB_PASSWORD:change-me}
-
-  jpa:
-    hibernate:
-      ddl-auto: update
-    open-in-view: false

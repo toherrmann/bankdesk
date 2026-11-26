@@ -1,4 +1,4 @@
-package de.bankdesk.fints;
+package de.bankdesk.bank;
 
 import java.io.Serial;
 

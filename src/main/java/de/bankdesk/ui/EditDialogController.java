@@ -1,6 +1,8 @@
 package de.bankdesk.ui;
 
 import de.bankdesk.domain.BankAccess;
+import de.bankdesk.service.BankAccessForm;
+import de.bankdesk.service.BankAccessService;
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -9,12 +11,19 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Optional;
 
-/** Controller für {@code fxml/edit-dialog.fxml}: Bank-Zugang anlegen oder bearbeiten. */
+/**
+ * Controller für {@code fxml/edit-dialog.fxml}: Bank-Zugang anlegen oder bearbeiten. Liefert die
+ * Eingaben als {@link BankAccessForm}; geprüft wird im {@link BankAccessService}, gespeichert
+ * vom Aufrufer. Die angezeigte Entität wird nicht verändert.
+ */
 @Component
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class EditDialogController {
+
+    private final BankAccessService service;
 
     @FXML private Label titleLabel;
     @FXML private TextField nameField;
@@ -23,12 +32,14 @@ public class EditDialogController {
     @FXML private TextField fintsUrlField;
     @FXML private Label errorLabel;
 
-    private BankAccess existing;
-    private BankAccess result;
+    private BankAccessForm result;
+
+    public EditDialogController(BankAccessService service) {
+        this.service = service;
+    }
 
     /** Wird vom {@link DialogService} nach dem Laden der FXML-Datei aufgerufen. */
     void init(BankAccess existing) {
-        this.existing = existing;
         if (existing == null) {
             titleLabel.setText("Neuer Bank-Zugang");
         } else {
@@ -40,34 +51,21 @@ public class EditDialogController {
         }
     }
 
-    Optional<BankAccess> getResult() {
+    Optional<BankAccessForm> getResult() {
         return Optional.ofNullable(result);
     }
 
     @FXML
     private void onSave() {
-        String name = nameField.getText().trim();
-        String bankCode = bankCodeField.getText().replaceAll("\\s", "");
-        String userId = userIdField.getText().trim();
-        String fintsUrl = fintsUrlField.getText().trim();
-
-        if (name.isEmpty()) {
-            showError("Bitte einen Namen eingeben.");
-        } else if (!bankCode.matches("\\d{8}")) {
-            showError("Die BLZ muss aus genau 8 Ziffern bestehen.");
-        } else if (userId.isEmpty()) {
-            showError("Bitte die Benutzerkennung eingeben.");
-        } else if (!fintsUrl.startsWith("https://")) {
-            showError("Die FinTS-URL muss mit https:// beginnen.");
-        } else {
-            BankAccess target = existing != null ? existing : new BankAccess();
-            target.setName(name);
-            target.setBankCode(bankCode);
-            target.setUserId(userId);
-            target.setFintsUrl(fintsUrl);
-            result = target;
-            close();
+        BankAccessForm form = new BankAccessForm(nameField.getText(), bankCodeField.getText(),
+                userIdField.getText(), fintsUrlField.getText());
+        List<String> errors = service.validate(form);
+        if (!errors.isEmpty()) {
+            showError(String.join("\n", errors));
+            return;
         }
+        result = form;
+        close();
     }
 
     @FXML

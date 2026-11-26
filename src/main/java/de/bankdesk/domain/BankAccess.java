@@ -3,18 +3,20 @@ package de.bankdesk.domain;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
-import lombok.AllArgsConstructor;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
 
 /**
  * Ein Bank-Zugang (FinTS). Gespeichert werden nur nicht geheime Daten.
  * PIN und TAN werden bewusst nie persistiert.
  */
 @Entity
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
-@AllArgsConstructor
+@ToString
 public class BankAccess {
 
     @Id
@@ -24,9 +26,9 @@ public class BankAccess {
     private String name;
     private String bankCode;
     private String userId;
-    private String pin;
     private String fintsUrl;
-    private String hbciVersion;
+
+    /** Zuletzt verwendetes TAN-Verfahren (Code der Bank, z. B. "942"); wird ohne Rückfrage wieder genommen. */
     private String tanMethod;
 
     /** BLZ für die Anzeige, z. B. "100 000 00". */
@@ -35,5 +37,15 @@ public class BankAccess {
             return bankCode == null ? "" : bankCode;
         }
         return bankCode.substring(0, 3) + " " + bankCode.substring(3, 6) + " " + bankCode.substring(6);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return this == o || (o instanceof BankAccess other && id != null && id.equals(other.getId()));
+    }
+
+    @Override
+    public int hashCode() {
+        return BankAccess.class.hashCode();
     }
 }

@@ -1,0 +1,179 @@
+package de.bankdesk.service;
+
+import de.bankdesk.bank.BankConnector;
+import de.bankdesk.bank.BankEndpoint;
+import de.bankdesk.bank.BankLogin;
+import de.bankdesk.bank.SyncRequest;
+import de.bankdesk.bank.SyncResult;
+import de.bankdesk.bank.SyncResult.AccountData;
+import de.bankdesk.bank.SyncResult.BookingData;
+import de.bankdesk.domain.Account;
+import de.bankdesk.domain.BankAccess;
+import de.bankdesk.domain.BookingEntry;
+import de.bankdesk.domain.Iban;
+import de.bankdesk.repo.AccountRepository;
+import de.bankdesk.repo.BankAccessRepository;
+import de.bankdesk.repo.BookingRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Ruft Konten, Salden und Umsätze eines Zugangs bei der Bank ab und gleicht sie mit der
+ * Datenbank ab. Konten werden über die IBAN wiedererkannt, Umsätze über ihren Fingerprint
+ * (siehe {@link BookingFingerprint}); bekannte Umsätze werden nicht erneut gespeichert.
+ *
+ * <p>Der Bankaufruf kann Minuten dauern (TAN). Er läuft deshalb außerhalb einer Datenbank-
+ * Transaktion; gelesen und gespeichert wird jeweils in einer eigenen, kurzen Transaktion.
+ */
+@Service
+public class AccountSyncService {
+
+    /** So weit reicht der erste Umsatzabruf zurück (ohne TAN laut PSD2 meist möglich). */
+    static final int INITIAL_BOOKING_DAYS = 90;
+
+    private final BankAccessRepository accessRepository;
+    private final AccountRepository accountRepository;
+    private final BookingRepository bookingRepository;
+    private final BankConnector connector;
+    private final TransactionTemplate tx;
+    private final Clock clock;
+
+    public AccountSyncService(BankAccessRepository accessRepository, AccountRepository accountRepository,
+                              BookingRepository bookingRepository, BankConnector connector,
+                              PlatformTransactionManager transactionManager, Clock clock) {
+        this.accessRepository = accessRepository;
+        this.accountRepository = accountRepository;
+        this.bookingRepository = bookingRepository;
+        this.connector = connector;
+        this.tx = new TransactionTemplate(transactionManager);
+        this.clock = clock;
+    }
+
+    /**
+     * Ruft Konten und Salden ab, mit {@code withBookings} zusätzlich die Umsätze aller Konten.
+     * Blockiert; nicht im JavaFX-Thread aufrufen. Die PIN wird danach überschrieben.
+     */
+    public SyncSummary synchronize(long accessId, char[] pin, boolean withBookings) {
+        try {
+            BankAccess access = tx.execute(s -> accessRepository.findById(accessId)
+                    .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden.")));
+            SyncRequest request = withBookings
+                    ? SyncRequest.withBookings(tx.execute(s -> bookingsSince(accessId)),
+                    LocalDate.now(clock).minusDays(INITIAL_BOOKING_DAYS))
+                    : SyncRequest.accountsAndBalances();
+
+            SyncResult result = connector.synchronize(
+                    new BankLogin(access.getBankCode(), access.getUserId(), pin, access.getTanMethod()),
+                    new BankEndpoint(access.getFintsUrl()),
+                    request);
+
+            return tx.execute(s -> store(accessId, result));
+        } finally {
+            Arrays.fill(pin, '\0');
+        }
+    }
+
+    /** Je Konto: ab dem letzten bekannten Buchungstag (inklusive, damit der Tag vollständig ist). */
+    private Map<String, LocalDate> bookingsSince(long accessId) {
+        Map<String, LocalDate> since = new HashMap<>();
+        for (Account account : accountRepository.findByBankAccessIdOrderByNameAscIbanAsc(accessId)) {
+            bookingRepository.findLatestBookingDate(account.getId())
+                    .ifPresent(date -> since.put(account.getIban(), date));
+        }
+        return since;
+    }
+
+    private SyncSummary store(long accessId, SyncResult result) {
+        BankAccess access = accessRepository.findById(accessId)
+                .orElseThrow(() -> new IllegalStateException("Zugang wurde während des Abrufs gelöscht."));
+        if (result.tanMethod() != null) {
+            access.setTanMethod(result.tanMethod());
+        }
+
+        List<String> warnings = new ArrayList<>(result.warnings());
+        int newAccounts = 0;
+        int newBookings = 0;
+        LocalDateTime now = LocalDateTime.now(clock);
+
+        for (AccountData data : result.accounts()) {
+            String iban = Iban.normalize(data.iban());
+            Account account = accountRepository.findByBankAccessIdAndIban(accessId, iban).orElse(null);
+            if (account == null) {
+                account = new Account();
+                account.setBankAccess(access);
+                account.setIban(iban);
+                newAccounts++;
+            }
+            account.setBic(data.bic());
+            account.setName(data.name());
+            account.setAccountType(data.accountType());
+            account.setCurrency(data.currency());
+            account.setOwnerName(data.ownerName());
+            if (data.balance() != null) {
+                account.setBalance(data.balance().amount());
+                account.setBalanceTimestamp(data.balance().timestamp() != null ? data.balance().timestamp() : now);
+            }
+            account = accountRepository.save(account);
+
+            if (data.bookings() != null) {
+                newBookings += storeBookings(account, data.bookings(), warnings);
+                account.setBookingsFetchedAt(now);
+            }
+        }
+        return new SyncSummary(result.accounts().size(), newAccounts, newBookings, warnings);
+    }
+
+    private int storeBookings(Account account, List<BookingData> bookings, List<String> warnings) {
+        List<BookingData> valid = new ArrayList<>();
+        for (BookingData booking : bookings) {
+            if (booking.bookingDate() == null || booking.amount() == null) {
+                warnings.add("Ein Umsatz ohne Buchungsdatum oder Betrag auf " + Iban.format(account.getIban())
+                        + " wurde übersprungen.");
+            } else {
+                valid.add(booking);
+            }
+        }
+
+        Set<String> known = new HashSet<>(bookingRepository.findFingerprintsByAccountId(account.getId()));
+        List<String> fingerprints = BookingFingerprint.compute(account.getIban(), valid);
+        List<BookingEntry> fresh = new ArrayList<>();
+        for (int i = 0; i < valid.size(); i++) {
+            if (known.add(fingerprints.get(i))) {
+                fresh.add(toEntry(account, valid.get(i), fingerprints.get(i)));
+            }
+        }
+        bookingRepository.saveAll(fresh);
+        return fresh.size();
+    }
+
+    private static BookingEntry toEntry(Account account, BookingData data, String fingerprint) {
+        BookingEntry entry = new BookingEntry();
+        entry.setAccount(account);
+        entry.setBookingDate(data.bookingDate());
+        entry.setValueDate(data.valueDate());
+        entry.setAmount(data.amount());
+        entry.setCurrency(data.currency() != null ? data.currency() : account.getCurrency());
+        entry.setCounterparty(data.counterpartyName());
+        entry.setCounterpartyIban(data.counterpartyIban());
+        entry.setPurpose(truncate(data.purpose(), 2000));
+        entry.setBankReference(data.bankReference());
+        entry.setFingerprint(fingerprint);
+        return entry;
+    }
+
+    private static String truncate(String value, int max) {
+        return value == null || value.length() <= max ? value : value.substring(0, max);
+    }
+}

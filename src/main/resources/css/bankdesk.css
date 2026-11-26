@@ -116,3 +116,57 @@
     -fx-alignment: center-right;
     -fx-border-color: #D5DBE1 transparent transparent transparent;
 }
+
+/* Modus-Anzeige in der Kopfzeile */
+.mode-badge { -fx-background-radius: 10; -fx-padding: 3 10 3 10; -fx-font-size: 12px; -fx-font-weight: bold; }
+.mode-badge.mode-mock { -fx-background-color: #FFF4CE; -fx-text-fill: #5C4400; }
+.mode-badge.mode-live { -fx-background-color: #FDE7E9; -fx-text-fill: #8A1C1C; }
+
+/* Tabs */
+.tab-pane > .tab-header-area { -fx-padding: 6 16 0 16; }
+.tab-pane > .tab-header-area > .tab-header-background { -fx-background-color: #F6F8FA; }
+.tab { -fx-padding: 6 16 6 16; -fx-background-radius: 6 6 0 0; }
+.tab:selected { -fx-background-color: white; }
+.tab .tab-label { -fx-text-fill: #4A5565; }
+.tab:selected .tab-label { -fx-text-fill: #0F5C8C; -fx-font-weight: bold; }
+
+/* Überschriften */
+.section-title { -fx-font-size: 16px; -fx-font-weight: bold; }
+
+/* Beträge: rechtsbündig, negative Beträge rot */
+.table-view .column-header.amount-column .label { -fx-alignment: center-right; }
+.table-row-cell .table-cell.amount { -fx-alignment: center-right; }
+.table-row-cell .table-cell.amount-negative,
+.table-row-cell:filled:selected .table-cell.amount-negative,
+.table-view:focused .table-row-cell:filled:selected .table-cell.amount-negative { -fx-text-fill: #B3261E; }
+.table-row-cell .table-cell.amount-positive,
+.table-row-cell:filled:selected .table-cell.amount-positive,
+.table-view:focused .table-row-cell:filled:selected .table-cell.amount-positive { -fx-text-fill: #1E6B34; }
+
+/* Filterbereich und Summenzeile */
+.filter-bar {
+    -fx-background-color: #F6F8FA;
+    -fx-background-radius: 8;
+    -fx-border-color: #E3E8ED;
+    -fx-border-radius: 8;
+    -fx-padding: 10 14 12 14;
+}
+.text-field.invalid, .text-field.invalid:focused { -fx-border-color: #B3261E; -fx-border-width: 2; }
+.totals-bar {
+    -fx-background-color: #F1F4F7;
+    -fx-padding: 10 20 10 20;
+    -fx-border-color: #D5DBE1 transparent transparent transparent;
+}
+.totals-bar .label { -fx-font-weight: bold; -fx-text-fill: #26323F; }
+
+/* Baum Zugänge → Konten */
+.tree-view { -fx-background-color: white; -fx-border-color: transparent; }
+.tree-cell { -fx-padding: 8 10 8 6; -fx-background-color: white; -fx-text-fill: #1B2430; }
+.tree-cell.tree-access { -fx-font-weight: bold; }
+.tree-cell:filled:selected { -fx-background-color: #DCEBF7; -fx-text-fill: #1B2430; }
+
+/* Überweisung */
+.confirm-amount { -fx-font-size: 22px; -fx-font-weight: bold; }
+.confirm-value { -fx-font-size: 14.5px; }
+.ok-text { -fx-text-fill: #1E6B34; -fx-font-size: 12.5px; }
+.combo-box, .date-picker { -fx-background-radius: 6; }

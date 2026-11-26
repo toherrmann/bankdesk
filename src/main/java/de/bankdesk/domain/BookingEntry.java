@@ -1,33 +1,56 @@
 package de.bankdesk.domain;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
-import lombok.AllArgsConstructor;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+/** Ein gebuchter Umsatz. Negative Beträge sind Ausgänge. */
 @Entity
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
-@AllArgsConstructor
+@ToString
 public class BookingEntry {
 
     @Id
     @GeneratedValue
     private Long id;
 
-    @ManyToOne(optional = false)
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @ToString.Exclude
     private Account account;
 
     private LocalDate bookingDate;
-    private String counterparty;
-    private String purpose;
+    private LocalDate valueDate;
     private BigDecimal amount;
     private String currency;
+    private String counterparty;
+    private String counterpartyIban;
+    @Column(length = 2000)
+    private String purpose;
+    private String category;
+    /** Buchungsreferenz der Bank, falls geliefert (nur informativ, nicht zur Duplikaterkennung). */
+    private String bankReference;
+    /** Merkmal zur Duplikaterkennung, eindeutig je Konto (siehe {@code BookingFingerprint}). */
+    private String fingerprint;
 
+    @Override
+    public boolean equals(Object o) {
+        return this == o || (o instanceof BookingEntry other && id != null && id.equals(other.getId()));
+    }
+
+    @Override
+    public int hashCode() {
+        return BookingEntry.class.hashCode();
+    }
 }

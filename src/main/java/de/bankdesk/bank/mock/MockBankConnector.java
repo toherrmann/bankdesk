@@ -1,0 +1,218 @@
+package de.bankdesk.bank.mock;
+
+import de.bankdesk.bank.BankConnector;
+import de.bankdesk.bank.BankEndpoint;
+import de.bankdesk.bank.BankInteraction;
+import de.bankdesk.bank.BankLogin;
+import de.bankdesk.bank.PayeeCheck;
+import de.bankdesk.bank.SyncRequest;
+import de.bankdesk.bank.SyncResult;
+import de.bankdesk.bank.SyncResult.AccountData;
+import de.bankdesk.bank.SyncResult.BalanceData;
+import de.bankdesk.bank.SyncResult.BookingData;
+import de.bankdesk.bank.TransferOrder;
+import de.bankdesk.bank.TransferResult;
+import de.bankdesk.bank.UserCancelledException;
+import de.bankdesk.domain.Amounts;
+import de.bankdesk.domain.Iban;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Mock-Bank mit festen Testdaten. Standard während der Entwicklung und in allen Tests; die echte
+ * Anbindung läuft nur mit dem Profil {@code fints}.
+ *
+ * <p>Verhalten:
+ * <ul>
+ *   <li>Je Zugang (BLZ + Benutzerkennung) immer dieselben zwei Konten: Girokonto und Tagesgeld.</li>
+ *   <li>Umsätze sind deterministisch aus dem Datum erzeugt; ein erneuter Abruf liefert dieselben
+ *       Daten (zum Testen der Duplikaterkennung), inklusive identischer Buchungen am selben Tag.</li>
+ *   <li>Umsätze älter als 90 Tage verlangen eine TAN (wie bei PSD2).</li>
+ *   <li>PIN "falsch" wird abgelehnt.</li>
+ *   <li>Überweisungen: Empfängerprüfung für {@link #KNOWN_PAYEE_IBAN}, danach immer eine TAN.</li>
+ * </ul>
+ */
+@Service
+@Profile("!fints")
+public class MockBankConnector implements BankConnector {
+
+    /** Für diese IBAN kennt die Mock-Bank den Kontoinhaber und prüft den Namen. */
+    public static final String KNOWN_PAYEE_IBAN = "DE14123456780000004711";
+    public static final String KNOWN_PAYEE_NAME = "Max Mustermann";
+
+    private static final int DAYS_WITHOUT_TAN = 90;
+    private static final int HISTORY_DAYS = 400;
+    private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MM/yyyy", Locale.GERMANY);
+
+    private final BankInteraction interaction;
+    private final Clock clock;
+    private final long delayMs;
+
+    public MockBankConnector(BankInteraction interaction, Clock clock,
+                             @Value("${bankdesk.mock.delay-ms:0}") long delayMs) {
+        this.interaction = interaction;
+        this.clock = clock;
+        this.delayMs = delayMs;
+    }
+
+    @Override
+    public SyncResult synchronize(BankLogin login, BankEndpoint endpoint, SyncRequest request) {
+        checkPin(login);
+        pause();
+        LocalDate today = LocalDate.now(clock);
+
+        Iban giro = Iban.german(login.bankCode(), "00" + accountBase(login));
+        Iban savings = Iban.german(login.bankCode(), "09" + accountBase(login));
+
+        if (request.bookings()) {
+            LocalDate oldest = List.of(giro.value(), savings.value()).stream()
+                    .map(request::sinceFor)
+                    .filter(java.util.Objects::nonNull)
+                    .min(Comparator.naturalOrder())
+                    .orElse(today.minusDays(DAYS_WITHOUT_TAN));
+            if (oldest.isBefore(today.minusDays(DAYS_WITHOUT_TAN))) {
+                interaction.askTan("Mock-Bank: Für Umsätze älter als " + DAYS_WITHOUT_TAN
+                                + " Tage ist eine TAN nötig. Beliebige TAN eingeben.")
+                        .orElseThrow(UserCancelledException::new);
+            }
+        }
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        List<AccountData> accounts = List.of(
+                new AccountData(giro.value(), "MOCKDEM1XXX", "Girokonto", "Girokonto", "EUR", "Erika Mustermann",
+                        request.balances() ? new BalanceData(new BigDecimal("2345.67"), "EUR", now) : null,
+                        request.bookings() ? giroBookings(today, sinceOrDefault(request, giro, today)) : null),
+                new AccountData(savings.value(), "MOCKDEM1XXX", "Tagesgeld", "Tagesgeldkonto", "EUR",
+                        "Erika Mustermann",
+                        request.balances() ? new BalanceData(new BigDecimal("10000.00"), "EUR", now) : null,
+                        request.bookings() ? savingsBookings(today, sinceOrDefault(request, savings, today)) : null));
+        return new SyncResult(accounts, List.of(), "MOCK");
+    }
+
+    @Override
+    public TransferResult transfer(BankLogin login, BankEndpoint endpoint, TransferOrder order) {
+        checkPin(login);
+        pause();
+
+        if (KNOWN_PAYEE_IBAN.equals(order.recipientIban())
+                && !KNOWN_PAYEE_NAME.equalsIgnoreCase(order.recipientName().trim())) {
+            boolean similar = order.recipientName().toLowerCase(Locale.ROOT).contains("mustermann");
+            PayeeCheck check = new PayeeCheck("Mock-Bank: Der Name passt nicht zum Empfängerkonto.", List.of(
+                    new PayeeCheck.Item(similar ? PayeeCheck.Status.CLOSE_MATCH : PayeeCheck.Status.NO_MATCH,
+                            order.recipientName(), similar ? KNOWN_PAYEE_NAME : null, order.recipientIban(), null)));
+            if (!interaction.confirmPayee(check)) {
+                throw new UserCancelledException();
+            }
+        }
+
+        String what = (order.executionDate() == null ? "Überweisung" : "Terminüberweisung zum "
+                + order.executionDate().format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
+                + " über " + Amounts.format(order.amount(), order.currency())
+                + " an " + order.recipientName() + " (" + Iban.format(order.recipientIban()) + ")";
+        interaction.askTan("Mock-Bank: " + what + " freigeben. Beliebige TAN eingeben.")
+                .orElseThrow(UserCancelledException::new);
+        pause();
+        return new TransferResult("Mock-Bank: Auftrag angenommen.", "MOCK");
+    }
+
+    @Override
+    public void deleteLocalData(String bankCode, String userId) {
+        // Die Mock-Bank speichert nichts lokal.
+    }
+
+    // ---- Testdaten ------------------------------------------------------------------------
+
+    private static LocalDate sinceOrDefault(SyncRequest request, Iban iban, LocalDate today) {
+        LocalDate since = request.sinceFor(iban.value());
+        return since != null ? since : today.minusDays(DAYS_WITHOUT_TAN);
+    }
+
+    private static List<BookingData> giroBookings(LocalDate today, LocalDate since) {
+        List<BookingData> result = new ArrayList<>();
+        for (LocalDate day = today.minusDays(HISTORY_DAYS); !day.isAfter(today); day = day.plusDays(1)) {
+            if (day.isBefore(since)) {
+                continue;
+            }
+            int dom = day.getDayOfMonth();
+            if (dom == 1) {
+                result.add(booking(day, day, "3200.00", "Arbeitgeber GmbH", "DE89370400440532013000",
+                        "Gehalt " + day.minusMonths(1).format(MONTH)));
+            }
+            if (dom == 3) {
+                result.add(booking(day, day, "-950.00", "Hausverwaltung Schmidt", "DE48123456780900123456",
+                        "Miete " + day.format(MONTH)));
+            }
+            if (dom == 15) {
+                result.add(booking(day, day, "-85.00", "Stadtwerke", null,
+                        "Abschlag Strom/Gas " + day.format(MONTH)));
+            }
+            if (day.getDayOfWeek().getValue() == 6) { // Samstag: Einkauf
+                String cents = String.format(Locale.ROOT, "%02d", (day.getDayOfYear() * 37) % 100);
+                result.add(booking(day, day, "-" + (20 + day.getDayOfYear() % 60) + "." + cents,
+                        "Supermarkt Frisch", null, "Kartenzahlung Supermarkt"));
+            }
+            if (day.getDayOfYear() % 14 == 0) { // zwei identische Buchungen am selben Tag
+                result.add(booking(day, day, "-3.50", "Café Bohne", null, "Kartenzahlung"));
+                result.add(booking(day, day, "-3.50", "Café Bohne", null, "Kartenzahlung"));
+            }
+            if (day.getDayOfYear() % 45 == 7) {
+                result.add(booking(day, day.plusDays(1), "49.99", "Versandhaus Online", null,
+                        "Gutschrift Retoure"));
+            }
+        }
+        return result;
+    }
+
+    private static List<BookingData> savingsBookings(LocalDate today, LocalDate since) {
+        List<BookingData> result = new ArrayList<>();
+        for (LocalDate day = today.minusDays(HISTORY_DAYS); !day.isAfter(today); day = day.plusDays(1)) {
+            if (!day.isBefore(since) && day.getDayOfMonth() == 1) {
+                result.add(booking(day, day, "12.34", "Mock-Bank", null, "Zinsen " + day.minusMonths(1).format(MONTH)));
+            }
+        }
+        return result;
+    }
+
+    private static BookingData booking(LocalDate date, LocalDate valueDate, String amount, String counterparty,
+                                       String counterpartyIban, String purpose) {
+        return new BookingData(date, valueDate, new BigDecimal(amount), "EUR", counterparty, counterpartyIban,
+                purpose, null);
+    }
+
+    // ---- Hilfsmethoden --------------------------------------------------------------------
+
+    /** Acht stabile Ziffern je Benutzerkennung, damit jeder Zugang eigene Konten hat. */
+    private static String accountBase(BankLogin login) {
+        return String.format(Locale.ROOT, "%08d", Math.floorMod(login.userId().hashCode(), 100_000_000));
+    }
+
+    private static void checkPin(BankLogin login) {
+        if (login.pin() == null || login.pin().length == 0 || Arrays.equals(login.pin(), "falsch".toCharArray())) {
+            throw new IllegalStateException("Mock-Bank: PIN abgelehnt.");
+        }
+    }
+
+    private void pause() {
+        if (delayMs <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(delayMs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Abruf wurde unterbrochen.", e);
+        }
+    }
+}

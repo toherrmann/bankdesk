@@ -1,46 +1,56 @@
 package de.bankdesk.ui;
 
 import de.bankdesk.domain.BankAccess;
-import de.bankdesk.fints.BankConnector;
-import de.bankdesk.fints.UserCancelledException;
-import de.bankdesk.repo.BankAccessRepository;
-import javafx.beans.property.BooleanProperty;
-import javafx.beans.property.SimpleBooleanProperty;
+import de.bankdesk.domain.Iban;
+import de.bankdesk.service.AccountService;
+import de.bankdesk.service.AccountView;
+import de.bankdesk.service.BankAccessService;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
-import javafx.concurrent.Task;
 import javafx.fxml.FXML;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 import org.springframework.stereotype.Component;
 
-import java.util.Arrays;
+import java.math.BigDecimal;
+import java.time.format.DateTimeFormatter;
+import java.util.function.LongConsumer;
 
 /**
- * Controller für {@code fxml/bankaccess.fxml}. Wird von Spring erzeugt (siehe
- * {@code FxApplication}), daher funktioniert Konstruktor-Injection.
+ * Controller für {@code fxml/bankaccess.fxml} (Tab "Bank-Zugänge"): Zugänge verwalten und die
+ * Konten des gewählten Zugangs mit Saldo anzeigen. Wird von Spring erzeugt (siehe
+ * {@code FxApplication}), daher funktioniert Konstruktor-Injection. Enthält keine Fachlogik.
  */
 @Component
 public class BankAccessController {
 
-    private final BankAccessRepository accessRepository;
-    private final BankConnector connector;
+    static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
+
+    private final BankAccessService accessService;
+    private final AccountService accountService;
+    private final BankActions actions;
     private final DialogService dialogs;
 
     private final ObservableList<BankAccess> items = FXCollections.observableArrayList();
-    private final BooleanProperty testRunning = new SimpleBooleanProperty(false);
+    private final ObservableList<AccountView> accounts = FXCollections.observableArrayList();
+
+    private LongConsumer onOpenAccount = id -> { };
+    private Runnable onDataChanged = () -> { };
 
     @FXML private Button editButton;
     @FXML private Button deleteButton;
-    @FXML private Button testButton;
+    @FXML private Button refreshButton;
+    @FXML private Button fetchBookingsButton;
+    @FXML private Button showBookingsButton;
+    @FXML private Button transferButton;
 
     @FXML private TableView<BankAccess> accessTable;
     @FXML private TableColumn<BankAccess, String> nameColumn;
@@ -55,14 +65,30 @@ public class BankAccessController {
     @FXML private TextField userIdField;
     @FXML private TextField fintsUrlField;
 
+    @FXML private TableView<AccountView> accountTable;
+    @FXML private TableColumn<AccountView, String> accountNameColumn;
+    @FXML private TableColumn<AccountView, String> accountIbanColumn;
+    @FXML private TableColumn<AccountView, BigDecimal> accountBalanceColumn;
+    @FXML private TableColumn<AccountView, String> accountTimestampColumn;
+
     @FXML private Label countLabel;
 
-    public BankAccessController(BankAccessRepository accessRepository,
-                                BankConnector connector,
-                                DialogService dialogs) {
-        this.accessRepository = accessRepository;
-        this.connector = connector;
+    public BankAccessController(BankAccessService accessService, AccountService accountService,
+                                BankActions actions, DialogService dialogs) {
+        this.accessService = accessService;
+        this.accountService = accountService;
+        this.actions = actions;
         this.dialogs = dialogs;
+    }
+
+    /** Doppelklick auf ein Konto bzw. "Umsätze anzeigen": öffnet die Umsatzansicht. */
+    void setOnOpenAccount(LongConsumer onOpenAccount) {
+        this.onOpenAccount = onOpenAccount;
+    }
+
+    /** Zugänge oder Konten haben sich geändert (andere Ansichten neu laden). */
+    void setOnDataChanged(Runnable onDataChanged) {
+        this.onDataChanged = onDataChanged;
     }
 
     /** Wird vom FXMLLoader aufgerufen, nachdem die @FXML-Felder gesetzt sind. */
@@ -73,10 +99,32 @@ public class BankAccessController {
         userIdColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getUserId()));
         accessTable.setItems(items);
 
+        accountNameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().displayName()));
+        accountIbanColumn.setCellValueFactory(c -> new SimpleStringProperty(Iban.format(c.getValue().iban())));
+        accountBalanceColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().balance()));
+        accountBalanceColumn.setCellFactory(c -> new AmountCell<>(AccountView::currency));
+        accountTimestampColumn.setCellValueFactory(c -> new SimpleStringProperty(
+                c.getValue().balanceTimestamp() == null ? "" : TIMESTAMP.format(c.getValue().balanceTimestamp())));
+        accountTable.setItems(accounts);
+        accountTable.setRowFactory(t -> {
+            TableRow<AccountView> row = new TableRow<>();
+            row.setOnMouseClicked(e -> {
+                if (e.getClickCount() == 2 && !row.isEmpty()) {
+                    onOpenAccount.accept(row.getItem().id());
+                }
+            });
+            return row;
+        });
+
         var noSelection = accessTable.getSelectionModel().selectedItemProperty().isNull();
+        var busy = actions.runningProperty();
+        var noAccount = accountTable.getSelectionModel().selectedItemProperty().isNull();
         editButton.disableProperty().bind(noSelection);
-        deleteButton.disableProperty().bind(noSelection);
-        testButton.disableProperty().bind(noSelection.or(testRunning));
+        deleteButton.disableProperty().bind(noSelection.or(busy));
+        refreshButton.disableProperty().bind(noSelection.or(busy));
+        fetchBookingsButton.disableProperty().bind(noSelection.or(busy));
+        showBookingsButton.disableProperty().bind(noAccount);
+        transferButton.disableProperty().bind(noAccount.or(busy));
 
         accessTable.getSelectionModel().selectedItemProperty()
                 .addListener((obs, oldValue, selected) -> showDetails(selected));
@@ -88,98 +136,95 @@ public class BankAccessController {
 
     @FXML
     private void onNew() {
-        dialogs.editAccess(window(), null).ifPresent(access -> {
-            BankAccess saved = accessRepository.save(access);
+        dialogs.editAccess(window(), null).ifPresent(form -> {
+            BankAccess saved = accessService.save(null, form);
             reload(saved.getId());
+            onDataChanged.run();
         });
     }
 
     @FXML
     private void onEdit() {
-        BankAccess selected = accessTable.getSelectionModel().getSelectedItem();
+        BankAccess selected = selectedAccess();
         if (selected == null) {
             return;
         }
-        dialogs.editAccess(window(), selected).ifPresent(access -> {
-            BankAccess saved = accessRepository.save(access);
+        dialogs.editAccess(window(), selected).ifPresent(form -> {
+            BankAccess saved = accessService.save(selected.getId(), form);
             reload(saved.getId());
+            onDataChanged.run();
         });
     }
 
     @FXML
     private void onDelete() {
-        BankAccess selected = accessTable.getSelectionModel().getSelectedItem();
+        BankAccess selected = selectedAccess();
         if (selected == null) {
             return;
         }
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
-                "Der Bank-Zugang „" + selected.getName() + "“ wird gelöscht. "
-                        + "Bankdaten bei der Bank bleiben unberührt.",
-                ButtonType.OK, ButtonType.CANCEL);
-        confirm.initOwner(window());
-        confirm.setTitle("Zugang löschen");
-        confirm.setHeaderText("Zugang löschen?");
-        confirm.showAndWait()
-                .filter(button -> button == ButtonType.OK)
-                .ifPresent(button -> {
-                    accessRepository.deleteById(selected.getId());
-                    reload(null);
-                });
+        boolean confirmed = dialogs.confirm(window(), "Zugang löschen", "Zugang löschen?",
+                "Der Bank-Zugang „" + selected.getName() + "“ wird mit seinen Konten, Umsätzen und dem "
+                        + "Überweisungsprotokoll aus BankDesk gelöscht. Bei der Bank bleibt alles unberührt.");
+        if (confirmed) {
+            accessService.delete(selected.getId());
+            reload(null);
+            onDataChanged.run();
+        }
     }
 
     @FXML
-    private void onTestConnection() {
-        BankAccess selected = accessTable.getSelectionModel().getSelectedItem();
-        if (selected == null) {
-            return;
-        }
-        dialogs.askPin(window(), selected).ifPresent(pin -> runConnectionTest(selected, pin));
+    private void onRefreshBalances() {
+        synchronize(false);
     }
 
-    private void runConnectionTest(BankAccess access, char[] pin) {
-        BankConnector.BankLogin login =
-                new BankConnector.BankLogin(access.getBankCode(), access.getUserId(), pin);
-        String fintsUrl = access.getFintsUrl();
+    @FXML
+    private void onFetchBookings() {
+        synchronize(true);
+    }
 
-        Task<Integer> task = new Task<>() {
-            @Override
-            protected Integer call() {
-                try {
-                    return connector.testConnection(login, fintsUrl);
-                } finally {
-                    Arrays.fill(pin, '\0');
-                }
-            }
-        };
-        task.setOnSucceeded(e -> {
-            testRunning.set(false);
-            int accounts = task.getValue();
-            showAlert(Alert.AlertType.INFORMATION, "Verbindung erfolgreich",
-                    "Die Verbindung zu „" + access.getName() + "“ wurde hergestellt. "
-                            + (accounts == 1 ? "Es wurde 1 Konto gefunden."
-                            : accounts + " Konten gefunden."));
-        });
-        task.setOnFailed(e -> {
-            testRunning.set(false);
-            Throwable error = task.getException();
-            if (error instanceof UserCancelledException) {
-                return; // Der Benutzer hat selbst abgebrochen, keine Fehlermeldung nötig.
-            }
-            showAlert(Alert.AlertType.ERROR, "Verbindung fehlgeschlagen",
-                    error != null && error.getMessage() != null ? error.getMessage() : "Unbekannter Fehler.");
-        });
+    @FXML
+    private void onShowBookings() {
+        AccountView account = accountTable.getSelectionModel().getSelectedItem();
+        if (account != null) {
+            onOpenAccount.accept(account.id());
+        }
+    }
 
-        testRunning.set(true);
-        Thread thread = new Thread(task, "bank-connection-test");
-        thread.setDaemon(true);
-        thread.start();
+    @FXML
+    private void onTransfer() {
+        AccountView account = accountTable.getSelectionModel().getSelectedItem();
+        actions.transfer(window(), account == null ? null : account.id(), this::afterBankCall);
+    }
+
+    private void synchronize(boolean withBookings) {
+        BankAccess selected = selectedAccess();
+        if (selected != null) {
+            actions.synchronize(window(), selected.getId(), withBookings, this::afterBankCall);
+        }
+    }
+
+    private void afterBankCall() {
+        refreshAccounts();
+        onDataChanged.run();
     }
 
     // ---- Hilfsmethoden --------------------------------------------------------------------
 
+    /** Lädt die Konten des gewählten Zugangs neu (z. B. nach einem Abruf). */
+    void refreshAccounts() {
+        BankAccess selected = selectedAccess();
+        Long selectedAccount = accountTable.getSelectionModel().getSelectedItem() == null ? null
+                : accountTable.getSelectionModel().getSelectedItem().id();
+        accounts.setAll(selected == null ? java.util.List.of() : accountService.accounts(selected.getId()));
+        if (selectedAccount != null) {
+            accounts.stream().filter(a -> a.id() == selectedAccount).findFirst()
+                    .ifPresent(a -> accountTable.getSelectionModel().select(a));
+        }
+    }
+
     /** Lädt alle Zugänge neu und wählt den mit der angegebenen ID aus (falls vorhanden). */
-    private void reload(Long selectId) {
-        items.setAll(accessRepository.findAll());
+    void reload(Long selectId) {
+        items.setAll(accessService.findAll());
         countLabel.setText(items.size() + (items.size() == 1 ? " Bank-Zugang" : " Bank-Zugänge"));
 
         accessTable.getSelectionModel().clearSelection();
@@ -206,14 +251,11 @@ public class BankAccessController {
             userIdField.setText(access.getUserId());
             fintsUrlField.setText(access.getFintsUrl());
         }
+        refreshAccounts();
     }
 
-    private void showAlert(Alert.AlertType type, String header, String message) {
-        Alert alert = new Alert(type, message, ButtonType.OK);
-        alert.initOwner(window());
-        alert.setTitle("BankDesk");
-        alert.setHeaderText(header);
-        alert.showAndWait();
+    private BankAccess selectedAccess() {
+        return accessTable.getSelectionModel().getSelectedItem();
     }
 
     private Window window() {

@@ -25,7 +25,7 @@ public class FxApplication extends Application {
 
     @Override
     public void start(Stage stage) throws IOException {
-        FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/bankaccess.fxml"));
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/main.fxml"));
         // Controller kommen aus dem Spring-Kontext, damit Injection funktioniert
         loader.setControllerFactory(context::getBean);
         Parent root = loader.load();

@@ -1,6 +1,5 @@
 package de.bankdesk.ui;
 
-import de.bankdesk.domain.BankAccess;
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
@@ -26,8 +25,9 @@ public class PinDialogController {
 
     private char[] pin;
 
-    void init(BankAccess access) {
-        accessLabel.setText(access.getName() + " · BLZ " + access.getFormattedBankCode());
+    /** @param accessLabel Bezeichnung des Zugangs, z. B. "Hausbank · BLZ 100 000 00" */
+    void init(String accessLabel) {
+        this.accessLabel.setText(accessLabel);
     }
 
     Optional<char[]> getPin() {
