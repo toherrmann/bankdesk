@@ -1,0 +1,17 @@
+# Testkonfiguration: ersetzt die application.yaml aus src/main/resources.
+# @DataJpaTest legt eine eigene In-Memory-H2 an; Flyway baut das Schema auf.
+spring:
+  main:
+    web-application-type: none
+  datasource:
+    url: jdbc:h2:mem:bankdesk-test;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+bankdesk:
+  mock:
+    delay-ms: 0

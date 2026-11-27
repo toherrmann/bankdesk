@@ -1,16 +1,23 @@
 package de.bankdesk.ui;
 
+import de.bankdesk.bank.BankInteraction;
+import de.bankdesk.bank.PayeeCheck;
 import de.bankdesk.domain.BankAccess;
-import de.bankdesk.fints.TanPrompter;
+import de.bankdesk.domain.Iban;
+import de.bankdesk.service.AccountView;
+import de.bankdesk.service.BankAccessForm;
+import de.bankdesk.service.TransferPreview;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ChoiceDialog;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.springframework.context.ApplicationContext;
-import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -32,7 +39,7 @@ public class DialogService {
     }
 
     /** Neuer Zugang ({@code existing == null}) oder bestehenden bearbeiten. Leer = abgebrochen. */
-    public Optional<BankAccess> editAccess(Window owner, BankAccess existing) {
+    public Optional<BankAccessForm> editAccess(Window owner, BankAccess existing) {
         FXMLLoader loader = loader("/fxml/edit-dialog.fxml");
         Parent root = load(loader);
         EditDialogController controller = loader.getController();
@@ -47,7 +54,7 @@ public class DialogService {
         FXMLLoader loader = loader("/fxml/pin-dialog.fxml");
         Parent root = load(loader);
         PinDialogController controller = loader.getController();
-        controller.init(access);
+        controller.init(access.getName() + " · BLZ " + access.getFormattedBankCode());
 
         showAndWait(owner, root, "PIN-Abfrage");
         return controller.getPin();
@@ -64,10 +71,98 @@ public class DialogService {
         return controller.getTan();
     }
 
+    /** Fragt eine TAN zu einer photoTAN- oder QR-Grafik ab. Leer = abgebrochen. */
+    public Optional<String> askPhotoTan(Window owner, String challenge, byte[] image) {
+        FXMLLoader loader = loader("/fxml/phototan-dialog.fxml");
+        Parent root = load(loader);
+        PhotoTanDialogController controller = loader.getController();
+        controller.init(challenge, image);
+
+        showAndWait(owner, root, "TAN-Abfrage");
+        return controller.getTan();
+    }
+
+    /** Überweisung erfassen und bestätigen. Leer = abgebrochen. */
+    public Optional<TransferPreview> transfer(Window owner, List<AccountView> accounts, Long preselectedAccountId) {
+        FXMLLoader loader = loader("/fxml/transfer-dialog.fxml");
+        Parent root = load(loader);
+        TransferDialogController controller = loader.getController();
+        controller.init(accounts, preselectedAccountId);
+
+        showAndWait(owner, root, "Überweisung");
+        return controller.getResult();
+    }
+
+    /** Ergebnis der Empfängerprüfung vorlegen. {@code true} = trotzdem ausführen. */
+    public boolean confirmPayee(Window owner, PayeeCheck check) {
+        StringBuilder text = new StringBuilder();
+        if (!check.text().isBlank()) {
+            text.append(check.text()).append("\n\n");
+        }
+        for (PayeeCheck.Item item : check.items()) {
+            text.append(item.status().label());
+            if (item.iban() != null) {
+                text.append(" – IBAN ").append(Iban.format(item.iban()));
+            }
+            text.append('\n');
+            if (item.enteredName() != null) {
+                text.append("Eingegeben: ").append(item.enteredName()).append('\n');
+            }
+            if (item.nameAtBank() != null) {
+                text.append("Name laut Empfängerbank: ").append(item.nameAtBank()).append('\n');
+            }
+            if (item.text() != null && !item.text().isBlank()) {
+                text.append(item.text()).append('\n');
+            }
+        }
+        text.append("\nWenn du trotzdem überweist, kann das Geld an einen anderen Empfänger gehen "
+                + "und ist womöglich nicht zurückzuholen.");
+
+        ButtonType execute = new ButtonType("Trotzdem überweisen", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = new ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert alert = new Alert(Alert.AlertType.WARNING, text.toString(), cancel, execute);
+        alert.initOwner(owner);
+        alert.setTitle("Empfängerprüfung");
+        alert.setHeaderText("Der Name passt nicht zum Empfängerkonto");
+        // Abbrechen ist die Vorgabe, damit Enter nicht versehentlich überweist.
+        ((javafx.scene.control.Button) alert.getDialogPane().lookupButton(execute)).setDefaultButton(false);
+        ((javafx.scene.control.Button) alert.getDialogPane().lookupButton(cancel)).setDefaultButton(true);
+        return alert.showAndWait().filter(execute::equals).isPresent();
+    }
+
+    /** Hinweis auf Freigabe in der Banking-App. {@code true} = Benutzer hat freigegeben. */
+    public boolean confirmDecoupled(Window owner, String message) {
+        ButtonType done = new ButtonType("Freigegeben", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = new ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert alert = new Alert(Alert.AlertType.INFORMATION, message, cancel, done);
+        alert.initOwner(owner);
+        alert.setTitle("Freigabe in der App");
+        alert.setHeaderText("Bitte in der Banking-App freigeben");
+        return alert.showAndWait().filter(done::equals).isPresent();
+    }
+
+    /** Hinweis- oder Ergebnismeldung. */
+    public void info(Window owner, String header, String message) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION, message, ButtonType.OK);
+        alert.initOwner(owner);
+        alert.setTitle("BankDesk");
+        alert.setHeaderText(header);
+        alert.showAndWait();
+    }
+
+    /** Sicherheitsabfrage. {@code true} = bestätigt. */
+    public boolean confirm(Window owner, String title, String header, String message) {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, message, ButtonType.OK, ButtonType.CANCEL);
+        alert.initOwner(owner);
+        alert.setTitle(title);
+        alert.setHeaderText(header);
+        return alert.showAndWait().filter(ButtonType.OK::equals).isPresent();
+    }
+
     /** Auswahl aus einer Liste (z. B. TAN-Verfahren). Leer = abgebrochen. */
-    public Optional<TanPrompter.Choice> choose(Window owner, String title, String message,
-                                               List<TanPrompter.Choice> options) {
-        ChoiceDialog<TanPrompter.Choice> dialog = new ChoiceDialog<>(options.get(0), options);
+    public Optional<BankInteraction.Choice> choose(Window owner, String title, String message,
+                                                   List<BankInteraction.Choice> options) {
+        ChoiceDialog<BankInteraction.Choice> dialog = new ChoiceDialog<>(options.getFirst(), options);
         dialog.initOwner(owner);
         dialog.setTitle(title);
         dialog.setHeaderText(title);

@@ -1,0 +1,32 @@
+package de.bankdesk.bank;
+
+import java.time.LocalDate;
+import java.util.Map;
+
+/**
+ * Was bei einem Abruf geholt werden soll. Konten werden immer geliefert.
+ *
+ * @param balances      Salden abrufen
+ * @param bookings      Umsätze abrufen
+ * @param bookingsSince Startdatum der Umsätze je IBAN (z. B. letzter bekannter Buchungstag)
+ * @param defaultSince  Startdatum für Konten ohne Eintrag in {@code bookingsSince}
+ */
+public record SyncRequest(boolean balances, boolean bookings, Map<String, LocalDate> bookingsSince,
+                          LocalDate defaultSince) {
+
+    public SyncRequest {
+        bookingsSince = Map.copyOf(bookingsSince);
+    }
+
+    public static SyncRequest accountsAndBalances() {
+        return new SyncRequest(true, false, Map.of(), null);
+    }
+
+    public static SyncRequest withBookings(Map<String, LocalDate> since, LocalDate defaultSince) {
+        return new SyncRequest(true, true, since, defaultSince);
+    }
+
+    public LocalDate sinceFor(String iban) {
+        return bookingsSince.getOrDefault(iban, defaultSince);
+    }
+}

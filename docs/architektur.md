@@ -1,0 +1,127 @@
+# BankDesk – Architektur
+
+Dieses Dokument beschreibt die Architektur für die Funktionen Konten abrufen und speichern, Konten im Zugang anzeigen, Umsatzansicht mit Filter und Überweisungen.
+
+**Stand (26.11.2026):** Abschnitte 2–7 sind umgesetzt, außer der Datenbankverschlüsselung (bewusst zurückgestellt). Abweichungen vom ursprünglichen Vorschlag stehen in Abschnitt 9. Abschnitt 1 beschreibt den Zustand **vor** dem Umbau.
+
+## 1. Ausgangslage (vor dem Umbau)
+
+- **Hauptfenster (`BankAccessController`)** ruft die Repositories direkt auf, baut den `BankLogin`, startet einen `Task` in einem eigenen Thread und zeigt Fehler an. Es gibt keine Service-Schicht. `testRunning` verhindert Doppelklicks nur für diese eine Aktion, nicht parallele Bankaufrufe insgesamt.
+- **Löschen eines Zugangs** lässt die Passport-Datei unter `data/passports/` liegen; Konten und Umsätze hängen nicht am Zugang.
+- **Bearbeiten-Dialog (`EditDialogController`)** enthält die Eingabeprüfung und ändert direkt das Objekt aus der Tabelle. Scheitert das Speichern, zeigt die Tabelle trotzdem die neuen Werte.
+- **Domäne:** `BankAccess.pin` wird als Spalte angelegt, obwohl nie befüllt. `hbciVersion` und `tanMethod` werden nicht genutzt (HBCI-Version fest `HBCI_300`). `Account` gehört zu keinem Zugang und hat keinen Saldo. `BookingEntry` hat keine Valuta und kein Merkmal zur Duplikaterkennung. Alle Entitäten nutzen Lombok `@Data` – mit Beziehungen führt das zu Endlosschleifen in `equals`/`hashCode`/`toString` und ungewolltem Nachladen.
+- **Bankanbindung:** Die Trennung `BankConnector` / `TanPrompter` / `FxTanPrompter` ist gut und bleibt. Aber:
+  - `fetchBookings` gibt die JPA-Entität `BookingEntry` zurück, die Bankschicht hängt damit an der Persistenz.
+  - `fetchBookings` setzt weder Host noch Port und setzt eine Passport-Datei aus einem früheren Verbindungstest voraus.
+  - Jede Methode öffnet eine eigene Sitzung mit eigener PIN- und ggf. TAN-Abfrage.
+  - `HAVE_VOP_RESULT` wird fest mit `false` beantwortet. Für Abrufe richtig; bei Überweisungen würde so jede Namensabweichung zum Abbruch führen, ohne dass der Benutzer entscheiden kann.
+
+## 2. Schichten und Pakete
+
+```
+de.bankdesk
+ ├─ ui                 Controller, Dialoge, BankTaskRunner (Hintergrund-Tasks, Fortschritt, Fehlerdialog)
+ ├─ service            Fachlogik und Transaktionen: BankAccessService, AccountSyncService,
+ │                     BookingQueryService, TransferService
+ ├─ domain             Entitäten und Wertobjekte (Iban, Money), Fachregeln
+ ├─ repo               Spring Data (+ Specifications für den Umsatzfilter)
+ └─ bank               Schnittstelle zur Bank: BankConnector, BankInteraction, DTO-Records
+     ├─ fints          hbci4j-Implementierung
+     └─ mock           MockBankConnector (Profil "mock", Standard in Entwicklung und Tests)
+```
+
+Abhängigkeiten zeigen nur nach unten: `ui → service → repo/domain` und `service → bank`. Die Bankschicht kennt keine JPA-Entitäten. Controller enthalten keine Fachlogik.
+
+## 3. Domänenmodell
+
+| Entität | Felder | Beziehung |
+|---|---|---|
+| `BankAccess` | Name, BLZ, Benutzerkennung, FinTS-URL, bevorzugtes TAN-Verfahren | 1:n `Account`, Löschen kaskadiert |
+| `Account` | IBAN (eindeutig je Zugang), BIC, Bezeichnung, Kontoart, Währung, Saldo, Saldo-Stand, letzter Umsatzabruf | n:1 `BankAccess`, 1:n `BookingEntry` |
+| `BookingEntry` | Buchungsdatum, Valuta, Betrag, Währung, Gegenpartei (Name/IBAN), Verwendungszweck, Kategorie, `fingerprint` | n:1 `Account` |
+| `Transfer` (Protokoll) | Auftraggeberkonto, Empfänger, IBAN, Betrag, Zweck, Status (`ENTWURF`, `GESENDET`, `FEHLGESCHLAGEN`), Zeitstempel | n:1 `Account` |
+| `SavedFilter` (später) | Name + Filterkriterien | – |
+
+- **Wertobjekt `Iban`** (`domain/Iban`): normalisiert die Schreibweise und prüft die Prüfziffer (Modulo 97). Ungültige IBANs entstehen gar nicht erst.
+- **Beträge:** `BigDecimal` mit Skala 2; das Vorzeichen bestimmt Ein- oder Ausgang.
+- **Umsatzfilter (`service/BookingFilter`):** Record mit Zeitraum, Betrag von/bis (ohne Vorzeichen verglichen), Suchtext (Gegenpartei/Verwendungszweck) und Richtung; implementiert `Predicate<BookingRow>` und wird in der Oberfläche über eine `FilteredList` angewendet. Später als `SavedFilter` speicherbar.
+- **Lombok:** `@Getter`/`@Setter` statt `@Data`; `equals`/`hashCode` nur über die ID; `toString` ohne Beziehungen.
+
+## 4. Speicherung
+
+- **Flyway statt `ddl-auto: update`**, sobald die Beziehungen kommen. `ddl-auto` dann nur noch `validate`.
+- **Verschlüsselung (`CIPHER=AES`):** zurückgestellt. Empfehlung bleibt, sie vor dem ersten echten Datenabruf einzuschalten; eine bestehende unverschlüsselte Datenbank lässt sich nur durch Export und Neuanlage umstellen.
+- **Duplikaterkennung:** FinTS liefert nicht in jeder Antwort eine stabile Buchungs-ID. Deshalb ein `fingerprint`: Hash aus Konto, Buchungsdatum, Valuta, Betrag, Gegenpartei-IBAN und Verwendungszweck, plus laufender Zähler für identische Buchungen am selben Tag. Unique-Constraint auf (Konto, Fingerprint); beim Abruf wird nur Neues eingefügt. Mit Tests absichern (Doppelabruf über den Mock).
+  - Vorgemerkte Umsätze werden nicht gespeichert (`getFlatData()` liefert nur gebuchte), weil sie sich bis zur Buchung noch ändern.
+  - hbci4j liefert bei CAMT-Abrufen `UmsLine.id`; sie wird als `bankReference` gespeichert, aber nicht zur Duplikaterkennung genutzt (UNGEPRÜFT: ob sie stabil ist, und MT940-Abrufe haben sie nicht).
+- **Lesemodelle:** Wegen `open-in-view: false` liefern Services an die Oberfläche Records (z. B. `AccountView`, `BookingRow`) statt Entitäten. Das vermeidet `LazyInitializationException` im FX-Thread.
+
+## 5. Bankanbindung
+
+### Sitzung pro Benutzeraktion
+
+Statt einer Sitzung pro Methode bündelt eine Sitzung alle Geschäftsvorfälle einer Benutzeraktion:
+
+```java
+SyncResult synchronize(BankLogin login, BankEndpoint endpoint, SyncRequest request);
+// SyncRequest: Konten? Salden? Umsätze ab Datum für IBANs X, Y?
+TransferResult transfer(BankLogin login, BankEndpoint endpoint, TransferOrder order);
+```
+
+- Innen werden mehrere Geschäftsvorfälle in die Warteschlange gelegt: Kontoliste aus dem Passport, `SaldoReq`, `KUmsAll`, `UebSEPA` (UNGEPRÜFT: genaue Namen und Parameter in hbci4j 4.1.8).
+- Pro Klick auf „Aktualisieren“ gibt es so eine PIN-Abfrage und möglichst nur eine TAN.
+- Rückgabe sind DTO-Records. Den Abgleich mit der Datenbank übernimmt `AccountSyncService`.
+- `BankEndpoint` (Host, Port, HBCI-Version) wird bei jedem Aufruf mitgegeben.
+- `testConnection` wird ein Sonderfall von `synchronize` (nur Kontenliste).
+
+### `TanPrompter` → `BankInteraction`
+
+Zu Auswahl, TAN und photoTAN/QR-TAN kommen:
+
+- `confirmPayee(PayeeCheck)` für die Empfängerprüfung. `HAVE_VOP_RESULT` wird nur bei Abrufen fest mit `false` beantwortet; bei Überweisungen zeigt der Callback das Ergebnis an und der Benutzer entscheidet (Vorgabe „Abbrechen“).
+- `confirmDecoupled(String)`: Hinweis „Bitte in der App freigeben“ für das decoupled-Verfahren.
+
+Laut hbci4j-Quellen (4.1.8) fügt der Passport den VoP-Schritt selbst ein; `GVVoP` legt das Ergebnis als `GVRVoP.VoPResult` unter `KEY_VOP_RESULT` im Passport ab und löst den Callback nur aus, wenn mindestens ein Eintrag nicht `MATCH` ist. UNGEPRÜFT gegen eine echte Bank.
+
+### Ausführung im Hintergrund
+
+`ui/BankTaskRunner` führt **alle Bankaufrufe nacheinander** in einem einzigen Hintergrund-Thread aus, damit nie zwei Sitzungen gleichzeitig auf dieselbe Passport-Datei schreiben. Er übernimmt außerdem Fortschrittsdialog, Fehlermeldung und die Sonderbehandlung von `UserCancelledException`. Damit ist die Regel „Fortschritt und Fehlerdialog bei jedem Bankaufruf“ an einer Stelle gelöst. Den Fortschritt zeigt die Statusleiste des Hauptfensters. `ui/BankActions` bündelt die Abläufe „PIN abfragen → Aufruf starten → Ergebnis melden“ für beide Tabs.
+
+### Mock und echte Anbindung
+
+- `MockBankConnector` unter Profil `mock` (Standard): feste Testkonten und Umsätze, Doppelabruf zum Testen der Duplikaterkennung, simulierte TAN- und Empfängerprüfung. Alle Tests laufen dagegen.
+- `FinTsBankConnector` nur unter Profil `fints`.
+
+## 6. Oberfläche
+
+Hauptfenster (`main.fxml`) mit zwei Tabs und Statusleiste:
+
+- **Tab „Bank-Zugänge“ – Konten anzeigen:** im Detailbereich, nicht im modalen Bearbeiten-Dialog. Unter den Zugangsdaten eine Kontentabelle (Bezeichnung, IBAN, Saldo rechtsbündig/negativ rot, Stand) mit „Salden aktualisieren“ und „Umsätze abrufen“. Der Bearbeiten-Dialog bleibt für die Stammdaten.
+- **Tab „Umsätze“:** links ein Baum Zugang → Konten, rechts Kontodaten, Filterleiste, Tabelle und Summenzeile (Anzahl, Eingänge, Ausgänge, Summe der gefilterten Umsätze); erreichbar per Doppelklick auf ein Konto oder „Umsätze anzeigen“.
+- **Überweisung:** Dialog in drei Schritten: Eingabe (Auftraggeberkonto, Empfänger, IBAN mit Prüfung beim Tippen, BIC optional, Betrag, Verwendungszweck, Termin optional) → Bestätigungsansicht mit allen Daten → PIN, Empfängerprüfung und TAN über `BankInteraction`. Der Ausgang wird im `Transfer`-Protokoll festgehalten. Geprüft werden: Pflichtfelder, IBAN-Prüfziffer, BIC-Format, Betrag > 0 mit max. 2 Nachkommastellen, Längen (Name 70, Zweck 140), SEPA-Zeichensatz (DK), Termin in der Zukunft.
+
+## 7. Umbauten vor den neuen Funktionen
+
+In dieser Reihenfolge, jeder Schritt einzeln testbar:
+
+1. **Domäne bereinigen:** `BankAccess.pin` entfernen; `hbciVersion` entfernen oder nutzen; `@Data` ersetzen (siehe Abschnitt 3); Beziehung `Account` → `BankAccess` anlegen.
+2. **Test-Grundlage:** `MockBankConnector` und Profile; `@DataJpaTest` für Repositories; TestFX als Abhängigkeit.
+3. **Service-Schicht:** `BankAccessService` übernimmt Speichern, Löschen (inklusive Passport-Datei und Kaskade) und die Eingabeprüfung aus `EditDialogController`. Der Dialog liefert ein Formular-Record, statt die Entität aus der Tabelle zu ändern.
+4. **`BankTaskRunner`** aus `runConnectionTest` herauslösen.
+5. **`BankConnector` umbauen:** DTO-Records, `BankEndpoint` bei jedem Aufruf, Sitzungen mit mehreren Geschäftsvorfällen.
+6. **Speicherung vorbereiten:** Flyway und Datenbankverschlüsselung, solange nur Testdaten vorhanden sind.
+
+Danach folgen die Features aus `CLAUDE.md` („Geplante Features“) auf dieser Grundlage.
+
+## 8. Offene Fragen
+
+- Ist `UmsLine.id` (CAMT) bei echten Banken stabil? Falls ja, könnte sie den Fingerprint ergänzen.
+- Empfängerprüfung und Terminüberweisung (`TermUebSEPA`) sind nur gegen die hbci4j-Quellen geprüft, nicht gegen eine echte Bank.
+- Konten ohne IBAN (Depot, Kreditkarte) werden beim Abruf übersprungen.
+
+## 9. Abweichungen vom ursprünglichen Vorschlag
+
+- **Filter:** in der Oberfläche über `FilteredList` statt JPA-`Specification` (Datenmenge eines privaten Kontos ist klein; so filtert die Tabelle sofort beim Tippen). Der Filter heißt im Code `BookingFilter`.
+- **Protokollstatus:** zusätzlich `ABGEBROCHEN` (PIN, Empfängerprüfung oder TAN abgebrochen).
+- **`BankActions`:** neue UI-Komponente für die von beiden Tabs genutzten Abläufe.
+- **Profile:** Mock-Bank ist aktiv, solange das Profil `fints` nicht gesetzt ist.

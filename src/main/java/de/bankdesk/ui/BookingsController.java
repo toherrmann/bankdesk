@@ -1,0 +1,334 @@
+package de.bankdesk.ui;
+
+import de.bankdesk.domain.Amounts;
+import de.bankdesk.domain.BankAccess;
+import de.bankdesk.domain.Iban;
+import de.bankdesk.service.AccountService;
+import de.bankdesk.service.AccountView;
+import de.bankdesk.service.BankAccessService;
+import de.bankdesk.service.BookingFilter;
+import de.bankdesk.service.BookingFilter.Direction;
+import de.bankdesk.service.BookingQueryService;
+import de.bankdesk.service.BookingRow;
+import de.bankdesk.service.BookingTotals;
+import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
+import javafx.collections.transformation.SortedList;
+import javafx.fxml.FXML;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.control.TreeCell;
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
+import javafx.stage.Window;
+import javafx.util.converter.LocalDateStringConverter;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+
+/**
+ * Controller für {@code fxml/bookings.fxml} (Tab "Umsätze"): links Zugänge und Konten, rechts die
+ * Umsätze des gewählten Kontos mit Filter und Summenzeile. Der Filter ({@link BookingFilter}) wird
+ * über eine {@link FilteredList} angewendet.
+ */
+@Component
+public class BookingsController {
+
+    static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+
+    private final BankAccessService accessService;
+    private final AccountService accountService;
+    private final BookingQueryService bookingQueryService;
+    private final BankActions actions;
+
+    private final ObservableList<BookingRow> bookings = FXCollections.observableArrayList();
+    private final FilteredList<BookingRow> filtered = new FilteredList<>(bookings);
+    private Runnable onDataChanged = () -> { };
+    private AccountView current;
+
+    @FXML private Button fetchButton;
+    @FXML private Button transferButton;
+    @FXML private TreeView<Object> accountTree;
+
+    @FXML private Label accountTitle;
+    @FXML private Label accountDetails;
+
+    @FXML private DatePicker fromPicker;
+    @FXML private DatePicker toPicker;
+    @FXML private TextField minAmountField;
+    @FXML private TextField maxAmountField;
+    @FXML private TextField searchField;
+    @FXML private ComboBox<Direction> directionBox;
+    @FXML private Button resetFilterButton;
+
+    @FXML private TableView<BookingRow> bookingTable;
+    @FXML private TableColumn<BookingRow, LocalDate> dateColumn;
+    @FXML private TableColumn<BookingRow, LocalDate> valueDateColumn;
+    @FXML private TableColumn<BookingRow, String> counterpartyColumn;
+    @FXML private TableColumn<BookingRow, String> purposeColumn;
+    @FXML private TableColumn<BookingRow, BigDecimal> amountColumn;
+    @FXML private Label totalsLabel;
+
+    public BookingsController(BankAccessService accessService, AccountService accountService,
+                              BookingQueryService bookingQueryService, BankActions actions) {
+        this.accessService = accessService;
+        this.accountService = accountService;
+        this.bookingQueryService = bookingQueryService;
+        this.actions = actions;
+    }
+
+    /** Ein Abruf oder eine Überweisung hat Daten geändert (andere Ansichten neu laden). */
+    void setOnDataChanged(Runnable onDataChanged) {
+        this.onDataChanged = onDataChanged;
+    }
+
+    @FXML
+    private void initialize() {
+        accountTree.setShowRoot(false);
+        accountTree.setCellFactory(t -> new TreeCell<>() {
+            @Override
+            protected void updateItem(Object item, boolean empty) {
+                super.updateItem(item, empty);
+                getStyleClass().remove("tree-access");
+                if (empty || item == null) {
+                    setText(null);
+                } else if (item instanceof BankAccess access) {
+                    setText(access.getName());
+                    getStyleClass().add("tree-access");
+                } else if (item instanceof AccountView account) {
+                    setText(account.displayName() + (account.balance() == null ? ""
+                            : "   " + Amounts.format(account.balance(), account.currency())));
+                }
+            }
+        });
+        accountTree.getSelectionModel().selectedItemProperty().addListener((obs, old, item) -> {
+            if (item != null && item.getValue() instanceof AccountView account
+                    && (current == null || current.id() != account.id())) {
+                load(account.id());
+            }
+        });
+
+        dateColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().bookingDate()));
+        dateColumn.setCellFactory(c -> dateCell());
+        valueDateColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().valueDate()));
+        valueDateColumn.setCellFactory(c -> dateCell());
+        counterpartyColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().counterparty()));
+        purposeColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().purpose()));
+        amountColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().amount()));
+        amountColumn.setCellFactory(c -> new AmountCell<>(BookingRow::currency));
+
+        SortedList<BookingRow> sorted = new SortedList<>(filtered);
+        sorted.comparatorProperty().bind(bookingTable.comparatorProperty());
+        bookingTable.setItems(sorted);
+
+        directionBox.getItems().setAll(Direction.values());
+        directionBox.getSelectionModel().select(Direction.ALL);
+
+        LocalDateStringConverter converter = new LocalDateStringConverter(DATE, DATE);
+        fromPicker.setConverter(converter);
+        toPicker.setConverter(converter);
+
+        fromPicker.valueProperty().addListener((o, a, b) -> applyFilter());
+        toPicker.valueProperty().addListener((o, a, b) -> applyFilter());
+        minAmountField.textProperty().addListener((o, a, b) -> applyFilter());
+        maxAmountField.textProperty().addListener((o, a, b) -> applyFilter());
+        searchField.textProperty().addListener((o, a, b) -> applyFilter());
+        directionBox.valueProperty().addListener((o, a, b) -> applyFilter());
+
+        fetchButton.disableProperty().bind(actions.runningProperty());
+        transferButton.disableProperty().bind(actions.runningProperty());
+
+        showEmpty();
+    }
+
+    // ---- Öffentliche Steuerung (MainController) -------------------------------------------
+
+    /** Zeigt die Umsätze eines Kontos und wählt es im Baum aus. */
+    void showAccount(long accountId) {
+        reloadTree();
+        load(accountId);
+        selectInTree(accountId);
+    }
+
+    /** Lädt Zugänge und Konten im Baum neu und behält das gewählte Konto bei. */
+    void reloadTree() {
+        TreeItem<Object> root = new TreeItem<>();
+        for (BankAccess access : accessService.findAll()) {
+            TreeItem<Object> accessItem = new TreeItem<>(access);
+            accessItem.setExpanded(true);
+            for (AccountView account : accountService.accounts(access.getId())) {
+                accessItem.getChildren().add(new TreeItem<>(account));
+            }
+            root.getChildren().add(accessItem);
+        }
+        accountTree.setRoot(root);
+        if (current != null) {
+            if (accountService.account(current.id()).isPresent()) {
+                load(current.id());
+                selectInTree(current.id());
+            } else {
+                showEmpty();
+            }
+        }
+    }
+
+    // ---- Aktionen -------------------------------------------------------------------------
+
+    @FXML
+    private void onFetch() {
+        Long accessId = current != null ? Long.valueOf(current.accessId()) : selectedAccessId();
+        if (accessId != null) {
+            actions.synchronize(window(), accessId, true, this::afterBankCall);
+        }
+    }
+
+    @FXML
+    private void onTransfer() {
+        actions.transfer(window(), current == null ? null : current.id(), this::afterBankCall);
+    }
+
+    @FXML
+    private void onResetFilter() {
+        fromPicker.setValue(null);
+        toPicker.setValue(null);
+        minAmountField.clear();
+        maxAmountField.clear();
+        searchField.clear();
+        directionBox.getSelectionModel().select(Direction.ALL);
+        applyFilter();
+    }
+
+    private void afterBankCall() {
+        reloadTree();
+        onDataChanged.run();
+    }
+
+    // ---- Hilfsmethoden --------------------------------------------------------------------
+
+    private void load(long accountId) {
+        AccountView account = accountService.account(accountId).orElse(null);
+        if (account == null) {
+            showEmpty();
+            return;
+        }
+        current = account;
+        accountTitle.setText(account.displayName());
+        StringBuilder details = new StringBuilder(Iban.format(account.iban())).append(" · ").append(account.accessName());
+        if (account.balance() != null) {
+            details.append(" · Saldo ").append(Amounts.format(account.balance(), account.currency()));
+            if (account.balanceTimestamp() != null) {
+                details.append(" (Stand ").append(BankAccessController.TIMESTAMP.format(account.balanceTimestamp()))
+                        .append(')');
+            }
+        }
+        if (account.bookingsFetchedAt() == null) {
+            details.append(" · Umsätze noch nicht abgerufen");
+        }
+        accountDetails.setText(details.toString());
+        bookings.setAll(bookingQueryService.bookings(accountId));
+        applyFilter();
+    }
+
+    private void showEmpty() {
+        current = null;
+        accountTitle.setText("Kein Konto gewählt");
+        accountDetails.setText("Links ein Konto auswählen. Konten kommen über „Salden aktualisieren“ im Tab Bank-Zugänge.");
+        bookings.clear();
+        applyFilter();
+    }
+
+    private void selectInTree(long accountId) {
+        if (accountTree.getRoot() == null) {
+            return;
+        }
+        for (TreeItem<Object> accessItem : accountTree.getRoot().getChildren()) {
+            for (TreeItem<Object> accountItem : accessItem.getChildren()) {
+                if (accountItem.getValue() instanceof AccountView a && a.id() == accountId) {
+                    accountTree.getSelectionModel().select(accountItem);
+                    return;
+                }
+            }
+        }
+    }
+
+    private Long selectedAccessId() {
+        TreeItem<Object> item = accountTree.getSelectionModel().getSelectedItem();
+        if (item == null) {
+            return null;
+        }
+        if (item.getValue() instanceof BankAccess access) {
+            return access.getId();
+        }
+        return item.getValue() instanceof AccountView account ? account.accessId() : null;
+    }
+
+    private void applyFilter() {
+        BookingFilter filter = currentFilter();
+        filtered.setPredicate(filter);
+        updateTotals();
+    }
+
+    /** Filter aus den Eingabefeldern. Ungültige Beträge werden markiert und ignoriert. */
+    BookingFilter currentFilter() {
+        return BookingFilter.NONE
+                .withFrom(fromPicker.getValue())
+                .withTo(toPicker.getValue())
+                .withMinAmount(amountOrNull(minAmountField))
+                .withMaxAmount(amountOrNull(maxAmountField))
+                .withText(searchField.getText())
+                .withDirection(directionBox.getValue());
+    }
+
+    private static BigDecimal amountOrNull(TextField field) {
+        String text = field.getText();
+        field.getStyleClass().remove("invalid");
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return Amounts.parse(text).abs();
+        } catch (IllegalArgumentException e) {
+            field.getStyleClass().add("invalid");
+            return null;
+        }
+    }
+
+    private void updateTotals() {
+        List<BookingRow> rows = List.copyOf(filtered);
+        BookingTotals totals = BookingTotals.of(rows);
+        String currency = current == null ? "EUR" : current.currency();
+        String count = totals.count() == 1 ? "1 Umsatz" : totals.count() + " Umsätze";
+        if (current != null && filtered.size() != bookings.size()) {
+            count += " (von " + bookings.size() + ")";
+        }
+        totalsLabel.setText(count
+                + "   ·   Eingänge " + Amounts.format(totals.incoming(), currency)
+                + "   ·   Ausgänge " + Amounts.format(totals.outgoing(), currency)
+                + "   ·   Summe " + Amounts.format(totals.sum(), currency));
+    }
+
+    private static javafx.scene.control.TableCell<BookingRow, LocalDate> dateCell() {
+        return new javafx.scene.control.TableCell<>() {
+            @Override
+            protected void updateItem(LocalDate date, boolean empty) {
+                super.updateItem(date, empty);
+                setText(empty || date == null ? null : DATE.format(date));
+            }
+        };
+    }
+
+    private Window window() {
+        return bookingTable.getScene().getWindow();
+    }
+}

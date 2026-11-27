@@ -1,0 +1,176 @@
+package de.bankdesk.bank.mock;
+
+import de.bankdesk.bank.BankEndpoint;
+import de.bankdesk.bank.BankInteraction;
+import de.bankdesk.bank.BankLogin;
+import de.bankdesk.bank.PayeeCheck;
+import de.bankdesk.bank.SyncRequest;
+import de.bankdesk.bank.SyncResult;
+import de.bankdesk.bank.SyncResult.AccountData;
+import de.bankdesk.bank.SyncResult.BookingData;
+import de.bankdesk.bank.TransferOrder;
+import de.bankdesk.bank.UserCancelledException;
+import de.bankdesk.domain.Iban;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class MockBankConnectorTest {
+
+    private static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
+    private static final LocalDate TODAY = LocalDate.of(2026, 11, 26);
+    private static final Clock CLOCK = Clock.fixed(TODAY.atTime(10, 0).atZone(ZONE).toInstant(), ZONE);
+    private static final BankEndpoint ENDPOINT = new BankEndpoint("https://mock.invalid");
+
+    /** Scriptbare Benutzer-Interaktion: zeichnet Abfragen auf und liefert vorgegebene Antworten. */
+    static final class ScriptedInteraction implements BankInteraction {
+        final List<String> tanRequests = new ArrayList<>();
+        final List<PayeeCheck> payeeChecks = new ArrayList<>();
+        Optional<String> tan = Optional.of("123456");
+        boolean confirmPayee = true;
+
+        @Override public Optional<Choice> choose(String title, String message, List<Choice> options) {
+            return Optional.of(options.getFirst());
+        }
+        @Override public Optional<String> askTan(String challenge) {
+            tanRequests.add(challenge);
+            return tan;
+        }
+        @Override public Optional<String> askPhotoTan(String challenge, byte[] image) {
+            return askTan(challenge);
+        }
+        @Override public boolean confirmPayee(PayeeCheck check) {
+            payeeChecks.add(check);
+            return confirmPayee;
+        }
+        @Override public boolean confirmDecoupled(String message) {
+            return true;
+        }
+    }
+
+    private final ScriptedInteraction interaction = new ScriptedInteraction();
+    private final MockBankConnector connector = new MockBankConnector(interaction, CLOCK, 0);
+
+    private static BankLogin login() {
+        return new BankLogin("12345678", "kunde", "1234".toCharArray(), null);
+    }
+
+    @Test
+    void liefertZweiKontenMitGueltigerIbanUndSaldo() {
+        SyncResult result = connector.synchronize(login(), ENDPOINT, SyncRequest.accountsAndBalances());
+
+        assertThat(result.accounts()).hasSize(2);
+        assertThat(result.accounts()).allSatisfy(a -> {
+            assertThat(Iban.isValid(a.iban())).isTrue();
+            assertThat(a.balance()).isNotNull();
+            assertThat(a.bookings()).isNull();
+        });
+        assertThat(result.accounts()).extracting(AccountData::name).containsExactly("Girokonto", "Tagesgeld");
+    }
+
+    @Test
+    void kontenSindJeZugangStabil() {
+        List<String> first = connector.synchronize(login(), ENDPOINT, SyncRequest.accountsAndBalances())
+                .accounts().stream().map(AccountData::iban).toList();
+        List<String> second = connector.synchronize(login(), ENDPOINT, SyncRequest.accountsAndBalances())
+                .accounts().stream().map(AccountData::iban).toList();
+        List<String> other = connector.synchronize(new BankLogin("12345678", "anderer", "1".toCharArray(), null),
+                ENDPOINT, SyncRequest.accountsAndBalances()).accounts().stream().map(AccountData::iban).toList();
+
+        assertThat(first).isEqualTo(second).doesNotContainAnyElementsOf(other);
+    }
+
+    @Test
+    void umsaetzeRespektierenDasStartdatumUndSindWiederholbar() {
+        SyncRequest request = SyncRequest.withBookings(Map.of(), TODAY.minusDays(30));
+
+        SyncResult first = connector.synchronize(login(), ENDPOINT, request);
+        SyncResult second = connector.synchronize(login(), ENDPOINT, request);
+
+        List<BookingData> bookings = first.accounts().getFirst().bookings();
+        assertThat(bookings).isNotEmpty();
+        assertThat(bookings).allSatisfy(b -> assertThat(b.bookingDate()).isBetween(TODAY.minusDays(30), TODAY));
+        assertThat(second.accounts().getFirst().bookings()).isEqualTo(bookings);
+        assertThat(interaction.tanRequests).isEmpty();
+    }
+
+    @Test
+    void enthaeltIdentischeBuchungenAmSelbenTag() {
+        List<BookingData> bookings = connector.synchronize(login(), ENDPOINT,
+                SyncRequest.withBookings(Map.of(), TODAY.minusDays(89))).accounts().getFirst().bookings();
+
+        assertThat(bookings.stream().distinct().count()).isLessThan(bookings.size());
+    }
+
+    @Test
+    void verlangtTanFuerUmsaetzeAelterAls90Tage() {
+        connector.synchronize(login(), ENDPOINT, SyncRequest.withBookings(Map.of(), TODAY.minusDays(120)));
+        assertThat(interaction.tanRequests).hasSize(1);
+
+        interaction.tan = Optional.empty();
+        assertThatThrownBy(() -> connector.synchronize(login(), ENDPOINT,
+                SyncRequest.withBookings(Map.of(), TODAY.minusDays(120))))
+                .isInstanceOf(UserCancelledException.class);
+    }
+
+    @Test
+    void lehntPinFalschAb() {
+        BankLogin wrong = new BankLogin("12345678", "kunde", "falsch".toCharArray(), null);
+        assertThatThrownBy(() -> connector.synchronize(wrong, ENDPOINT, SyncRequest.accountsAndBalances()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("PIN");
+    }
+
+    private static TransferOrder order(String name, String iban) {
+        return new TransferOrder("DE40123456780000123456", "Erika Mustermann", name, iban, null,
+                new BigDecimal("10.00"), "EUR", "Test", null);
+    }
+
+    @Test
+    void ueberweisungVerlangtTan() {
+        connector.transfer(login(), ENDPOINT, order("Erika Musterfrau", "DE89370400440532013000"));
+
+        assertThat(interaction.tanRequests).singleElement().asString().contains("10,00");
+        assertThat(interaction.payeeChecks).isEmpty();
+    }
+
+    @Test
+    void namensabweichungWirdZurBestaetigungVorgelegt() {
+        connector.transfer(login(), ENDPOINT, order("M. Mustermann", MockBankConnector.KNOWN_PAYEE_IBAN));
+
+        assertThat(interaction.payeeChecks).singleElement().satisfies(check -> {
+            assertThat(check.items()).singleElement().satisfies(item -> {
+                assertThat(item.status()).isEqualTo(PayeeCheck.Status.CLOSE_MATCH);
+                assertThat(item.nameAtBank()).isEqualTo(MockBankConnector.KNOWN_PAYEE_NAME);
+            });
+        });
+        assertThat(interaction.tanRequests).hasSize(1);
+    }
+
+    @Test
+    void abgelehnteEmpfaengerpruefungBrichtVorDerTanAb() {
+        interaction.confirmPayee = false;
+
+        assertThatThrownBy(() -> connector.transfer(login(), ENDPOINT,
+                order("Falscher Name", MockBankConnector.KNOWN_PAYEE_IBAN)))
+                .isInstanceOf(UserCancelledException.class);
+        assertThat(interaction.tanRequests).isEmpty();
+    }
+
+    @Test
+    void passenderNameLoestKeineRueckfrageAus() {
+        connector.transfer(login(), ENDPOINT, order(MockBankConnector.KNOWN_PAYEE_NAME, MockBankConnector.KNOWN_PAYEE_IBAN));
+
+        assertThat(interaction.payeeChecks).isEmpty();
+    }
+}

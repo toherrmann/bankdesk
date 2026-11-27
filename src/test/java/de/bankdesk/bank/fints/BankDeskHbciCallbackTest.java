@@ -1,0 +1,95 @@
+package de.bankdesk.bank.fints;
+
+import de.bankdesk.bank.BankInteraction;
+import de.bankdesk.bank.BankLogin;
+import de.bankdesk.bank.PayeeCheck;
+import de.bankdesk.bank.UserCancelledException;
+import org.junit.jupiter.api.Test;
+import org.kapott.hbci.callback.HBCICallback;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Prüft die Antworten des Callbacks ohne Bankverbindung. */
+class BankDeskHbciCallbackTest {
+
+    private final List<List<BankInteraction.Choice>> offered = new ArrayList<>();
+    private Optional<BankInteraction.Choice> answer = Optional.empty();
+    private boolean decoupledConfirmed = true;
+
+    private final BankInteraction interaction = new BankInteraction() {
+        @Override public Optional<Choice> choose(String title, String message, List<Choice> options) {
+            offered.add(options);
+            return answer;
+        }
+        @Override public Optional<String> askTan(String challenge) { return Optional.of("1"); }
+        @Override public Optional<String> askPhotoTan(String challenge, byte[] image) { return Optional.of("1"); }
+        @Override public boolean confirmPayee(PayeeCheck check) { return true; }
+        @Override public boolean confirmDecoupled(String message) { return decoupledConfirmed; }
+    };
+
+    private BankDeskHbciCallback callback(String preferredTanMethod, boolean transfer) {
+        return new BankDeskHbciCallback(new BankLogin("12345678", "kunde", "pin".toCharArray(), preferredTanMethod),
+                interaction, transfer);
+    }
+
+    private static String call(BankDeskHbciCallback callback, int reason, String data) {
+        StringBuffer buffer = new StringBuffer(data);
+        callback.callback(null, reason, "", 0, buffer);
+        return buffer.toString();
+    }
+
+    @Test
+    void liefertZugangsdaten() {
+        BankDeskHbciCallback callback = callback(null, false);
+
+        assertThat(call(callback, HBCICallback.NEED_PT_PIN, "")).isEqualTo("pin");
+        assertThat(call(callback, HBCICallback.NEED_BLZ, "")).isEqualTo("12345678");
+        assertThat(call(callback, HBCICallback.NEED_USERID, "")).isEqualTo("kunde");
+    }
+
+    @Test
+    void bevorzugtesTanVerfahrenWirdOhneRueckfrageGenommen() {
+        BankDeskHbciCallback callback = callback("942", false);
+
+        assertThat(call(callback, HBCICallback.NEED_PT_SECMECH, "940:SMS-TAN|942:pushTAN")).isEqualTo("942");
+        assertThat(offered).isEmpty();
+        assertThat(callback.chosenTanMethod()).isEqualTo("942");
+    }
+
+    @Test
+    void fragtNachTanVerfahrenWennBevorzugtesFehlt() {
+        BankDeskHbciCallback callback = callback("999", false);
+        answer = Optional.of(new BankInteraction.Choice("940", "SMS-TAN"));
+
+        assertThat(call(callback, HBCICallback.NEED_PT_SECMECH, "940:SMS-TAN|942:pushTAN")).isEqualTo("940");
+        assertThat(offered).singleElement().asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
+                .hasSize(2);
+        assertThat(callback.chosenTanMethod()).isEqualTo("940");
+    }
+
+    @Test
+    void abbruchDerAuswahlBrichtSitzungAb() {
+        BankDeskHbciCallback callback = callback(null, false);
+
+        assertThatThrownBy(() -> call(callback, HBCICallback.NEED_PT_SECMECH, "940:SMS-TAN|942:pushTAN"))
+                .isInstanceOf(UserCancelledException.class);
+    }
+
+    @Test
+    void empfaengerpruefungWirdBeiAbrufenNieBestaetigt() {
+        assertThat(call(callback(null, false), HBCICallback.HAVE_VOP_RESULT, "")).isEqualTo("false");
+    }
+
+    @Test
+    void decoupledAbbruchBrichtSitzungAb() {
+        decoupledConfirmed = false;
+
+        assertThatThrownBy(() -> call(callback(null, false), HBCICallback.NEED_PT_DECOUPLED, ""))
+                .isInstanceOf(UserCancelledException.class);
+    }
+}

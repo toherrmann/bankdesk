@@ -1,0 +1,254 @@
+package de.bankdesk.service;
+
+import de.bankdesk.TestData;
+import de.bankdesk.bank.BankConnector;
+import de.bankdesk.bank.BankEndpoint;
+import de.bankdesk.bank.BankLogin;
+import de.bankdesk.bank.SyncRequest;
+import de.bankdesk.bank.SyncResult;
+import de.bankdesk.bank.SyncResult.AccountData;
+import de.bankdesk.bank.SyncResult.BalanceData;
+import de.bankdesk.bank.SyncResult.BookingData;
+import de.bankdesk.bank.UserCancelledException;
+import de.bankdesk.domain.Account;
+import de.bankdesk.domain.BankAccess;
+import de.bankdesk.domain.BookingEntry;
+import de.bankdesk.repo.AccountRepository;
+import de.bankdesk.repo.BankAccessRepository;
+import de.bankdesk.repo.BookingRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static de.bankdesk.TestData.IBAN_GIRO;
+import static de.bankdesk.TestData.IBAN_TAGESGELD;
+import static de.bankdesk.service.FixedClockConfig.TODAY;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@DataJpaTest
+@Import({AccountSyncService.class, AccountService.class, FixedClockConfig.class})
+class AccountSyncServiceTest {
+
+    @Autowired private AccountSyncService service;
+    @Autowired private AccountService accountService;
+    @Autowired private BankAccessRepository accessRepository;
+    @Autowired private AccountRepository accountRepository;
+    @Autowired private BookingRepository bookingRepository;
+    @MockitoBean private BankConnector connector;
+
+    private BankAccess access;
+
+    @BeforeEach
+    void setUp() {
+        access = accessRepository.save(TestData.access("Testbank"));
+    }
+
+    private static AccountData giro(BigDecimal balance, List<BookingData> bookings) {
+        return new AccountData(IBAN_GIRO, "TESTDEFFXXX", "Girokonto", "Girokonto", "EUR", "Erika Mustermann",
+                balance == null ? null : new BalanceData(balance, "EUR", LocalDateTime.of(2026, 11, 26, 9, 30)),
+                bookings);
+    }
+
+    private static BookingData booking(LocalDate date, String amount, String counterparty, String purpose) {
+        return new BookingData(date, date, new BigDecimal(amount), "EUR", counterparty, null, purpose, null);
+    }
+
+    private void bankReturns(AccountData... accounts) {
+        when(connector.synchronize(any(), any(), any()))
+                .thenReturn(new SyncResult(List.of(accounts), List.of(), null));
+    }
+
+    @Test
+    void speichertNeueKontenMitSaldo() {
+        bankReturns(giro(new BigDecimal("1234.56"), null),
+                new AccountData(IBAN_TAGESGELD, null, "Tagesgeld", null, "EUR", null, null, null));
+
+        SyncSummary summary = service.synchronize(access.getId(), "1234".toCharArray(), false);
+
+        assertThat(summary.accounts()).isEqualTo(2);
+        assertThat(summary.newAccounts()).isEqualTo(2);
+        assertThat(summary.newBookings()).isZero();
+        List<AccountView> views = accountService.accounts(access.getId());
+        assertThat(views).extracting(AccountView::iban).containsExactly(IBAN_GIRO, IBAN_TAGESGELD);
+        AccountView giro = views.getFirst();
+        assertThat(giro.balance()).isEqualByComparingTo("1234.56");
+        assertThat(giro.balanceTimestamp()).isEqualTo(LocalDateTime.of(2026, 11, 26, 9, 30));
+        assertThat(giro.ownerName()).isEqualTo("Erika Mustermann");
+        assertThat(giro.bic()).isEqualTo("TESTDEFFXXX");
+    }
+
+    @Test
+    void zweiterAbrufAktualisiertSaldoStattKontoDoppeltAnzulegen() {
+        bankReturns(giro(new BigDecimal("100.00"), null));
+        service.synchronize(access.getId(), "1234".toCharArray(), false);
+
+        bankReturns(giro(new BigDecimal("80.00"), null));
+        SyncSummary summary = service.synchronize(access.getId(), "1234".toCharArray(), false);
+
+        assertThat(summary.newAccounts()).isZero();
+        assertThat(accountRepository.count()).isEqualTo(1);
+        assertThat(accountService.accounts(access.getId()).getFirst().balance()).isEqualByComparingTo("80.00");
+    }
+
+    @Test
+    void ohneSaldoBleibtDerBisherigeSaldoErhalten() {
+        bankReturns(giro(new BigDecimal("100.00"), null));
+        service.synchronize(access.getId(), "1234".toCharArray(), false);
+
+        bankReturns(giro(null, null));
+        service.synchronize(access.getId(), "1234".toCharArray(), false);
+
+        assertThat(accountService.accounts(access.getId()).getFirst().balance()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void erneuterUmsatzabrufSpeichertKeineDuplikate() {
+        List<BookingData> bookings = List.of(
+                booking(TODAY.minusDays(3), "-42.10", "Supermarkt", "Einkauf"),
+                booking(TODAY.minusDays(1), "3200.00", "Arbeitgeber GmbH", "Gehalt"));
+        bankReturns(giro(null, bookings));
+
+        SyncSummary first = service.synchronize(access.getId(), "1234".toCharArray(), true);
+        SyncSummary second = service.synchronize(access.getId(), "1234".toCharArray(), true);
+
+        assertThat(first.newBookings()).isEqualTo(2);
+        assertThat(second.newBookings()).isZero();
+        assertThat(bookingRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void gleicheBuchungenAmSelbenTagWerdenBeideGespeichert() {
+        LocalDate day = TODAY.minusDays(2);
+        List<BookingData> bookings = List.of(
+                booking(day, "-3.50", "Café Bohne", "Kaffee"),
+                booking(day, "-3.50", "Café Bohne", "Kaffee"));
+        bankReturns(giro(null, bookings));
+
+        assertThat(service.synchronize(access.getId(), "1234".toCharArray(), true).newBookings()).isEqualTo(2);
+        assertThat(service.synchronize(access.getId(), "1234".toCharArray(), true).newBookings()).isZero();
+        assertThat(bookingRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void spaeterHinzugekommeneBuchungDesSelbenTagesWirdErgaenzt() {
+        LocalDate day = TODAY.minusDays(2);
+        bankReturns(giro(null, List.of(booking(day, "-3.50", "Café Bohne", "Kaffee"))));
+        service.synchronize(access.getId(), "1234".toCharArray(), true);
+
+        bankReturns(giro(null, List.of(
+                booking(day, "-3.50", "Café Bohne", "Kaffee"),
+                booking(day, "-3.50", "Café Bohne", "Kaffee"),
+                booking(day, "-12.00", "Kino", "Ticket"))));
+        SyncSummary summary = service.synchronize(access.getId(), "1234".toCharArray(), true);
+
+        assertThat(summary.newBookings()).isEqualTo(2);
+        assertThat(bookingRepository.count()).isEqualTo(3);
+    }
+
+    @Test
+    void speichertAlleUmsatzfelder() {
+        BookingData data = new BookingData(TODAY.minusDays(1), TODAY, new BigDecimal("-950.00"), "EUR",
+                "Hausverwaltung", IBAN_TAGESGELD, "Miete November", "REF-1");
+        bankReturns(giro(null, List.of(data)));
+
+        service.synchronize(access.getId(), "1234".toCharArray(), true);
+
+        BookingEntry stored = bookingRepository.findAll().getFirst();
+        assertThat(stored.getBookingDate()).isEqualTo(TODAY.minusDays(1));
+        assertThat(stored.getValueDate()).isEqualTo(TODAY);
+        assertThat(stored.getAmount()).isEqualByComparingTo("-950.00");
+        assertThat(stored.getCounterparty()).isEqualTo("Hausverwaltung");
+        assertThat(stored.getCounterpartyIban()).isEqualTo(IBAN_TAGESGELD);
+        assertThat(stored.getPurpose()).isEqualTo("Miete November");
+        assertThat(stored.getBankReference()).isEqualTo("REF-1");
+        assertThat(stored.getFingerprint()).hasSize(64);
+        Account account = accountRepository.findAll().getFirst();
+        assertThat(account.getBookingsFetchedAt()).isEqualTo(LocalDateTime.of(2026, 11, 26, 10, 0));
+    }
+
+    @Test
+    void buchungOhneDatumWirdUebersprungenUndGemeldet() {
+        bankReturns(giro(null, List.of(new BookingData(null, null, BigDecimal.ONE, "EUR", "X", null, "Y", null))));
+
+        SyncSummary summary = service.synchronize(access.getId(), "1234".toCharArray(), true);
+
+        assertThat(summary.newBookings()).isZero();
+        assertThat(summary.warnings()).anyMatch(w -> w.contains("ohne Buchungsdatum"));
+    }
+
+    @Test
+    void fragtUmsaetzeAbDemLetztenBekanntenBuchungstagAb() {
+        bankReturns(giro(null, List.of(booking(TODAY.minusDays(5), "-1.00", "A", "B"))));
+        service.synchronize(access.getId(), "1234".toCharArray(), true);
+
+        service.synchronize(access.getId(), "1234".toCharArray(), true);
+
+        ArgumentCaptor<SyncRequest> request = ArgumentCaptor.forClass(SyncRequest.class);
+        verify(connector, org.mockito.Mockito.times(2)).synchronize(any(), any(), request.capture());
+        SyncRequest first = request.getAllValues().get(0);
+        SyncRequest second = request.getAllValues().get(1);
+        assertThat(first.bookings()).isTrue();
+        assertThat(first.sinceFor(IBAN_GIRO)).isEqualTo(TODAY.minusDays(90));
+        assertThat(second.sinceFor(IBAN_GIRO)).isEqualTo(TODAY.minusDays(5));
+    }
+
+    @Test
+    void reichtZugangsdatenAnDieBankWeiterUndUeberschreibtDiePin() {
+        access.setTanMethod("942");
+        accessRepository.save(access);
+        AtomicReference<String> pinAtCall = new AtomicReference<>();
+        AtomicReference<BankLogin> login = new AtomicReference<>();
+        AtomicReference<BankEndpoint> endpoint = new AtomicReference<>();
+        when(connector.synchronize(any(), any(), any())).thenAnswer(inv -> {
+            login.set(inv.getArgument(0));
+            endpoint.set(inv.getArgument(1));
+            pinAtCall.set(new String(login.get().pin()));
+            return new SyncResult(List.of(), List.of(), "943");
+        });
+        char[] pin = "geheim".toCharArray();
+
+        service.synchronize(access.getId(), pin, false);
+
+        assertThat(pinAtCall.get()).isEqualTo("geheim");
+        assertThat(pin).containsOnly('\0');
+        assertThat(login.get().bankCode()).isEqualTo(TestData.BLZ);
+        assertThat(login.get().userId()).isEqualTo("testuser");
+        assertThat(login.get().preferredTanMethod()).isEqualTo("942");
+        assertThat(endpoint.get().fintsUrl()).isEqualTo("https://fints.example.invalid/fints");
+        assertThat(accessRepository.findById(access.getId()).orElseThrow().getTanMethod()).isEqualTo("943");
+    }
+
+    @Test
+    void pinWirdAuchBeiAbbruchUeberschrieben() {
+        when(connector.synchronize(any(), any(), any())).thenThrow(new UserCancelledException());
+        char[] pin = "geheim".toCharArray();
+
+        assertThatThrownBy(() -> service.synchronize(access.getId(), pin, true))
+                .isInstanceOf(UserCancelledException.class);
+        assertThat(pin).containsOnly('\0');
+        assertThat(accountRepository.count()).isZero();
+    }
+
+    @Test
+    void reichtWarnungenDerBankDurch() {
+        when(connector.synchronize(any(), any(), any()))
+                .thenReturn(new SyncResult(List.of(), List.of("Saldo nicht abrufbar"), null));
+
+        assertThat(service.synchronize(access.getId(), "1".toCharArray(), false).warnings())
+                .containsExactly("Saldo nicht abrufbar");
+    }
+}

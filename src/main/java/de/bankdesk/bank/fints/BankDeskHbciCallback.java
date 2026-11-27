@@ -1,0 +1,221 @@
+package de.bankdesk.bank.fints;
+
+import de.bankdesk.bank.BankInteraction;
+import de.bankdesk.bank.BankLogin;
+import de.bankdesk.bank.PayeeCheck;
+import de.bankdesk.bank.UserCancelledException;
+import org.kapott.hbci.GV_Result.GVRVoP;
+import org.kapott.hbci.callback.AbstractHBCICallback;
+import org.kapott.hbci.exceptions.HBCI_Exception;
+import org.kapott.hbci.manager.MatrixCode;
+import org.kapott.hbci.manager.QRCode;
+import org.kapott.hbci.passport.AbstractHBCIPassport;
+import org.kapott.hbci.passport.HBCIPassport;
+import org.kapott.hbci.passport.HBCIPassportInternal;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+/**
+ * Beantwortet die Rückfragen von hbci4j (Aufbau nach dem offiziellen Beispiel
+ * {@code UmsatzAbrufPinTan}). Zugangsdaten kommen aus dem {@link BankLogin}, TAN-Verfahren,
+ * TANs und Bestätigungen über die {@link BankInteraction}.
+ *
+ * <p>Die PIN wird nie geloggt. Es werden nur Meldungen der Stufen Fehler/Warnung weitergegeben.
+ */
+final class BankDeskHbciCallback extends AbstractHBCICallback {
+
+    private static final Logger LOG = LoggerFactory.getLogger(BankDeskHbciCallback.class);
+
+    private final BankLogin login;
+    private final BankInteraction prompter;
+    private final boolean transfer;
+    private String chosenTanMethod;
+
+    /**
+     * @param transfer {@code true}, wenn die Sitzung eine Überweisung ausführt. Nur dann darf der
+     *                 Benutzer eine Namensabweichung bei der Empfängerprüfung bestätigen.
+     */
+    BankDeskHbciCallback(BankLogin login, BankInteraction prompter, boolean transfer) {
+        this.login = login;
+        this.prompter = prompter;
+        this.transfer = transfer;
+    }
+
+    /** Das in dieser Sitzung verwendete TAN-Verfahren (Code), falls eines abgefragt wurde. */
+    String chosenTanMethod() {
+        return chosenTanMethod;
+    }
+
+    @Override
+    public void callback(HBCIPassport passport, int reason, String msg, int datatype, StringBuffer retData) {
+        switch (reason) {
+            // Die Passport-Datei wird (wie im Beispiel) mit der PIN geschützt.
+            case NEED_PASSPHRASE_LOAD, NEED_PASSPHRASE_SAVE, NEED_PT_PIN -> answer(retData, new String(login.pin()));
+            case NEED_BLZ -> answer(retData, login.bankCode());
+            case NEED_USERID, NEED_CUSTOMERID -> answer(retData, login.userId());
+            case NEED_PT_SECMECH -> answer(retData, chooseTanMethod(retData.toString()));
+            case NEED_PT_TANMEDIA -> answer(retData, chooseTanMedium(retData.toString()));
+            case NEED_PT_TAN -> answer(retData, askTan(msg));
+            case NEED_PT_PHOTOTAN -> answer(retData, askPhotoTan(msg, retData.toString()));
+            case NEED_PT_QRTAN -> answer(retData, askQrTan(msg, retData.toString()));
+            // Freigabe in der Banking-App: Hinweis zeigen, nach Bestätigung fragt hbci4j den Status ab.
+            case NEED_PT_DECOUPLED -> confirmDecoupled(msg);
+            // Empfängerprüfung: Bei Abrufen wird eine Namensabweichung nie bestätigt (das Beispiel
+            // setzt hier "true" als Platzhalter). Bei Überweisungen entscheidet der Benutzer.
+            case HAVE_VOP_RESULT -> answer(retData, Boolean.toString(transfer && confirmPayee(passport, msg)));
+            case HAVE_ERROR -> LOG.warn("FinTS-Fehler: {}", msg);
+            default -> {
+                // Übrige Rückfragen werden nicht beantwortet.
+            }
+        }
+    }
+
+    @Override
+    public void log(String msg, int level, Date date, StackTraceElement trace) {
+        // Nur Fehler und Warnungen (Stufen 1 und 2). Höhere Stufen können Protokolldaten enthalten.
+        if (level <= 2) {
+            LOG.warn("hbci4j: {}", msg);
+        }
+    }
+
+    @Override
+    public void status(HBCIPassport passport, int statusTag, Object[] o) {
+        // Fortschrittsmeldungen werden nicht angezeigt.
+    }
+
+    // ---- Rückfragen -----------------------------------------------------------------------
+
+    private String chooseTanMethod(String rawOptions) {
+        // UNGEPRÜFT: Annahme, dass hbci4j die Verfahren als "Code:Name|Code:Name" liefert.
+        List<BankInteraction.Choice> options = parseOptions(rawOptions, true);
+        if (options.isEmpty()) {
+            return ""; // wie im Beispiel: Standardverfahren der Bank
+        }
+        String code;
+        if (options.size() == 1) {
+            code = options.getFirst().code();
+        } else if (options.stream().anyMatch(o -> o.code().equals(login.preferredTanMethod()))) {
+            code = login.preferredTanMethod();
+        } else {
+            code = prompter.choose("TAN-Verfahren", "Welches TAN-Verfahren möchtest du verwenden?", options)
+                    .map(BankInteraction.Choice::code)
+                    .orElseThrow(UserCancelledException::new);
+        }
+        chosenTanMethod = code;
+        return code;
+    }
+
+    private String chooseTanMedium(String rawOptions) {
+        // UNGEPRÜFT: Annahme "Name|Name"; die Antwort ist der Name des Mediums.
+        List<BankInteraction.Choice> options = parseOptions(rawOptions, false);
+        if (options.isEmpty()) {
+            return "";
+        }
+        if (options.size() == 1) {
+            return options.getFirst().code();
+        }
+        return prompter.choose("TAN-Medium", "Welches TAN-Medium möchtest du verwenden?", options)
+                .map(BankInteraction.Choice::code)
+                .orElseThrow(UserCancelledException::new);
+    }
+
+    private String askTan(String challenge) {
+        String text = (challenge == null || challenge.isBlank()) ? "Bitte die TAN eingeben." : challenge;
+        return prompter.askTan(text).orElseThrow(UserCancelledException::new);
+    }
+
+    /** photoTAN: {@code hhduc} enthält die Bilddaten inklusive Angaben zum Bildformat. */
+    private String askPhotoTan(String challenge, String hhduc) {
+        MatrixCode code;
+        try {
+            code = new MatrixCode(hhduc);
+        } catch (Exception e) {
+            throw new HBCI_Exception("photoTAN-Grafik der Bank konnte nicht gelesen werden.", e);
+        }
+        return askImageTan(challenge, code.getImage());
+    }
+
+    /** QR-TAN: {@code hhduc} enthält die Bilddaten, der Hinweistext wird von hbci4j bereinigt. */
+    private String askQrTan(String challenge, String hhduc) {
+        QRCode code;
+        try {
+            code = new QRCode(hhduc, challenge);
+        } catch (Exception e) {
+            throw new HBCI_Exception("QR-Code der Bank konnte nicht gelesen werden.", e);
+        }
+        return askImageTan(code.getMessage(), code.getImage());
+    }
+
+    private String askImageTan(String challenge, byte[] image) {
+        String text = (challenge == null || challenge.isBlank())
+                ? "Bitte die Grafik mit der TAN-App scannen und die TAN eingeben." : challenge;
+        return prompter.askPhotoTan(text, image).orElseThrow(UserCancelledException::new);
+    }
+
+    private void confirmDecoupled(String message) {
+        String text = (message == null || message.isBlank())
+                ? "Bitte den Auftrag in deiner Banking-App freigeben." : message;
+        if (!prompter.confirmDecoupled(text)) {
+            throw new UserCancelledException();
+        }
+    }
+
+    /**
+     * UNGEPRÜFT: Laut Doku von {@code HAVE_VOP_RESULT} liegt das Ergebnis unter
+     * {@code KEY_VOP_RESULT} im Passport; {@code GVVoP} legt dort ein {@link GVRVoP.VoPResult} ab.
+     */
+    private boolean confirmPayee(HBCIPassport passport, String bankText) {
+        List<PayeeCheck.Item> items = new ArrayList<>();
+        Object data = passport instanceof HBCIPassportInternal internal
+                ? internal.getPersistentData(AbstractHBCIPassport.KEY_VOP_RESULT) : null;
+        if (data instanceof GVRVoP.VoPResult result) {
+            for (GVRVoP.VoPResultItem item : result.getItems()) {
+                items.add(new PayeeCheck.Item(toStatus(item.getStatus()), item.getOriginal(), item.getName(),
+                        item.getIban(), item.getText()));
+            }
+        }
+        return prompter.confirmPayee(new PayeeCheck(bankText == null ? "" : bankText, items));
+    }
+
+    private static PayeeCheck.Status toStatus(GVRVoP.VoPStatus status) {
+        if (status == null) {
+            return PayeeCheck.Status.NOT_APPLICABLE;
+        }
+        return switch (status) {
+            case MATCH -> PayeeCheck.Status.MATCH;
+            case CLOSE_MATCH -> PayeeCheck.Status.CLOSE_MATCH;
+            case NO_MATCH -> PayeeCheck.Status.NO_MATCH;
+            case PENDING -> PayeeCheck.Status.PENDING;
+            default -> PayeeCheck.Status.NOT_APPLICABLE;
+        };
+    }
+
+    private static List<BankInteraction.Choice> parseOptions(String raw, boolean withCode) {
+        List<BankInteraction.Choice> result = new ArrayList<>();
+        if (raw == null) {
+            return result;
+        }
+        for (String part : raw.split("\\|")) {
+            String option = part.trim();
+            if (option.isEmpty()) {
+                continue;
+            }
+            int colon = option.indexOf(':');
+            if (withCode && colon > 0) {
+                result.add(new BankInteraction.Choice(option.substring(0, colon).trim(),
+                        option.substring(colon + 1).trim()));
+            } else {
+                result.add(new BankInteraction.Choice(option, option));
+            }
+        }
+        return result;
+    }
+
+    private static void answer(StringBuffer retData, String value) {
+        retData.replace(0, retData.length(), value);
+    }
+}

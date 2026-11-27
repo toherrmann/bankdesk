@@ -1,0 +1,100 @@
+package de.bankdesk.service;
+
+import de.bankdesk.bank.BankConnector;
+import de.bankdesk.domain.BankAccess;
+import de.bankdesk.repo.BankAccessRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/** Bank-Zugänge anlegen, ändern, löschen. */
+@Service
+public class BankAccessService {
+
+    private final BankAccessRepository repository;
+    private final BankConnector connector;
+
+    public BankAccessService(BankAccessRepository repository, BankConnector connector) {
+        this.repository = repository;
+        this.connector = connector;
+    }
+
+    @Transactional(readOnly = true)
+    public List<BankAccess> findAll() {
+        return repository.findAllByOrderByNameAscIdAsc();
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<BankAccess> find(long id) {
+        return repository.findById(id);
+    }
+
+    /** Prüft die Eingaben. Leere Liste = alles in Ordnung. */
+    public List<String> validate(BankAccessForm form) {
+        List<String> errors = new ArrayList<>();
+        if (trim(form.name()).isEmpty()) {
+            errors.add("Bitte einen Namen eingeben.");
+        }
+        if (!bankCode(form).matches("\\d{8}")) {
+            errors.add("Die BLZ muss aus genau 8 Ziffern bestehen.");
+        }
+        if (trim(form.userId()).isEmpty()) {
+            errors.add("Bitte die Benutzerkennung eingeben.");
+        }
+        String url = trim(form.fintsUrl());
+        if (!url.startsWith("https://")) {
+            errors.add("Die FinTS-URL muss mit https:// beginnen.");
+        } else if (!hasHost(url)) {
+            errors.add("Die FinTS-URL ist ungültig.");
+        }
+        return errors;
+    }
+
+    /** Legt einen Zugang an ({@code id == null}) oder ändert ihn. */
+    @Transactional
+    public BankAccess save(Long id, BankAccessForm form) {
+        List<String> errors = validate(form);
+        if (!errors.isEmpty()) {
+            throw new ValidationException(errors);
+        }
+        BankAccess access = id == null ? new BankAccess()
+                : repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
+        access.setName(trim(form.name()));
+        access.setBankCode(bankCode(form));
+        access.setUserId(trim(form.userId()));
+        access.setFintsUrl(trim(form.fintsUrl()));
+        return repository.save(access);
+    }
+
+    /** Löscht den Zugang samt Konten, Umsätzen, Überweisungsprotokoll und lokalen Bankdaten. */
+    @Transactional
+    public void delete(long id) {
+        repository.findById(id).ifPresent(access -> {
+            String bankCode = access.getBankCode();
+            String userId = access.getUserId();
+            repository.deleteWithDependentsById(id);
+            connector.deleteLocalData(bankCode, userId);
+        });
+    }
+
+    private static String bankCode(BankAccessForm form) {
+        return form.bankCode() == null ? "" : form.bankCode().replaceAll("\\s", "");
+    }
+
+    private static String trim(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private static boolean hasHost(String url) {
+        try {
+            return new URI(url).getHost() != null;
+        } catch (URISyntaxException e) {
+            return false;
+        }
+    }
+}
