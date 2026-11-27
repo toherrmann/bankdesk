@@ -42,7 +42,7 @@ Abhängigkeiten zeigen nur nach unten: `ui → service → repo/domain` und `ser
 | `Transfer` (Protokoll) | Auftraggeberkonto, Empfänger, IBAN, Betrag, Zweck, Status (`ENTWURF`, `GESENDET`, `FEHLGESCHLAGEN`), Zeitstempel | n:1 `Account` |
 | `SavedFilter` (später) | Name + Filterkriterien | – |
 
-- **Wertobjekt `Iban`** (`domain/Iban`): normalisiert die Schreibweise und prüft die Prüfziffer (Modulo 97). Ungültige IBANs entstehen gar nicht erst.
+- **IBAN:** Prüfung (Länge je Land, Prüfziffer Modulo 97) und Aufbau deutscher IBANs über die Library iban-commons (`de.speedbanking.iban.Iban`, Apache 2.0). `domain/Ibans` normalisiert Eingaben (Leerzeichen, Kleinbuchstaben) und formatiert für die Anzeige, weil die Library in der Standard-Konfiguration nur normalisierte IBANs annimmt.
 - **Beträge:** `BigDecimal` mit Skala 2; das Vorzeichen bestimmt Ein- oder Ausgang.
 - **Umsatzfilter (`service/BookingFilter`):** Record mit Zeitraum, Betrag von/bis (ohne Vorzeichen verglichen), Suchtext (Gegenpartei/Verwendungszweck) und Richtung; implementiert `Predicate<BookingRow>` und wird in der Oberfläche über eine `FilteredList` angewendet. Später als `SavedFilter` speicherbar.
 - **Lombok:** `@Getter`/`@Setter` statt `@Data`; `equals`/`hashCode` nur über die ID; `toString` ohne Beziehungen.

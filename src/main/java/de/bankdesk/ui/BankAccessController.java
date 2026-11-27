@@ -1,7 +1,7 @@
 package de.bankdesk.ui;
 
 import de.bankdesk.domain.BankAccess;
-import de.bankdesk.domain.Iban;
+import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessService;
@@ -100,7 +100,7 @@ public class BankAccessController {
         accessTable.setItems(items);
 
         accountNameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().displayName()));
-        accountIbanColumn.setCellValueFactory(c -> new SimpleStringProperty(Iban.format(c.getValue().iban())));
+        accountIbanColumn.setCellValueFactory(c -> new SimpleStringProperty(Ibans.format(c.getValue().iban())));
         accountBalanceColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().balance()));
         accountBalanceColumn.setCellFactory(c -> new AmountCell<>(AccountView::currency));
         accountTimestampColumn.setCellValueFactory(c -> new SimpleStringProperty(

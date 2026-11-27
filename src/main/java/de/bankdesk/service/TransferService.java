@@ -9,7 +9,7 @@ import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.BankAccess;
-import de.bankdesk.domain.Iban;
+import de.bankdesk.domain.Ibans;
 import de.bankdesk.domain.Transfer;
 import de.bankdesk.domain.TransferStatus;
 import de.bankdesk.repo.AccountRepository;
@@ -78,8 +78,8 @@ public class TransferService {
             errors.add("Der Name des Empfängers enthält nicht erlaubte Zeichen.");
         }
 
-        String iban = Iban.normalize(form.recipientIban());
-        if (!Iban.isValid(iban)) {
+        String iban = Ibans.normalize(form.recipientIban());
+        if (!Ibans.isValid(iban)) {
             errors.add("Die IBAN ist ungültig (Länge oder Prüfziffer stimmt nicht).");
         }
 

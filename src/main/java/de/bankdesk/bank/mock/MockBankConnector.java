@@ -14,7 +14,9 @@ import de.bankdesk.bank.TransferOrder;
 import de.bankdesk.bank.TransferResult;
 import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.domain.Amounts;
-import de.bankdesk.domain.Iban;
+import de.bankdesk.domain.Ibans;
+import de.speedbanking.iban.IbanBuilder;
+import de.speedbanking.iban.IbanRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -73,11 +75,11 @@ public class MockBankConnector implements BankConnector {
         pause();
         LocalDate today = LocalDate.now(clock);
 
-        Iban giro = Iban.german(login.bankCode(), "00" + accountBase(login));
-        Iban savings = Iban.german(login.bankCode(), "09" + accountBase(login));
+        String giro = germanIban(login.bankCode(), "00" + accountBase(login));
+        String savings = germanIban(login.bankCode(), "09" + accountBase(login));
 
         if (request.bookings()) {
-            LocalDate oldest = List.of(giro.value(), savings.value()).stream()
+            LocalDate oldest = List.of(giro, savings).stream()
                     .map(request::sinceFor)
                     .filter(java.util.Objects::nonNull)
                     .min(Comparator.naturalOrder())
@@ -91,10 +93,10 @@ public class MockBankConnector implements BankConnector {
 
         LocalDateTime now = LocalDateTime.now(clock);
         List<AccountData> accounts = List.of(
-                new AccountData(giro.value(), "MOCKDEM1XXX", "Girokonto", "Girokonto", "EUR", "Erika Mustermann",
+                new AccountData(giro, "MOCKDEM1XXX", "Girokonto", "Girokonto", "EUR", "Erika Mustermann",
                         request.balances() ? new BalanceData(new BigDecimal("2345.67"), "EUR", now) : null,
                         request.bookings() ? giroBookings(today, sinceOrDefault(request, giro, today)) : null),
-                new AccountData(savings.value(), "MOCKDEM1XXX", "Tagesgeld", "Tagesgeldkonto", "EUR",
+                new AccountData(savings, "MOCKDEM1XXX", "Tagesgeld", "Tagesgeldkonto", "EUR",
                         "Erika Mustermann",
                         request.balances() ? new BalanceData(new BigDecimal("10000.00"), "EUR", now) : null,
                         request.bookings() ? savingsBookings(today, sinceOrDefault(request, savings, today)) : null));
@@ -120,7 +122,7 @@ public class MockBankConnector implements BankConnector {
         String what = (order.executionDate() == null ? "Überweisung" : "Terminüberweisung zum "
                 + order.executionDate().format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
                 + " über " + Amounts.format(order.amount(), order.currency())
-                + " an " + order.recipientName() + " (" + Iban.format(order.recipientIban()) + ")";
+                + " an " + order.recipientName() + " (" + Ibans.format(order.recipientIban()) + ")";
         interaction.askTan("Mock-Bank: " + what + " freigeben. Beliebige TAN eingeben.")
                 .orElseThrow(UserCancelledException::new);
         pause();
@@ -134,8 +136,14 @@ public class MockBankConnector implements BankConnector {
 
     // ---- Testdaten ------------------------------------------------------------------------
 
-    private static LocalDate sinceOrDefault(SyncRequest request, Iban iban, LocalDate today) {
-        LocalDate since = request.sinceFor(iban.value());
+    /** Deutsche IBAN aus BLZ und Kontonummer (die Library füllt die Kontonummer links mit Nullen auf). */
+    private static String germanIban(String bankCode, String accountNumber) {
+        IbanBuilder.StandardIbanBuilder builder = IbanRegistry.DE.builder();
+        return builder.bankCode(bankCode).accountNumber(accountNumber).build().toString();
+    }
+
+    private static LocalDate sinceOrDefault(SyncRequest request, String iban, LocalDate today) {
+        LocalDate since = request.sinceFor(iban);
         return since != null ? since : today.minusDays(DAYS_WITHOUT_TAN);
     }
 

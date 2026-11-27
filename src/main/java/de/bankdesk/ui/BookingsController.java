@@ -2,7 +2,7 @@ package de.bankdesk.ui;
 
 import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.BankAccess;
-import de.bankdesk.domain.Iban;
+import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessService;
@@ -224,7 +224,7 @@ public class BookingsController {
         }
         current = account;
         accountTitle.setText(account.displayName());
-        StringBuilder details = new StringBuilder(Iban.format(account.iban())).append(" · ").append(account.accessName());
+        StringBuilder details = new StringBuilder(Ibans.format(account.iban())).append(" · ").append(account.accessName());
         if (account.balance() != null) {
             details.append(" · Saldo ").append(Amounts.format(account.balance(), account.currency()));
             if (account.balanceTimestamp() != null) {

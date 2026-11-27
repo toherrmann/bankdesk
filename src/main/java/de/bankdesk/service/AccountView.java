@@ -1,7 +1,7 @@
 package de.bankdesk.service;
 
 import de.bankdesk.domain.Account;
-import de.bankdesk.domain.Iban;
+import de.bankdesk.domain.Ibans;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -26,11 +26,11 @@ public record AccountView(long id, long accessId, String accessName, String name
         if (accountType != null && !accountType.isBlank()) {
             return accountType;
         }
-        return Iban.format(iban);
+        return Ibans.format(iban);
     }
 
     @Override
     public String toString() {
-        return displayName() + " · " + Iban.format(iban);
+        return displayName() + " · " + Ibans.format(iban);
     }
 }
