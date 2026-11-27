@@ -2,7 +2,7 @@ package de.bankdesk.ui;
 
 import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.BankAccess;
-import de.bankdesk.domain.Iban;
+import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountSyncService;
 import de.bankdesk.service.AccountView;
@@ -125,7 +125,7 @@ public class BankActions {
 
     private static String describe(TransferPreview preview, TransferOutcome outcome) {
         return Amounts.format(preview.amount(), preview.currency()) + " an " + preview.recipientName()
-                + " (" + Iban.format(preview.recipientIban()) + ")."
+                + " (" + Ibans.format(preview.recipientIban()) + ")."
                 + (outcome.message() == null || outcome.message().isBlank() ? "" : "\n\nBank: " + outcome.message());
     }
 }

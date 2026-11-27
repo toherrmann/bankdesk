@@ -10,7 +10,7 @@ import de.bankdesk.bank.SyncResult.BookingData;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.BookingEntry;
-import de.bankdesk.domain.Iban;
+import de.bankdesk.domain.Ibans;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BankAccessRepository;
 import de.bankdesk.repo.BookingRepository;
@@ -108,7 +108,7 @@ public class AccountSyncService {
         LocalDateTime now = LocalDateTime.now(clock);
 
         for (AccountData data : result.accounts()) {
-            String iban = Iban.normalize(data.iban());
+            String iban = Ibans.normalize(data.iban());
             Account account = accountRepository.findByBankAccessIdAndIban(accessId, iban).orElse(null);
             if (account == null) {
                 account = new Account();
@@ -139,7 +139,7 @@ public class AccountSyncService {
         List<BookingData> valid = new ArrayList<>();
         for (BookingData booking : bookings) {
             if (booking.bookingDate() == null || booking.amount() == null) {
-                warnings.add("Ein Umsatz ohne Buchungsdatum oder Betrag auf " + Iban.format(account.getIban())
+                warnings.add("Ein Umsatz ohne Buchungsdatum oder Betrag auf " + Ibans.format(account.getIban())
                         + " wurde übersprungen.");
             } else {
                 valid.add(booking);

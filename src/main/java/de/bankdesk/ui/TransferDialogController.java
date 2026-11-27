@@ -1,7 +1,7 @@
 package de.bankdesk.ui;
 
 import de.bankdesk.domain.Amounts;
-import de.bankdesk.domain.Iban;
+import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.TransferForm;
 import de.bankdesk.service.TransferPreview;
@@ -106,12 +106,12 @@ public class TransferDialogController {
 
         confirmAmount.setText(Amounts.format(preview.amount(), preview.currency()));
         confirmRecipient.setText(preview.recipientName());
-        confirmIban.setText(Iban.format(preview.recipientIban()));
+        confirmIban.setText(Ibans.format(preview.recipientIban()));
         confirmBic.setText(preview.recipientBic() == null ? "–" : preview.recipientBic());
         confirmPurpose.setText(preview.purpose() == null || preview.purpose().isBlank() ? "–" : preview.purpose());
         confirmDate.setText(preview.executionDate() == null ? "sofort"
                 : BookingsController.DATE.format(preview.executionDate()) + " (Terminüberweisung)");
-        confirmSource.setText(preview.accountName() + " · " + Iban.format(preview.sourceIban())
+        confirmSource.setText(preview.accountName() + " · " + Ibans.format(preview.sourceIban())
                 + " (" + preview.ownerName() + ")");
         showStep(true);
     }
@@ -135,11 +135,11 @@ public class TransferDialogController {
     }
 
     private void updateIbanHint(String text) {
-        String iban = Iban.normalize(text);
+        String iban = Ibans.normalize(text);
         ibanHint.getStyleClass().removeAll("error-text", "ok-text");
         if (iban.isEmpty()) {
             ibanHint.setText("");
-        } else if (Iban.isValid(iban)) {
+        } else if (Ibans.isValid(iban)) {
             ibanHint.setText("✓ IBAN gültig");
             ibanHint.getStyleClass().add("ok-text");
         } else if (iban.length() >= 15) {

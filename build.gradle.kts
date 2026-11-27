@@ -10,6 +10,9 @@ group = "de.bankdesk"
 version = "0.1.0-SNAPSHOT"
 
 val hbci4jVersion = "4.1.8"
+val javaFxVersion = "27.0.1.1"
+val testFxVersion = "4.0.18"
+var ibanCommonsVersion = "1.8.14"
 
 java {
     toolchain {
@@ -22,7 +25,7 @@ repositories {
 }
 
 javafx {
-    version = "27.0.1.1"
+    version = "$javaFxVersion"
     modules = listOf("javafx.controls", "javafx.fxml")
 }
 
@@ -34,12 +37,13 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("com.github.hbci4j:hbci4j-core:$hbci4jVersion")
+    implementation("de.speedbanking:iban-commons:$ibanCommonsVersion")
 
     runtimeOnly("com.h2database:h2")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
-    testImplementation("org.testfx:testfx-junit5:4.0.18")
+    testImplementation("org.testfx:testfx-junit5:$testFxVersion")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

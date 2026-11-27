@@ -3,7 +3,7 @@ package de.bankdesk.ui;
 import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.PayeeCheck;
 import de.bankdesk.domain.BankAccess;
-import de.bankdesk.domain.Iban;
+import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessForm;
 import de.bankdesk.service.TransferPreview;
@@ -102,7 +102,7 @@ public class DialogService {
         for (PayeeCheck.Item item : check.items()) {
             text.append(item.status().label());
             if (item.iban() != null) {
-                text.append(" – IBAN ").append(Iban.format(item.iban()));
+                text.append(" – IBAN ").append(Ibans.format(item.iban()));
             }
             text.append('\n');
             if (item.enteredName() != null) {

@@ -10,7 +10,7 @@ import de.bankdesk.bank.SyncResult.AccountData;
 import de.bankdesk.bank.SyncResult.BookingData;
 import de.bankdesk.bank.TransferOrder;
 import de.bankdesk.bank.UserCancelledException;
-import de.bankdesk.domain.Iban;
+import de.bankdesk.domain.Ibans;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -71,7 +71,7 @@ class MockBankConnectorTest {
 
         assertThat(result.accounts()).hasSize(2);
         assertThat(result.accounts()).allSatisfy(a -> {
-            assertThat(Iban.isValid(a.iban())).isTrue();
+            assertThat(Ibans.isValid(a.iban())).isTrue();
             assertThat(a.balance()).isNotNull();
             assertThat(a.bookings()).isNull();
         });
