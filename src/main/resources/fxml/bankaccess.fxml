@@ -17,7 +17,7 @@
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.shape.SVGPath?>
 
-<!-- Tab "Bank-Zugänge": links die Zugänge, rechts Details und Konten des gewählten Zugangs -->
+<!-- Tab "Bank-Zugänge": links die Zugänge, rechts Details des gewählten Zugangs; Doppelklick öffnet den Tab "Konten" -->
 <BorderPane xmlns="http://javafx.com/javafx/27.0.1.1" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="de.bankdesk.ui.BankAccessController">
 
@@ -50,7 +50,7 @@
                 </placeholder>
             </TableView>
 
-            <!-- Rechts: Details und Konten des ausgewählten Zugangs -->
+            <!-- Rechts: Details des ausgewählten Zugangs -->
             <StackPane minWidth="420">
                 <Label fx:id="emptyHint" styleClass="muted" text="Bank-Zugang in der Tabelle auswählen" />
 
@@ -88,35 +88,6 @@
                         <Label styleClass="info-text" text="PIN und TAN werden nie gespeichert. BankDesk fragt sie bei jedem Abruf neu ab." wrapText="true" HBox.hgrow="ALWAYS" />
                     </HBox>
 
-                    <!-- Konten des Zugangs -->
-                    <VBox spacing="10" VBox.vgrow="ALWAYS">
-                        <HBox alignment="CENTER_LEFT" spacing="10">
-                            <Label styleClass="section-title" text="Konten" />
-                            <Region HBox.hgrow="ALWAYS" />
-                            <Button fx:id="refreshButton" onAction="#onRefreshBalances" styleClass="primary" text="Salden aktualisieren" />
-                            <Button fx:id="fetchBookingsButton" onAction="#onFetchBookings" text="Umsätze abrufen" />
-                        </HBox>
-
-                        <TableView fx:id="accountTable" prefHeight="200" VBox.vgrow="ALWAYS">
-                            <columns>
-                                <TableColumn fx:id="accountNameColumn" prefWidth="170.0" text="Bezeichnung" />
-                                <TableColumn fx:id="accountIbanColumn" prefWidth="250.0" text="IBAN" />
-                                <TableColumn fx:id="accountBalanceColumn" prefWidth="140.0" styleClass="amount-column" text="Saldo" />
-                                <TableColumn fx:id="accountTimestampColumn" prefWidth="140.0" text="Stand" />
-                            </columns>
-                            <columnResizePolicy>
-                                <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN" />
-                            </columnResizePolicy>
-                            <placeholder>
-                                <Label styleClass="muted" text="Noch keine Konten – „Salden aktualisieren“ ruft sie bei der Bank ab." wrapText="true" />
-                            </placeholder>
-                        </TableView>
-
-                        <HBox spacing="10">
-                            <Button fx:id="showBookingsButton" onAction="#onShowBookings" text="Umsätze anzeigen" />
-                            <Button fx:id="transferButton" onAction="#onTransfer" text="Überweisung …" />
-                        </HBox>
-                    </VBox>
                 </VBox>
             </StackPane>
 
