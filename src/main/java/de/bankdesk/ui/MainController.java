@@ -19,6 +19,7 @@ public class MainController {
     private final Environment environment;
 
     @FXML private TabPane tabs;
+    @FXML private Tab accountsTab;
     @FXML private Tab bookingsTab;
     @FXML private Label modeLabel;
     @FXML private ProgressIndicator progress;
@@ -26,6 +27,7 @@ public class MainController {
 
     // Controller der eingebundenen FXML-Dateien (fx:id + "Controller")
     @FXML private BankAccessController bankAccessController;
+    @FXML private AccountsController accountsController;
     @FXML private BookingsController bookingsController;
 
     public MainController(BankTaskRunner runner, Environment environment) {
@@ -43,12 +45,25 @@ public class MainController {
         modeLabel.setText(fints ? "FinTS – echte Bank" : "Mock-Bank (Testdaten)");
         modeLabel.getStyleClass().add(fints ? "mode-live" : "mode-mock");
 
-        bankAccessController.setOnOpenAccount(accountId -> {
+        bankAccessController.setOnOpenAccess(accessId -> {
+            tabs.getSelectionModel().select(accountsTab);
+            accountsController.showAccess(accessId);
+        });
+        bankAccessController.setOnDataChanged(() -> {
+            accountsController.reload();
+            bookingsController.reloadTree();
+        });
+        accountsController.setOnOpenAccount(accountId -> {
             tabs.getSelectionModel().select(bookingsTab);
             bookingsController.showAccount(accountId);
         });
-        bankAccessController.setOnDataChanged(bookingsController::reloadTree);
-        bookingsController.setOnDataChanged(bankAccessController::refreshAccounts);
+        accountsController.setOnDataChanged(bookingsController::reloadTree);
+        bookingsController.setOnDataChanged(accountsController::reload);
+        accountsTab.setOnSelectionChanged(e -> {
+            if (accountsTab.isSelected()) {
+                accountsController.reload();
+            }
+        });
         bookingsTab.setOnSelectionChanged(e -> {
             if (bookingsTab.isSelected()) {
                 bookingsController.reloadTree();

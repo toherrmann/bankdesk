@@ -1,0 +1,251 @@
+package de.bankdesk.ui;
+
+import de.bankdesk.domain.BankAccess;
+import de.bankdesk.service.AccountService;
+import de.bankdesk.service.AccountView;
+import de.bankdesk.service.BankAccessService;
+import de.bankdesk.ui.AccountsController.AccessChoice;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.stage.Stage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.testfx.api.FxRobot;
+import org.testfx.framework.junit5.ApplicationExtension;
+import org.testfx.framework.junit5.Start;
+import org.testfx.util.WaitForAsyncUtils;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+
+@ExtendWith(ApplicationExtension.class)
+class AccountsControllerTest {
+
+    private static final AccountView GIRO = account(7L, 1L, "Testbank", "Girokonto", "DE40123456780000123456",
+            "2246.50", LocalDateTime.of(2026, 11, 20, 9, 30));
+    private static final AccountView TAGESGELD = account(8L, 1L, "Testbank", "Tagesgeld", "DE89370400440532013000",
+            "-12.00", null);
+    private static final AccountView DEPOT = account(9L, 2L, "Zweitbank", "Depotkonto", "DE02120300000000202051",
+            "500.00", null);
+
+    private final BankAccessService accessService = mock(BankAccessService.class);
+    private final AccountService accountService = mock(AccountService.class);
+    private final BankActions actions = mock(BankActions.class);
+    private final ReadOnlyBooleanWrapper running = new ReadOnlyBooleanWrapper(false);
+    private final AtomicInteger dataChanged = new AtomicInteger();
+    private final List<Long> openedAccounts = new ArrayList<>();
+    private BankAccess testbank;
+    private BankAccess zweitbank;
+    private AccountsController controller;
+    private Stage stage;
+
+    private static AccountView account(long id, long accessId, String accessName, String name, String iban,
+                                       String balance, LocalDateTime timestamp) {
+        return new AccountView(id, accessId, accessName, name, "Konto", iban, null, "EUR", "Erika Mustermann",
+                new BigDecimal(balance), timestamp, null);
+    }
+
+    private static BankAccess access(long id, String name, String bankCode) {
+        BankAccess access = new BankAccess();
+        access.setId(id);
+        access.setName(name);
+        access.setBankCode(bankCode);
+        access.setUserId("kunde");
+        return access;
+    }
+
+    @Start
+    void start(Stage stage) {
+        this.stage = stage;
+        testbank = access(1L, "Testbank", "12345678");
+        zweitbank = access(2L, "Zweitbank", "12030000");
+        when(accessService.findAll()).thenReturn(List.of(testbank, zweitbank));
+        when(accountService.allAccounts()).thenReturn(List.of(GIRO, TAGESGELD, DEPOT));
+        when(accountService.accounts(1L)).thenReturn(List.of(GIRO, TAGESGELD));
+        when(accountService.accounts(2L)).thenReturn(List.of(DEPOT));
+        when(actions.runningProperty()).thenReturn(running.getReadOnlyProperty());
+
+        controller = FxTestSupport.show(stage, "/fxml/accounts.fxml",
+                new AccountsController(accessService, accountService, actions));
+        controller.setOnOpenAccount(openedAccounts::add);
+        controller.setOnDataChanged(dataChanged::incrementAndGet);
+    }
+
+    @SuppressWarnings("unchecked")
+    private TableView<AccountView> table(FxRobot robot) {
+        return robot.lookup("#accountTable").queryAs(TableView.class);
+    }
+
+    @SuppressWarnings("unchecked")
+    private ComboBox<AccessChoice> accessBox(FxRobot robot) {
+        return robot.lookup("#accessBox").queryAs(ComboBox.class);
+    }
+
+    private TableColumn<AccountView, ?> accessColumn(FxRobot robot) {
+        return table(robot).getColumns().getFirst();
+    }
+
+    private Button button(FxRobot robot, String id) {
+        return robot.lookup(id).queryAs(Button.class);
+    }
+
+    private void filter(FxRobot robot, BankAccess access) {
+        ComboBox<AccessChoice> box = accessBox(robot);
+        robot.interact(() -> box.getItems().stream()
+                .filter(c -> c.access() == access)
+                .findFirst()
+                .ifPresent(box::setValue));
+    }
+
+    private void select(FxRobot robot, AccountView account) {
+        robot.interact(() -> table(robot).getSelectionModel().select(account));
+    }
+
+    @Test
+    void ohneFilterAlleKontenAllerZugaenge(FxRobot robot) {
+        assertThat(accessBox(robot).getValue()).isEqualTo(AccessChoice.ALL);
+        assertThat(accessBox(robot).getItems()).extracting(AccessChoice::toString)
+                .containsExactly("Alle Bank-Zugänge", "Testbank", "Zweitbank");
+        assertThat(table(robot).getItems()).containsExactly(GIRO, TAGESGELD, DEPOT);
+        assertThat(accessColumn(robot).isVisible()).isTrue();
+        assertThat(robot.lookup("#countLabel").queryAs(Label.class).getText()).isEqualTo("3 Konten");
+        assertThat(robot.lookup("2.246,50 €").tryQuery()).isPresent();
+        assertThat(robot.lookup("DE40 1234 5678 0000 1234 56").tryQuery()).isPresent();
+        assertThat(robot.lookup("20.11.2026 09:30").tryQuery()).isPresent();
+    }
+
+    @Test
+    void filterAufZugangUndZurueck(FxRobot robot) {
+        filter(robot, testbank);
+
+        assertThat(table(robot).getItems()).containsExactly(GIRO, TAGESGELD);
+        assertThat(accessColumn(robot).isVisible()).isFalse();
+        assertThat(robot.lookup("#title").queryAs(Label.class).getText()).isEqualTo("Testbank");
+        assertThat(robot.lookup("#countLabel").queryAs(Label.class).getText()).isEqualTo("2 Konten");
+
+        filter(robot, null);
+
+        assertThat(table(robot).getItems()).containsExactly(GIRO, TAGESGELD, DEPOT);
+        assertThat(accessColumn(robot).isVisible()).isTrue();
+    }
+
+    @Test
+    void ohneFilterAbrufUeberZugangDesMarkiertenKontos(FxRobot robot) {
+        assertThat(button(robot, "#refreshButton").isDisabled()).isTrue();
+        assertThat(button(robot, "#fetchBookingsButton").isDisabled()).isTrue();
+        assertThat(button(robot, "#showBookingsButton").isDisabled()).isTrue();
+        assertThat(button(robot, "#transferButton").isDisabled()).isTrue();
+
+        select(robot, DEPOT);
+        robot.clickOn("#refreshButton");
+
+        verify(actions).synchronize(same(stage), eq(2L), eq(false), any());
+    }
+
+    @Test
+    void mitFilterAbrufOhneMarkierung(FxRobot robot) {
+        filter(robot, testbank);
+
+        assertThat(button(robot, "#fetchBookingsButton").isDisabled()).isFalse();
+        robot.clickOn("#fetchBookingsButton");
+
+        verify(actions).synchronize(same(stage), eq(1L), eq(true), any());
+    }
+
+    @Test
+    void nachAbrufNeuLadenAuswahlBehaltenUndAenderungMelden(FxRobot robot) {
+        select(robot, TAGESGELD);
+        AccountView updated = account(8L, 1L, "Testbank", "Tagesgeld", "DE89370400440532013000", "100.00", null);
+        when(accountService.allAccounts()).thenReturn(List.of(GIRO, updated, DEPOT));
+
+        robot.clickOn("#refreshButton");
+        ArgumentCaptor<Runnable> onFinished = ArgumentCaptor.forClass(Runnable.class);
+        verify(actions).synchronize(same(stage), eq(1L), eq(false), onFinished.capture());
+        robot.interact(onFinished.getValue());
+
+        assertThat(table(robot).getItems()).containsExactly(GIRO, updated, DEPOT);
+        assertThat(table(robot).getSelectionModel().getSelectedItem()).isEqualTo(updated);
+        assertThat(dataChanged.get()).isEqualTo(1);
+    }
+
+    @Test
+    void ueberweisungMitMarkiertemKonto(FxRobot robot) {
+        select(robot, TAGESGELD);
+
+        robot.clickOn("#transferButton");
+
+        verify(actions).transfer(same(stage), eq(8L), any());
+    }
+
+    @Test
+    void umsaetzeAnzeigenUndDoppelklickOeffnenKonto(FxRobot robot) {
+        select(robot, GIRO);
+        robot.clickOn("#showBookingsButton");
+
+        robot.doubleClickOn("Depotkonto");
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(openedAccounts).containsExactly(7L, 9L);
+    }
+
+    @Test
+    void waehrendBankaufrufGesperrt(FxRobot robot) {
+        select(robot, GIRO);
+        robot.interact(() -> running.set(true));
+
+        assertThat(button(robot, "#refreshButton").isDisabled()).isTrue();
+        assertThat(button(robot, "#fetchBookingsButton").isDisabled()).isTrue();
+        assertThat(button(robot, "#transferButton").isDisabled()).isTrue();
+        assertThat(button(robot, "#showBookingsButton").isDisabled()).isFalse();
+
+        robot.interact(() -> running.set(false));
+        assertThat(button(robot, "#refreshButton").isDisabled()).isFalse();
+    }
+
+    @Test
+    void reloadSetztFilterZurueckWennZugangGeloescht(FxRobot robot) {
+        filter(robot, zweitbank);
+        when(accessService.findAll()).thenReturn(List.of(testbank));
+        when(accountService.allAccounts()).thenReturn(List.of(GIRO, TAGESGELD));
+
+        robot.interact(controller::reload);
+
+        assertThat(accessBox(robot).getValue()).isEqualTo(AccessChoice.ALL);
+        assertThat(table(robot).getItems()).containsExactly(GIRO, TAGESGELD);
+    }
+
+    @Test
+    void reloadBehaeltFilter(FxRobot robot) {
+        filter(robot, testbank);
+
+        robot.interact(controller::reload);
+
+        assertThat(accessBox(robot).getValue().accessId()).isEqualTo(1L);
+        assertThat(table(robot).getItems()).containsExactly(GIRO, TAGESGELD);
+    }
+
+    @Test
+    void showAccessSetztFilter(FxRobot robot) {
+        robot.interact(() -> controller.showAccess(2L));
+
+        assertThat(accessBox(robot).getValue().accessId()).isEqualTo(2L);
+        assertThat(table(robot).getItems()).containsExactly(DEPOT);
+        assertThat(robot.lookup("#title").queryAs(Label.class).getText()).isEqualTo("Zweitbank");
+    }
+}

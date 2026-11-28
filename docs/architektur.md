@@ -94,9 +94,10 @@ Laut hbci4j-Quellen (4.1.8) fügt der Passport den VoP-Schritt selbst ein; `GVVo
 
 ## 6. Oberfläche
 
-Hauptfenster (`main.fxml`) mit zwei Tabs und Statusleiste:
+Hauptfenster (`main.fxml`) mit drei Tabs und Statusleiste:
 
-- **Tab „Bank-Zugänge“ – Konten anzeigen:** im Detailbereich, nicht im modalen Bearbeiten-Dialog. Unter den Zugangsdaten eine Kontentabelle (Bezeichnung, IBAN, Saldo rechtsbündig/negativ rot, Stand) mit „Salden aktualisieren“ und „Umsätze abrufen“. Der Bearbeiten-Dialog bleibt für die Stammdaten.
+- **Tab „Bank-Zugänge“:** links die Zugänge, rechts deren Stammdaten; Pflege über den Bearbeiten-Dialog. Doppelklick auf einen Zugang wechselt in den Tab „Konten“ mit diesem Zugang als Filter.
+- **Tab „Konten“** (`accounts.fxml`, `AccountsController`): oben Aktionen („Salden aktualisieren“, „Umsätze abrufen“, „Umsätze anzeigen“, „Überweisung …“) und eine Selectbox „Bank-Zugang“ als Filter; „Alle Bank-Zugänge“ zeigt die Konten aller Zugänge mit zusätzlicher Spalte „Bank-Zugang“. Kontentabelle: Bezeichnung, IBAN, Saldo (rechtsbündig, negativ rot), Stand. Abrufe gelten dem gefilterten Zugang, ohne Filter dem Zugang des markierten Kontos (sonst gesperrt). Doppelklick auf ein Konto oder „Umsätze anzeigen“ öffnet den Tab „Umsätze“.
 - **Tab „Umsätze“:** links ein Baum Zugang → Konten, rechts Kontodaten, Filterleiste, Tabelle und Summenzeile (Anzahl, Eingänge, Ausgänge, Summe der gefilterten Umsätze); erreichbar per Doppelklick auf ein Konto oder „Umsätze anzeigen“.
 - **Überweisung:** Dialog in drei Schritten: Eingabe (Auftraggeberkonto, Empfänger, IBAN mit Prüfung beim Tippen, BIC optional, Betrag, Verwendungszweck, Termin optional) → Bestätigungsansicht mit allen Daten → PIN, Empfängerprüfung und TAN über `BankInteraction`. Der Ausgang wird im `Transfer`-Protokoll festgehalten. Geprüft werden: Pflichtfelder, IBAN-Prüfziffer, BIC-Format, Betrag > 0 mit max. 2 Nachkommastellen, Längen (Name 70, Zweck 140), SEPA-Zeichensatz (DK), Termin in der Zukunft.
 

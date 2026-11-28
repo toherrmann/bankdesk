@@ -10,7 +10,7 @@
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 
-<!-- Hauptfenster: Kopfzeile, Tabs (Bank-Zugänge, Umsätze), Statusleiste mit Fortschritt -->
+<!-- Hauptfenster: Kopfzeile, Tabs (Bank-Zugänge, Konten, Umsätze), Statusleiste mit Fortschritt -->
 <BorderPane prefHeight="820.0" prefWidth="1440.0" xmlns="http://javafx.com/javafx/27.0.1.1"
             xmlns:fx="http://javafx.com/fxml/1" fx:controller="de.bankdesk.ui.MainController">
 
@@ -33,6 +33,9 @@
         <TabPane fx:id="tabs" tabClosingPolicy="UNAVAILABLE">
             <Tab fx:id="accessTab" text="Bank-Zugänge">
                 <fx:include fx:id="bankAccess" source="bankaccess.fxml" />
+            </Tab>
+            <Tab fx:id="accountsTab" text="Konten">
+                <fx:include fx:id="accounts" source="accounts.fxml" />
             </Tab>
             <Tab fx:id="bookingsTab" text="Umsätze">
                 <fx:include fx:id="bookings" source="bookings.fxml" />

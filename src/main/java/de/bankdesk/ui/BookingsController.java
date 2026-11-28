@@ -228,7 +228,7 @@ public class BookingsController {
         if (account.balance() != null) {
             details.append(" · Saldo ").append(Amounts.format(account.balance(), account.currency()));
             if (account.balanceTimestamp() != null) {
-                details.append(" (Stand ").append(BankAccessController.TIMESTAMP.format(account.balanceTimestamp()))
+                details.append(" (Stand ").append(AccountsController.TIMESTAMP.format(account.balanceTimestamp()))
                         .append(')');
             }
         }
@@ -243,7 +243,7 @@ public class BookingsController {
     private void showEmpty() {
         current = null;
         accountTitle.setText("Kein Konto gewählt");
-        accountDetails.setText("Links ein Konto auswählen. Konten kommen über „Salden aktualisieren“ im Tab Bank-Zugänge.");
+        accountDetails.setText("Links ein Konto auswählen. Konten kommen über „Salden aktualisieren“ im Tab Konten.");
         bookings.clear();
         applyFilter();
     }
