@@ -20,7 +20,7 @@ import java.util.List;
 
 /**
  * Bankaufrufe aus der Oberfläche (von mehreren Ansichten genutzt): PIN abfragen, Aufruf über den
- * {@link BankTaskRunner} im Hintergrund starten, Ergebnis melden. Läuft im JavaFX-Thread.
+ * {@link BankTaskRunner} im Hintergrund starten, Ergebnis in der Statusleiste melden ({@link StatusInfo}). Läuft im JavaFX-Thread.
  */
 @Component
 public class BankActions {
@@ -31,16 +31,18 @@ public class BankActions {
     private final TransferService transferService;
     private final BankTaskRunner runner;
     private final DialogService dialogs;
+    private final StatusInfo statusInfo;
 
     public BankActions(BankAccessService accessService, AccountService accountService,
                        AccountSyncService syncService, TransferService transferService,
-                       BankTaskRunner runner, DialogService dialogs) {
+                       BankTaskRunner runner, DialogService dialogs, StatusInfo statusInfo) {
         this.accessService = accessService;
         this.accountService = accountService;
         this.syncService = syncService;
         this.transferService = transferService;
         this.runner = runner;
         this.dialogs = dialogs;
+        this.statusInfo = statusInfo;
     }
 
     /** {@code true}, solange ein Bankaufruf läuft (Schaltflächen sperren). */
@@ -67,7 +69,7 @@ public class BankActions {
                     : "Konten und Salden von „" + access.getName() + "“ werden abgerufen …";
             startOrWipe(pin, () -> runner.run(owner, description,
                     () -> syncService.synchronize(accessId, pin, withBookings),
-                    summary -> dialogs.info(owner, "Abruf abgeschlossen", describe(summary, withBookings)),
+                    summary -> report(summary, withBookings),
                     onFinished));
         });
     }
@@ -83,7 +85,7 @@ public class BankActions {
         }
         List<AccountView> accounts = accountService.allAccounts();
         if (accounts.isEmpty()) {
-            dialogs.info(owner, "Keine Konten", "Bitte zuerst unter „Konten“ „Salden aktualisieren“ wählen.");
+            statusInfo.warn("Keine Konten", "Bitte zuerst unter „Konten“ „Salden aktualisieren“ wählen.");
             return;
         }
         dialogs.transfer(owner, accounts, preselectedAccountId).ifPresent(preview -> {
@@ -92,9 +94,19 @@ public class BankActions {
             accessService.find(account.accessId()).flatMap(access -> dialogs.askPin(owner, access)).ifPresent(pin ->
                     startOrWipe(pin, () -> runner.run(owner, "Überweisung wird gesendet …",
                             () -> transferService.execute(preview, pin),
-                            outcome -> dialogs.info(owner, "Überweisung gesendet", describe(preview, outcome)),
+                            outcome -> statusInfo.show("Überweisung gesendet", describe(preview, outcome)),
                             onFinished)));
         });
+    }
+
+    /** Ergebnis eines Abrufs in der Statusleiste; mit Warnungen hervorgehoben. */
+    private void report(SyncSummary summary, boolean withBookings) {
+        String text = describe(summary, withBookings);
+        if (summary.warnings().isEmpty()) {
+            statusInfo.show("Abruf abgeschlossen", text);
+        } else {
+            statusInfo.warn("Abruf abgeschlossen", text);
+        }
     }
 
     /** Startet den Aufruf; läuft schon einer, wird die PIN sofort überschrieben. */

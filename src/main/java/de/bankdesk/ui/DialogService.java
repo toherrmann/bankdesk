@@ -141,15 +141,6 @@ public class DialogService {
         return alert.showAndWait().filter(done::equals).isPresent();
     }
 
-    /** Hinweis- oder Ergebnismeldung. */
-    public void info(Window owner, String header, String message) {
-        Alert alert = new Alert(Alert.AlertType.INFORMATION, message, ButtonType.OK);
-        alert.initOwner(owner);
-        alert.setTitle("BankDesk");
-        alert.setHeaderText(header);
-        alert.showAndWait();
-    }
-
     /** Sicherheitsabfrage. {@code true} = bestätigt. */
     public boolean confirm(Window owner, String title, String header, String message) {
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION, message, ButtonType.OK, ButtonType.CANCEL);

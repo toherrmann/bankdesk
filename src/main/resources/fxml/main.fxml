@@ -66,7 +66,12 @@
     <bottom>
         <HBox alignment="CENTER_LEFT" spacing="10" styleClass="status-bar">
             <ProgressIndicator fx:id="progress" managed="false" maxHeight="16" maxWidth="16" visible="false" />
-            <Label fx:id="statusLabel" />
+            <Label fx:id="statusLabel" minWidth="-Infinity" />
+            <!-- Hinweise aus StatusInfo; blendet nach einigen Sekunden aus (wie showStatus in faktura) -->
+            <HBox fx:id="statusInfoBox" alignment="CENTER_LEFT" managed="false" spacing="8" styleClass="status-info" visible="false">
+                <FontIcon fx:id="statusInfoIcon" iconLiteral="fas-check-circle" />
+                <Label fx:id="statusInfoLabel" />
+            </HBox>
             <Region HBox.hgrow="ALWAYS" />
             <FontIcon iconLiteral="fas-database" />
             <Label text="Daten lokal gespeichert" />

@@ -190,6 +190,10 @@
 .status-bar .label { -fx-text-fill: white; -fx-font-size: 13px; }
 .status-bar .progress-indicator { -fx-progress-color: white; }
 .status-bar .ikonli-font-icon { -fx-icon-color: white; -fx-icon-size: 13; }
+/* Hinweis aus StatusInfo (blendet aus); Warnungen orange */
+.status-info { -fx-background-color: -bd-blue-dark; -fx-background-radius: 4; -fx-padding: 2 10 2 10; }
+.status-bar .status-info .label { -fx-font-weight: bold; }
+.status-info.warning { -fx-background-color: -bd-orange-dark; }
 
 /* ---------- Dialoge ---------- */
 .dialog-header {

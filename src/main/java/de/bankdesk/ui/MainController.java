@@ -1,5 +1,8 @@
 package de.bankdesk.ui;
 
+import javafx.animation.FadeTransition;
+import javafx.animation.PauseTransition;
+import javafx.animation.SequentialTransition;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -7,6 +10,9 @@ import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.HBox;
+import javafx.util.Duration;
+import org.kordamp.ikonli.javafx.FontIcon;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
@@ -15,13 +21,15 @@ import java.util.Map;
 /**
  * Controller für {@code fxml/main.fxml}: schaltet über die Navigationsleiste zwischen den Bereichen
  * Bank-Zugänge, Konten und Umsätze um (über {@code fx:include} eingebunden, immer genau einer sichtbar),
- * verbindet sie miteinander und zeigt den Fortschritt laufender Bankaufrufe in der Statusleiste.
+ * verbindet sie miteinander und zeigt in der Statusleiste den Fortschritt laufender Bankaufrufe sowie
+ * Hinweise aus {@link StatusInfo}.
  */
 @Component
 public class MainController {
 
     private final BankTaskRunner runner;
     private final Environment environment;
+    private final StatusInfo statusInfo;
 
     @FXML private ToggleGroup navGroup;
     @FXML private ToggleButton accessNav;
@@ -30,6 +38,9 @@ public class MainController {
     @FXML private Label modeLabel;
     @FXML private ProgressIndicator progress;
     @FXML private Label statusLabel;
+    @FXML private HBox statusInfoBox;
+    @FXML private FontIcon statusInfoIcon;
+    @FXML private Label statusInfoLabel;
 
     // Wurzelknoten der eingebundenen FXML-Dateien (fx:id des fx:include)
     @FXML private Node bankAccess;
@@ -42,10 +53,12 @@ public class MainController {
     @FXML private BookingsController bookingsController;
 
     private Map<Toggle, Node> views;
+    private SequentialTransition statusInfoFade;
 
-    public MainController(BankTaskRunner runner, Environment environment) {
+    public MainController(BankTaskRunner runner, Environment environment, StatusInfo statusInfo) {
         this.runner = runner;
         this.environment = environment;
+        this.statusInfo = statusInfo;
     }
 
     @FXML
@@ -53,6 +66,7 @@ public class MainController {
         progress.visibleProperty().bind(runner.runningProperty());
         progress.managedProperty().bind(runner.runningProperty());
         statusLabel.textProperty().bind(runner.statusProperty());
+        setUpStatusInfo();
 
         boolean fints = environment.matchesProfiles("fints");
         modeLabel.setText(fints ? "FinTS – echte Bank" : "Mock-Bank (Testdaten)");
@@ -83,6 +97,37 @@ public class MainController {
         });
         accountsController.setOnDataChanged(bookingsController::reloadTree);
         bookingsController.setOnDataChanged(accountsController::reload);
+    }
+
+    /** Hinweise aus {@link StatusInfo}: einige Sekunden voll sichtbar, dann ausblenden (wie faktura). */
+    private void setUpStatusInfo() {
+        FadeTransition fade = new FadeTransition(Duration.seconds(2), statusInfoBox);
+        fade.setFromValue(1.0);
+        fade.setToValue(0.0);
+        statusInfoFade = new SequentialTransition(new PauseTransition(Duration.seconds(4)), fade);
+        statusInfoFade.setOnFinished(e -> {
+            statusInfoBox.setVisible(false);
+            statusInfoBox.setManaged(false);
+        });
+        statusInfo.messageProperty().addListener((obs, old, message) -> {
+            if (message != null) {
+                showStatusInfo(message);
+            }
+        });
+    }
+
+    private void showStatusInfo(StatusInfo.Message message) {
+        statusInfoFade.stop();
+        statusInfoLabel.setText(message.text());
+        statusInfoIcon.setIconLiteral(message.warning() ? "fas-exclamation-triangle" : "fas-check-circle");
+        statusInfoBox.getStyleClass().remove("warning");
+        if (message.warning()) {
+            statusInfoBox.getStyleClass().add("warning");
+        }
+        statusInfoBox.setOpacity(1.0);
+        statusInfoBox.setVisible(true);
+        statusInfoBox.setManaged(true);
+        statusInfoFade.playFromStart();
     }
 
     /** Zeigt den Bereich zum gewählten Navigations-Button und lädt Konten bzw. Umsätze neu. */
