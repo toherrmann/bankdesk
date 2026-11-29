@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <?import java.net.URL?>
-<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.DatePicker?>
@@ -15,8 +14,10 @@
 <?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<!-- Tab "Umsätze": links Zugänge und Konten, rechts Kontodaten, Filter, Umsatztabelle und Summen -->
+<!-- Bereich "Umsätze": oben die Filterleiste, links Zugänge und Konten, rechts Kontodaten, Umsatztabelle
+     und Summen; unten die Aktionsleiste -->
 <BorderPane xmlns="http://javafx.com/javafx/27.0.1.1" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="de.bankdesk.ui.BookingsController">
 
@@ -25,10 +26,39 @@
     </stylesheets>
 
     <top>
-        <HBox alignment="CENTER_LEFT" styleClass="toolbar">
-            <Button fx:id="fetchButton" onAction="#onFetch" styleClass="primary" text="Umsätze abrufen" />
-            <Button fx:id="transferButton" onAction="#onTransfer" text="Überweisung …" />
-        </HBox>
+        <!-- Filterbereich -->
+        <FlowPane alignment="CENTER_LEFT" hgap="14" vgap="10" styleClass="filter-pane">
+            <VBox spacing="4">
+                <Label styleClass="field-label" text="Von" />
+                <DatePicker fx:id="fromPicker" prefWidth="140" promptText="TT.MM.JJJJ" />
+            </VBox>
+            <VBox spacing="4">
+                <Label styleClass="field-label" text="Bis" />
+                <DatePicker fx:id="toPicker" prefWidth="140" promptText="TT.MM.JJJJ" />
+            </VBox>
+            <VBox spacing="4">
+                <Label styleClass="field-label" text="Betrag von" />
+                <TextField fx:id="minAmountField" prefWidth="100" promptText="0,00" />
+            </VBox>
+            <VBox spacing="4">
+                <Label styleClass="field-label" text="Betrag bis" />
+                <TextField fx:id="maxAmountField" prefWidth="100" promptText="0,00" />
+            </VBox>
+            <VBox spacing="4">
+                <Label styleClass="field-label" text="Suche (Gegenpartei, Zweck)" />
+                <TextField fx:id="searchField" prefWidth="220" />
+            </VBox>
+            <VBox spacing="4">
+                <Label styleClass="field-label" text="Richtung" />
+                <ComboBox fx:id="directionBox" prefWidth="120" />
+            </VBox>
+            <VBox alignment="BOTTOM_LEFT" spacing="4">
+                <Label text=" " />
+                <Button fx:id="resetFilterButton" onAction="#onResetFilter" styleClass="secondary" text="Filter zurücksetzen">
+                    <graphic><FontIcon iconLiteral="fas-undo" /></graphic>
+                </Button>
+            </VBox>
+        </FlowPane>
     </top>
 
     <center>
@@ -38,47 +68,9 @@
 
             <BorderPane minWidth="600">
                 <top>
-                    <VBox spacing="14">
-                        <padding>
-                            <Insets bottom="12" left="20" right="20" top="16" />
-                        </padding>
-
-                        <VBox spacing="4">
-                            <Label fx:id="accountTitle" styleClass="detail-title" />
-                            <Label fx:id="accountDetails" styleClass="muted-small" wrapText="true" />
-                        </VBox>
-
-                        <!-- Filterbereich -->
-                        <FlowPane hgap="14" vgap="10" styleClass="filter-bar">
-                            <VBox spacing="4">
-                                <Label styleClass="field-label" text="Von" />
-                                <DatePicker fx:id="fromPicker" prefWidth="140" promptText="TT.MM.JJJJ" />
-                            </VBox>
-                            <VBox spacing="4">
-                                <Label styleClass="field-label" text="Bis" />
-                                <DatePicker fx:id="toPicker" prefWidth="140" promptText="TT.MM.JJJJ" />
-                            </VBox>
-                            <VBox spacing="4">
-                                <Label styleClass="field-label" text="Betrag von" />
-                                <TextField fx:id="minAmountField" prefWidth="100" promptText="0,00" />
-                            </VBox>
-                            <VBox spacing="4">
-                                <Label styleClass="field-label" text="Betrag bis" />
-                                <TextField fx:id="maxAmountField" prefWidth="100" promptText="0,00" />
-                            </VBox>
-                            <VBox spacing="4">
-                                <Label styleClass="field-label" text="Suche (Gegenpartei, Zweck)" />
-                                <TextField fx:id="searchField" prefWidth="220" />
-                            </VBox>
-                            <VBox spacing="4">
-                                <Label styleClass="field-label" text="Richtung" />
-                                <ComboBox fx:id="directionBox" prefWidth="120" />
-                            </VBox>
-                            <VBox alignment="BOTTOM_LEFT" spacing="4">
-                                <Label text=" " />
-                                <Button fx:id="resetFilterButton" onAction="#onResetFilter" text="Filter zurücksetzen" />
-                            </VBox>
-                        </FlowPane>
+                    <VBox styleClass="detail-header">
+                        <Label fx:id="accountTitle" styleClass="detail-title" />
+                        <Label fx:id="accountDetails" styleClass="muted-small" wrapText="true" />
                     </VBox>
                 </top>
 
@@ -107,5 +99,16 @@
 
         </SplitPane>
     </center>
+
+    <bottom>
+        <HBox alignment="CENTER_RIGHT" styleClass="action-bar">
+            <Button fx:id="fetchButton" minWidth="-Infinity" onAction="#onFetch" styleClass="primary" text="Umsätze abrufen">
+                <graphic><FontIcon iconLiteral="fas-download" /></graphic>
+            </Button>
+            <Button fx:id="transferButton" minWidth="-Infinity" onAction="#onTransfer" text="Überweisung …">
+                <graphic><FontIcon iconLiteral="fas-paper-plane" /></graphic>
+            </Button>
+        </HBox>
+    </bottom>
 
 </BorderPane>

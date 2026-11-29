@@ -83,7 +83,7 @@ public class BankActions {
         }
         List<AccountView> accounts = accountService.allAccounts();
         if (accounts.isEmpty()) {
-            dialogs.info(owner, "Keine Konten", "Bitte zuerst im Tab „Konten“ „Salden aktualisieren“ wählen.");
+            dialogs.info(owner, "Keine Konten", "Bitte zuerst unter „Konten“ „Salden aktualisieren“ wählen.");
             return;
         }
         dialogs.transfer(owner, accounts, preselectedAccountId).ifPresent(preview -> {

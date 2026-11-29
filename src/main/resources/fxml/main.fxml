@@ -3,51 +3,72 @@
 <?import java.net.URL?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ProgressIndicator?>
-<?import javafx.scene.control.Tab?>
-<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.control.ToggleGroup?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<!-- Hauptfenster: Kopfzeile, Tabs (Bank-Zugänge, Konten, Umsätze), Statusleiste mit Fortschritt -->
-<BorderPane prefHeight="820.0" prefWidth="1440.0" xmlns="http://javafx.com/javafx/27.0.1.1"
-            xmlns:fx="http://javafx.com/fxml/1" fx:controller="de.bankdesk.ui.MainController">
+<!-- Hauptfenster: blaue Kopfzeile mit Navigation (Bank-Zugänge, Konten, Umsätze), darunter der gewählte
+     Bereich, unten die Statusleiste mit Fortschritt. Es ist immer genau ein Bereich sichtbar. -->
+<BorderPane prefHeight="900.0" prefWidth="1600.0" xmlns="http://javafx.com/javafx/27.0.1.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="de.bankdesk.ui.MainController">
 
     <stylesheets>
         <URL value="@/css/bankdesk.css" />
     </stylesheets>
 
+    <fx:define>
+        <ToggleGroup fx:id="navGroup" />
+    </fx:define>
+
     <top>
         <HBox alignment="CENTER_LEFT" styleClass="app-header">
-            <VBox spacing="2">
-                <Label styleClass="app-title" text="BankDesk" />
-                <Label styleClass="app-subtitle" text="Online-Banking auf dem eigenen Rechner" />
-            </VBox>
+            <ToggleButton fx:id="accessNav" minWidth="-Infinity" styleClass="nav-button" text="Bank-Zugänge" toggleGroup="$navGroup">
+                <graphic>
+                    <FontIcon iconLiteral="fas-university" />
+                </graphic>
+            </ToggleButton>
+            <ToggleButton fx:id="accountsNav" minWidth="-Infinity" styleClass="nav-button" text="Konten" toggleGroup="$navGroup">
+                <graphic>
+                    <FontIcon iconLiteral="fas-wallet" />
+                </graphic>
+            </ToggleButton>
+            <ToggleButton fx:id="bookingsNav" minWidth="-Infinity" styleClass="nav-button" text="Umsätze" toggleGroup="$navGroup">
+                <graphic>
+                    <FontIcon iconLiteral="fas-list-alt" />
+                </graphic>
+            </ToggleButton>
+
             <Region HBox.hgrow="ALWAYS" />
-            <Label fx:id="modeLabel" styleClass="mode-badge" />
+
+            <Label fx:id="modeLabel" minWidth="-Infinity" styleClass="mode-badge" />
+            <HBox alignment="CENTER_LEFT" minWidth="-Infinity" spacing="10">
+                <FontIcon iconLiteral="fas-landmark" styleClass="app-logo" />
+                <VBox alignment="CENTER_LEFT" spacing="1">
+                    <Label styleClass="app-title" text="BankDesk" />
+                    <Label styleClass="app-subtitle" text="Online-Banking auf dem eigenen Rechner" />
+                </VBox>
+            </HBox>
         </HBox>
     </top>
 
     <center>
-        <TabPane fx:id="tabs" tabClosingPolicy="UNAVAILABLE">
-            <Tab fx:id="accessTab" text="Bank-Zugänge">
-                <fx:include fx:id="bankAccess" source="bankaccess.fxml" />
-            </Tab>
-            <Tab fx:id="accountsTab" text="Konten">
-                <fx:include fx:id="accounts" source="accounts.fxml" />
-            </Tab>
-            <Tab fx:id="bookingsTab" text="Umsätze">
-                <fx:include fx:id="bookings" source="bookings.fxml" />
-            </Tab>
-        </TabPane>
+        <StackPane>
+            <fx:include fx:id="bankAccess" source="bankaccess.fxml" />
+            <fx:include fx:id="accounts" source="accounts.fxml" />
+            <fx:include fx:id="bookings" source="bookings.fxml" />
+        </StackPane>
     </center>
 
     <bottom>
-        <HBox alignment="CENTER_LEFT" spacing="10" styleClass="footer">
-            <ProgressIndicator fx:id="progress" maxHeight="16" maxWidth="16" visible="false" managed="false" />
+        <HBox alignment="CENTER_LEFT" spacing="10" styleClass="status-bar">
+            <ProgressIndicator fx:id="progress" managed="false" maxHeight="16" maxWidth="16" visible="false" />
             <Label fx:id="statusLabel" />
             <Region HBox.hgrow="ALWAYS" />
+            <FontIcon iconLiteral="fas-database" />
             <Label text="Daten lokal gespeichert" />
         </HBox>
     </bottom>

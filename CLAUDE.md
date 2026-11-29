@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 BankDesk ist eine JavaFX-Desktop-Anwendung für deutsches Online-Banking (vorerst Kontostand und Umsätze) über FinTS/HBCI mit hbci4j. Vorhanden: Bank-Zugänge verwalten, Konten und Salden abrufen, Umsatzansicht mit Filter und Summen, Überweisungen mit Bestätigungsansicht, Empfängerprüfung und TAN. Entwickelt wird gegen eine **Mock-Bank**; die FinTS-Anbindung ist **nicht gegen echte Banken validiert**. Code-Kommentare, UI-Texte, Exceptions und die README sind auf Deutsch; neuer Code soll dabei bleiben.
 
-Technik: Java 27 (Gradle-Toolchain), Gradle 9 mit Kotlin DSL, JavaFX 27 (`javafx.controls`, `javafx.fxml`), Spring Boot 4 (DI + Spring Data JPA, kein Webserver), H2-Datei-Datenbank mit Flyway, Lombok, hbci4j-core 4.1.8 (LGPL 2.1), Tests mit JUnit 5, Mockito und TestFX.
+Technik: Java 27 (Gradle-Toolchain), Gradle 9 mit Kotlin DSL, JavaFX 27 (`javafx.controls`, `javafx.fxml`), Spring Boot 4 (DI + Spring Data JPA, kein Webserver), H2-Datei-Datenbank mit Flyway, Lombok, hbci4j-core 4.1.8 (LGPL 2.1), Ikonli 12 mit FontAwesome-5-Pack für Icons, Tests mit JUnit 5, Mockito und TestFX.
 
 ## Geplante Features
 
@@ -47,6 +47,7 @@ Bevor eine Aufgabe als abgeschlossen gilt, müssen alle Tests grün sein. Die Te
 - Eine Lizenz ist noch nicht gewählt; dabei ist die LGPL 2.1 von hbci4j zu beachten.
 - Wir benutzen Lombok für die Getter- und Setter-Methoden. 
 - Für IBAN-Funktionalität verwenden wir die Library iban-commons.
+- Oberfläche im Stil von faktura: blaue Kopfzeile mit Navigation, Sand-Hintergrund, orange Aktions-Buttons mit Icon. Icons nur über Ikonli-`FontIcon` (`fas-…`), Farben nur über die Variablen auf `.root` in `css/bankdesk.css`, kein Inline-`style`.
 
 
 ## Arbeitsweise mit Claude

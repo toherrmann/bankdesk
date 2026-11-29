@@ -38,7 +38,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 /**
- * Controller für {@code fxml/bookings.fxml} (Tab "Umsätze"): links Zugänge und Konten, rechts die
+ * Controller für {@code fxml/bookings.fxml} (Bereich "Umsätze"): links Zugänge und Konten, rechts die
  * Umsätze des gewählten Kontos mit Filter und Summenzeile. Der Filter ({@link BookingFilter}) wird
  * über eine {@link FilteredList} angewendet.
  */
@@ -243,7 +243,7 @@ public class BookingsController {
     private void showEmpty() {
         current = null;
         accountTitle.setText("Kein Konto gewählt");
-        accountDetails.setText("Links ein Konto auswählen. Konten kommen über „Salden aktualisieren“ im Tab Konten.");
+        accountDetails.setText("Links ein Konto auswählen. Konten kommen über „Salden aktualisieren“ unter „Konten“.");
         bookings.clear();
         applyFilter();
     }

@@ -13,6 +13,7 @@ val hbci4jVersion = "4.1.8"
 val javaFxVersion = "27.0.1.1"
 val testFxVersion = "4.0.18"
 var ibanCommonsVersion = "1.8.14"
+val ikonliVersion = "12.4.0"
 
 java {
     toolchain {
@@ -38,6 +39,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("com.github.hbci4j:hbci4j-core:$hbci4jVersion")
     implementation("de.speedbanking:iban-commons:$ibanCommonsVersion")
+    implementation("org.kordamp.ikonli:ikonli-javafx:$ikonliVersion")
+    implementation("org.kordamp.ikonli:ikonli-fontawesome5-pack:$ikonliVersion")
 
     runtimeOnly("com.h2database:h2")
 

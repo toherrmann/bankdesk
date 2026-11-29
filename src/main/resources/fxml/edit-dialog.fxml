@@ -4,7 +4,7 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import javafx.scene.shape.SVGPath?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
 
 <BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
             fx:controller="de.bankdesk.ui.EditDialogController"
@@ -14,13 +14,18 @@
         <URL value="@/css/bankdesk.css"/>
     </stylesheets>
 
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-university"/>
+            <Label fx:id="titleLabel" styleClass="dialog-title"/>
+        </HBox>
+    </top>
+
     <center>
         <VBox spacing="16">
             <padding>
-                <Insets top="28" right="28" bottom="24" left="28"/>
+                <Insets top="22" right="28" bottom="24" left="28"/>
             </padding>
-
-            <Label fx:id="titleLabel" styleClass="dialog-title"/>
 
             <VBox spacing="6">
                 <Label text="Name" styleClass="field-label-strong"/>
@@ -46,8 +51,7 @@
             <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" visible="false" managed="false"/>
 
             <HBox styleClass="info-box" alignment="TOP_LEFT">
-                <SVGPath styleClass="icon-lock"
-                         content="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7 M5 7h6a1.5 1.5 0 0 1 1.5 1.5v4A1.5 1.5 0 0 1 11 14H5a1.5 1.5 0 0 1-1.5-1.5v-4A1.5 1.5 0 0 1 5 7z"/>
+                <FontIcon iconLiteral="fas-lock"/>
                 <Label styleClass="info-text" wrapText="true" HBox.hgrow="ALWAYS"
                        text="PIN und TAN werden hier nicht abgefragt und nicht gespeichert."/>
             </HBox>
@@ -56,8 +60,12 @@
 
     <bottom>
         <HBox styleClass="dialog-buttons">
-            <Button text="Abbrechen" cancelButton="true" onAction="#onCancel"/>
-            <Button fx:id="saveButton" text="Speichern" defaultButton="true" styleClass="primary" onAction="#onSave"/>
+            <Button text="Abbrechen" cancelButton="true" styleClass="secondary" onAction="#onCancel">
+                <graphic><FontIcon iconLiteral="fas-times"/></graphic>
+            </Button>
+            <Button fx:id="saveButton" text="Speichern" defaultButton="true" styleClass="primary" onAction="#onSave">
+                <graphic><FontIcon iconLiteral="fas-save"/></graphic>
+            </Button>
         </HBox>
     </bottom>
 

@@ -85,7 +85,7 @@ Laut hbci4j-Quellen (4.1.8) fügt der Passport den VoP-Schritt selbst ein; `GVVo
 
 ### Ausführung im Hintergrund
 
-`ui/BankTaskRunner` führt **alle Bankaufrufe nacheinander** in einem einzigen Hintergrund-Thread aus, damit nie zwei Sitzungen gleichzeitig auf dieselbe Passport-Datei schreiben. Er übernimmt außerdem Fortschrittsdialog, Fehlermeldung und die Sonderbehandlung von `UserCancelledException`. Damit ist die Regel „Fortschritt und Fehlerdialog bei jedem Bankaufruf“ an einer Stelle gelöst. Den Fortschritt zeigt die Statusleiste des Hauptfensters. `ui/BankActions` bündelt die Abläufe „PIN abfragen → Aufruf starten → Ergebnis melden“ für beide Tabs.
+`ui/BankTaskRunner` führt **alle Bankaufrufe nacheinander** in einem einzigen Hintergrund-Thread aus, damit nie zwei Sitzungen gleichzeitig auf dieselbe Passport-Datei schreiben. Er übernimmt außerdem Fortschrittsdialog, Fehlermeldung und die Sonderbehandlung von `UserCancelledException`. Damit ist die Regel „Fortschritt und Fehlerdialog bei jedem Bankaufruf“ an einer Stelle gelöst. Den Fortschritt zeigt die Statusleiste des Hauptfensters. `ui/BankActions` bündelt die Abläufe „PIN abfragen → Aufruf starten → Ergebnis melden“ für beide Bereiche.
 
 ### Mock und echte Anbindung
 
@@ -94,11 +94,11 @@ Laut hbci4j-Quellen (4.1.8) fügt der Passport den VoP-Schritt selbst ein; `GVVo
 
 ## 6. Oberfläche
 
-Hauptfenster (`main.fxml`) mit drei Tabs und Statusleiste:
+Hauptfenster (`main.fxml`) im Stil von faktura: blaue Kopfzeile mit Navigation (drei Bereiche, der aktive orange), darunter je Bereich eine blaue Filterleiste, unten Aktionsleiste mit orangen Buttons und blaue Statusleiste:
 
-- **Tab „Bank-Zugänge“:** links die Zugänge, rechts deren Stammdaten; Pflege über den Bearbeiten-Dialog. Doppelklick auf einen Zugang wechselt in den Tab „Konten“ mit diesem Zugang als Filter.
-- **Tab „Konten“** (`accounts.fxml`, `AccountsController`): oben Aktionen („Salden aktualisieren“, „Umsätze abrufen“, „Umsätze anzeigen“, „Überweisung …“) und eine Selectbox „Bank-Zugang“ als Filter; „Alle Bank-Zugänge“ zeigt die Konten aller Zugänge mit zusätzlicher Spalte „Bank-Zugang“. Kontentabelle: Bezeichnung, IBAN, Saldo (rechtsbündig, negativ rot), Stand. Abrufe gelten dem gefilterten Zugang, ohne Filter dem Zugang des markierten Kontos (sonst gesperrt). Doppelklick auf ein Konto oder „Umsätze anzeigen“ öffnet den Tab „Umsätze“.
-- **Tab „Umsätze“:** links ein Baum Zugang → Konten, rechts Kontodaten, Filterleiste, Tabelle und Summenzeile (Anzahl, Eingänge, Ausgänge, Summe der gefilterten Umsätze); erreichbar per Doppelklick auf ein Konto oder „Umsätze anzeigen“.
+- **Bereich „Bank-Zugänge“:** links die Zugänge, rechts deren Stammdaten; Pflege über den Bearbeiten-Dialog. Doppelklick auf einen Zugang wechselt in den Bereich „Konten“ mit diesem Zugang als Filter.
+- **Bereich „Konten“** (`accounts.fxml`, `AccountsController`): unten Aktionen („Salden aktualisieren“, „Umsätze abrufen“, „Umsätze anzeigen“, „Überweisung …“), oben in der Filterleiste eine Selectbox „Bank-Zugang“; „Alle Bank-Zugänge“ zeigt die Konten aller Zugänge mit zusätzlicher Spalte „Bank-Zugang“. Kontentabelle: Bezeichnung, IBAN, Saldo (rechtsbündig, negativ rot), Stand. Abrufe gelten dem gefilterten Zugang, ohne Filter dem Zugang des markierten Kontos (sonst gesperrt). Doppelklick auf ein Konto oder „Umsätze anzeigen“ öffnet den Bereich „Umsätze“.
+- **Bereich „Umsätze“:** oben die Filterleiste, links ein Baum Zugang → Konten, rechts Kontodaten, Tabelle und Summenzeile (Anzahl, Eingänge, Ausgänge, Summe der gefilterten Umsätze); erreichbar per Doppelklick auf ein Konto oder „Umsätze anzeigen“.
 - **Überweisung:** Dialog in drei Schritten: Eingabe (Auftraggeberkonto, Empfänger, IBAN mit Prüfung beim Tippen, BIC optional, Betrag, Verwendungszweck, Termin optional) → Bestätigungsansicht mit allen Daten → PIN, Empfängerprüfung und TAN über `BankInteraction`. Der Ausgang wird im `Transfer`-Protokoll festgehalten. Geprüft werden: Pflichtfelder, IBAN-Prüfziffer, BIC-Format, Betrag > 0 mit max. 2 Nachkommastellen, Längen (Name 70, Zweck 140), SEPA-Zeichensatz (DK), Termin in der Zukunft.
 
 ## 7. Umbauten vor den neuen Funktionen
@@ -124,5 +124,5 @@ Danach folgen die Features aus `CLAUDE.md` („Geplante Features“) auf dieser 
 
 - **Filter:** in der Oberfläche über `FilteredList` statt JPA-`Specification` (Datenmenge eines privaten Kontos ist klein; so filtert die Tabelle sofort beim Tippen). Der Filter heißt im Code `BookingFilter`.
 - **Protokollstatus:** zusätzlich `ABGEBROCHEN` (PIN, Empfängerprüfung oder TAN abgebrochen).
-- **`BankActions`:** neue UI-Komponente für die von beiden Tabs genutzten Abläufe.
+- **`BankActions`:** neue UI-Komponente für die von beiden Bereichen genutzten Abläufe.
 - **Profile:** Mock-Bank ist aktiv, solange das Profil `fints` nicht gesetzt ist.

@@ -19,8 +19,8 @@ import org.springframework.stereotype.Component;
 import java.util.function.LongConsumer;
 
 /**
- * Controller für {@code fxml/bankaccess.fxml} (Tab "Bank-Zugänge"): Zugänge verwalten. Ein Doppelklick
- * auf einen Zugang öffnet dessen Konten im Tab "Konten" ({@link AccountsController}). Wird von Spring erzeugt
+ * Controller für {@code fxml/bankaccess.fxml} (Bereich "Bank-Zugänge"): Zugänge verwalten. Ein Doppelklick
+ * auf einen Zugang öffnet dessen Konten im Bereich "Konten" ({@link AccountsController}). Wird von Spring erzeugt
  * (siehe {@code FxApplication}), daher funktioniert Konstruktor-Injection. Enthält keine Fachlogik.
  */
 @Component
@@ -59,7 +59,7 @@ public class BankAccessController {
         this.dialogs = dialogs;
     }
 
-    /** Doppelklick auf einen Zugang: öffnet dessen Konten im Tab "Konten". */
+    /** Doppelklick auf einen Zugang: öffnet dessen Konten im Bereich "Konten". */
     void setOnOpenAccess(LongConsumer onOpenAccess) {
         this.onOpenAccess = onOpenAccess;
     }
