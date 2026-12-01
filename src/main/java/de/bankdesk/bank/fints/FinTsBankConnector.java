@@ -23,6 +23,7 @@ import org.kapott.hbci.manager.HBCIVersion;
 import org.kapott.hbci.passport.AbstractHBCIPassport;
 import org.kapott.hbci.passport.HBCIPassport;
 import org.kapott.hbci.status.HBCIExecStatus;
+import org.kapott.hbci.status.HBCIRetVal;
 import org.kapott.hbci.structures.Konto;
 import org.kapott.hbci.structures.Saldo;
 import org.kapott.hbci.structures.Value;
@@ -55,7 +56,9 @@ import java.util.function.Function;
  * offiziellen Beispiel {@code org.kapott.hbci.examples.UmsatzAbrufPinTan}. Aktiv nur mit dem
  * Spring-Profil {@code fints}, sonst läuft die Mock-Bank.
  *
- * <p>Ungetestet gegen eine echte Bank. Mit "UNGEPRÜFT" markierte Stellen beruhen auf Annahmen.
+ * <p>Konten, Salden und Umsätze (MT940) sind gegen echte Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex,
+ * 01.12.2026), Überweisungen, Empfängerprüfung und TAN-Verfahren noch nicht. Mit "UNGEPRÜFT"
+ * markierte Stellen beruhen weiter auf Annahmen, mit "GEPRÜFT" markierte sind bestätigt.
  * Die Produktregistrierung der Deutschen Kreditwirtschaft kommt aus
  * {@code bankdesk.fints.product-id} (lokal konfiguriert, nicht im Repository); fehlt sie, nutzt
  * hbci4j seine eigene Test-Registrierung und warnt beim Start.
@@ -112,8 +115,9 @@ public class FinTsBankConnector implements BankConnector {
                             + "Saldo und Umsätze wurden nicht abgerufen.");
                     continue;
                 }
-                // UNGEPRÜFT: Annahme, dass Banken nicht unterstützte Geschäftsvorfälle je Konto
-                // mit einem Fehler im Job-Ergebnis beantworten und nicht die ganze Sitzung abbrechen.
+                // GEPRÜFT (flatex, 01.12.2026): Nicht erlaubte Geschäftsvorfälle beantwortet die Bank
+                // je Konto im Job-Ergebnis (z. B. Saldo6 mit 9380 "Benutzer hat keine Auftragsberechtigung"),
+                // die Sitzung läuft weiter; das Konto wird ohne Saldo und mit Hinweis übernommen.
                 if (request.balances()) {
                     HBCIJob<?> job = handle.newJob("SaldoReq");
                     job.setParam("my", konto);
@@ -360,7 +364,7 @@ public class FinTsBankConnector implements BankConnector {
 
     private static BalanceData mapBalance(HBCIJobResult jobResult, String iban, List<String> warnings) {
         if (!(jobResult instanceof GVRSaldoReq result) || !result.isOK()) {
-            warnings.add("Saldo für " + iban + " konnte nicht abgerufen werden.");
+            warnings.add(withBankMessage("Saldo für " + iban + " konnte nicht abgerufen werden", errorsOf(jobResult)));
             return null;
         }
         GVRSaldoReq.Info[] entries = result.getEntries();
@@ -376,9 +380,40 @@ public class FinTsBankConnector implements BankConnector {
                 toLocalDateTime(saldo.timestamp));
     }
 
+    private static HBCIRetVal[] errorsOf(HBCIJobResult jobResult) {
+        return jobResult == null || jobResult.getJobStatus() == null ? null : jobResult.getJobStatus().getErrors();
+    }
+
+    /** Allgemeine Fehlermeldung "Teilweise fehlerhaft"; nur sinnvoll, wenn es keine genauere gibt. */
+    private static final String PARTLY_FAILED = "9050";
+
+    /**
+     * Hängt die Fehlermeldungen der Bank (Codes 9xxx, ohne Doppelte) an einen Hinweis an, damit der
+     * Grund in der Oberfläche sichtbar ist, z. B. "(Bank: 9380 Benutzer hat keine Auftragsberechtigung.)".
+     */
+    static String withBankMessage(String text, HBCIRetVal[] errors) {
+        List<String> messages = new ArrayList<>();
+        if (errors != null) {
+            for (HBCIRetVal error : errors) {
+                if (!error.isError()) {
+                    continue;
+                }
+                String message = (error.code + " " + (error.text == null ? "" : error.text.trim())).trim();
+                if (!messages.contains(message)) {
+                    messages.add(message);
+                }
+            }
+        }
+        if (messages.size() > 1) {
+            messages.removeIf(message -> message.startsWith(PARTLY_FAILED + " "));
+        }
+        return messages.isEmpty() ? text + "." : text + " (Bank: " + String.join("; ", messages) + ").";
+    }
+
     private static List<BookingData> mapBookings(HBCIJobResult jobResult, String iban, List<String> warnings) {
         if (!(jobResult instanceof GVRKUms result) || !result.isOK()) {
-            warnings.add("Umsätze für " + iban + " konnten nicht abgerufen werden.");
+            warnings.add(withBankMessage("Umsätze für " + iban + " konnten nicht abgerufen werden",
+                    errorsOf(jobResult)));
             return null;
         }
         List<BookingData> bookings = new ArrayList<>();
@@ -551,8 +586,8 @@ public class FinTsBankConnector implements BankConnector {
     }
 
     /**
-     * UNGEPRÜFT (gegen echte Bank): {@code setHost} erwartet Host plus Pfad ohne "https://".
-     * In den Quellen von hbci4j 4.1.8 nachgelesen: {@code CommPinTan} trennt den Wert am ersten "/"
+     * GEPRÜFT (DKB, Deutsche Bank, Commerzbank, flatex, 01.12.2026): {@code setHost} erwartet Host plus Pfad ohne
+     * "https://". In den Quellen von hbci4j 4.1.8 nachgelesen: {@code CommPinTan} trennt den Wert am ersten "/"
      * in Host und Pfad und baut daraus mit {@code new URL("https", host, port, path)} die Adresse.
      */
     private static String hostAndPath(String fintsUrl) {

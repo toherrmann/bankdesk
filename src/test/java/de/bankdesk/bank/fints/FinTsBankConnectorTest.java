@@ -6,6 +6,7 @@ import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.SyncRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.kapott.hbci.status.HBCIRetVal;
 import org.kapott.hbci.structures.Konto;
 
 import java.nio.file.Files;
@@ -94,6 +95,40 @@ class FinTsBankConnectorTest {
 
         assertThat(FinTsBankConnector.completeBic(konto, blz -> null)).isFalse();
         assertThat(konto.bic).isNull();
+    }
+
+    /** Rückmeldungen der Bank; ohne HBCIStatus, der zum Sammeln HBCIUtils.init bräuchte. */
+    private static HBCIRetVal[] status(String... codesAndTexts) {
+        HBCIRetVal[] result = new HBCIRetVal[codesAndTexts.length / 2];
+        for (int i = 0; i < result.length; i++) {
+            result[i] = new HBCIRetVal("3", null, null, codesAndTexts[2 * i], codesAndTexts[2 * i + 1], new String[0]);
+        }
+        return result;
+    }
+
+    @Test
+    void hinweisEnthaeltMeldungDerBank() {
+        // Beobachtet bei flatex: Saldo6 mit 9380, dazu die allgemeine Meldung 9050
+        HBCIRetVal[] status = status("9050", "Teilweise fehlerhaft.", "9380", "Benutzer hat keine Auftragsberechtigung.",
+                "9380", "Benutzer hat keine Auftragsberechtigung.");
+
+        assertThat(FinTsBankConnector.withBankMessage("Saldo für DE00 konnte nicht abgerufen werden", status))
+                .isEqualTo("Saldo für DE00 konnte nicht abgerufen werden "
+                        + "(Bank: 9380 Benutzer hat keine Auftragsberechtigung.).");
+    }
+
+    @Test
+    void hinweisOhneFehlermeldungBleibtKurz() {
+        assertThat(FinTsBankConnector.withBankMessage("Saldo für DE00 konnte nicht abgerufen werden",
+                status("0020", "Auftrag ausgeführt."))).isEqualTo("Saldo für DE00 konnte nicht abgerufen werden.");
+        assertThat(FinTsBankConnector.withBankMessage("Umsätze für DE00 konnten nicht abgerufen werden", null))
+                .isEqualTo("Umsätze für DE00 konnten nicht abgerufen werden.");
+    }
+
+    @Test
+    void allgemeineMeldungAllein() {
+        assertThat(FinTsBankConnector.withBankMessage("X", status("9050", "Teilweise fehlerhaft.")))
+                .isEqualTo("X (Bank: 9050 Teilweise fehlerhaft.).");
     }
 
     @Test
