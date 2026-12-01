@@ -39,6 +39,7 @@ de.bankdesk
 
 - Zugangsdaten (PIN, TAN) werden nicht gespeichert und nicht geloggt.
 - `data/`, Passport-Dateien und `application-local.properties` stehen in `.gitignore`.
+- Log-Dateien liegen unter `log/` (rotierend, 30 Tage); PIN und TAN werden nie geloggt.
 - Das H2-Passwort wird ueber die Umgebungsvariable `BANKDESK_DB_PASSWORD` gesetzt.
 - Die FinTS-Produktregistrierung der Deutschen Kreditwirtschaft gehört nicht ins Repository. Sie steht lokal in
   `./application-local.properties` (`bankdesk.fints.product-id=…`, wird automatisch eingelesen) oder in der

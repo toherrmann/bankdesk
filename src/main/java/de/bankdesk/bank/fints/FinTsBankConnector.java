@@ -25,8 +25,7 @@ import org.kapott.hbci.status.HBCIExecStatus;
 import org.kapott.hbci.structures.Konto;
 import org.kapott.hbci.structures.Saldo;
 import org.kapott.hbci.structures.Value;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
@@ -59,11 +58,10 @@ import java.util.concurrent.atomic.AtomicReference;
  * {@code bankdesk.fints.product-id} (lokal konfiguriert, nicht im Repository); fehlt sie, nutzt
  * hbci4j seine eigene Test-Registrierung und warnt beim Start.
  */
+@Slf4j
 @Service
 @Profile("fints")
 public class FinTsBankConnector implements BankConnector {
-
-    private static final Logger LOG = LoggerFactory.getLogger(FinTsBankConnector.class);
 
     private final BankInteraction interaction;
     private final String productId;
@@ -84,8 +82,10 @@ public class FinTsBankConnector implements BankConnector {
         this.productVersion = productVersion == null ? "" : productVersion.trim();
         this.passportDir = Path.of(passportDir);
         if (this.productId.isEmpty()) {
-            LOG.warn("Keine FinTS-Produktregistrierung konfiguriert (bankdesk.fints.product-id); "
+            log.warn("Keine FinTS-Produktregistrierung konfiguriert (bankdesk.fints.product-id); "
                     + "hbci4j verwendet seine Test-Registrierung.");
+        } else {
+            log.info("FinTS-Produktregistrierung ist konfiguriert.");
         }
     }
 
@@ -232,6 +232,8 @@ public class FinTsBankConnector implements BankConnector {
                 passport.setFilterType("Base64");
 
                 // Der Konstruktor baut die Verbindung auf.
+                // Nur die BLZ, nicht die Benutzerkennung (Teil der Zugangsdaten).
+                log.info("FinTS-Sitzung mit BLZ {} ({}).", login.bankCode(), transfer ? "Überweisung" : "Abruf");
                 handle = new HBCIHandler(HBCIVersion.HBCI_300.getId(), passport);
                 return work.run(handle, passport, callback);
             } finally {
@@ -274,7 +276,7 @@ public class FinTsBankConnector implements BankConnector {
                 throw e;
             }
             // Nur der Typ, die Meldungen könnten Dateiinhalte enthalten.
-            LOG.warn("Passport-Datei {} ließ sich nicht öffnen ({}).", file.getName(), e.getClass().getSimpleName());
+            log.warn("Passport-Datei {} ließ sich nicht öffnen ({}).", file.getName(), e.getClass().getSimpleName());
             throw new IllegalStateException(PASSPORT_UNREADABLE);
         }
     }

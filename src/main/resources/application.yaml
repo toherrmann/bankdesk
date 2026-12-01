@@ -25,6 +25,22 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+# Logging über SLF4J/Logback (Spring-Boot-Standard): Konsole und Dateien unter ./log (steht in .gitignore).
+# Tagesweise und ab 10 MB rotiert, ältere Dateien gepackt; nach 30 Tagen bzw. 200 MB wird gelöscht.
+# PIN und TAN werden nie geloggt; hbci4j gibt nur Fehler und Warnungen weiter (BankDeskHbciCallback).
+logging:
+  file:
+    name: log/bankdesk.log
+  logback:
+    rollingpolicy:
+      file-name-pattern: log/bankdesk-%d{yyyy-MM-dd}.%i.log.gz
+      max-file-size: 10MB
+      max-history: 30
+      total-size-cap: 200MB
+  level:
+    root: INFO
+    de.bankdesk: INFO
+
 # Bankanbindung: ohne Profil "fints" läuft die Mock-Bank (Testdaten).
 bankdesk:
   mock:

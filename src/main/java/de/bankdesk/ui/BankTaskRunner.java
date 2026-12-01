@@ -10,6 +10,7 @@ import javafx.concurrent.Task;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.stage.Window;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.Callable;
@@ -25,6 +26,7 @@ import java.util.function.Consumer;
  *
  * <p>Alle Methoden werden im JavaFX-Thread aufgerufen; die Callbacks laufen ebenfalls dort.
  */
+@Slf4j
 @Component
 public class BankTaskRunner {
 
@@ -60,6 +62,7 @@ public class BankTaskRunner {
     public <T> void run(Window owner, String description, Callable<T> work, Consumer<T> onSuccess,
                         Runnable onFinished) {
         if (running.get()) {
+            log.debug("Bankaufruf „{}“ nicht gestartet, es läuft bereits einer.", description);
             return;
         }
         Task<T> task = new Task<>() {
@@ -69,6 +72,7 @@ public class BankTaskRunner {
             }
         };
         task.setOnSucceeded(e -> {
+            log.info("Bankaufruf abgeschlossen: {}", description);
             finish("Fertig.");
             onSuccess.accept(task.getValue());
             onFinished.run();
@@ -76,14 +80,18 @@ public class BankTaskRunner {
         task.setOnFailed(e -> {
             Throwable error = task.getException();
             if (error instanceof UserCancelledException) {
+                log.info("Bankaufruf vom Benutzer abgebrochen: {}", description);
                 finish("Abgebrochen.");
             } else {
+                // Exceptions enthalten nie PIN oder TAN (siehe security.md), der Stacktrace darf ins Log.
+                log.error("Bankaufruf fehlgeschlagen: {}", description, error);
                 finish("Fehlgeschlagen.");
                 showError(owner, error);
             }
             onFinished.run();
         });
 
+        log.info("Bankaufruf gestartet: {}", description);
         running.set(true);
         status.set(description);
         executor.execute(task);

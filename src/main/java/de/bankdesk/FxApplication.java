@@ -1,6 +1,7 @@
 package de.bankdesk;
 
 import javafx.application.Application;
+import lombok.extern.slf4j.Slf4j;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -11,13 +12,17 @@ import org.springframework.context.ConfigurableApplicationContext;
 
 import java.io.IOException;
 
+@Slf4j
 public class FxApplication extends Application {
 
     private ConfigurableApplicationContext context;
 
     @Override
     public void init() {
-        // Läuft im JavaFX-Init-Thread, noch vor start()
+        // Läuft im JavaFX-Init-Thread, noch vor start(). Unbehandelte Fehler (auch im FX-Thread)
+        // landen im Log statt nur auf der Konsole.
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) ->
+                log.error("Unbehandelter Fehler im Thread {}", thread.getName(), error));
         context = new SpringApplicationBuilder(BankDeskApplication.class)
                 .headless(false)
                 .run(getParameters().getRaw().toArray(new String[0]));
@@ -33,10 +38,12 @@ public class FxApplication extends Application {
         stage.setTitle("BankDesk");
         stage.setScene(new Scene(root));
         stage.show();
+        log.info("Hauptfenster geöffnet.");
     }
 
     @Override
     public void stop() {
+        log.info("BankDesk wird beendet.");
         context.close();
         Platform.exit();
     }

@@ -14,6 +14,7 @@ import de.bankdesk.domain.Ibans;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BankAccessRepository;
 import de.bankdesk.repo.BookingRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -37,6 +38,7 @@ import java.util.Set;
  * <p>Der Bankaufruf kann Minuten dauern (TAN). Er läuft deshalb außerhalb einer Datenbank-
  * Transaktion; gelesen und gespeichert wird jeweils in einer eigenen, kurzen Transaktion.
  */
+@Slf4j
 @Service
 public class AccountSyncService {
 
@@ -79,7 +81,11 @@ public class AccountSyncService {
                     new BankEndpoint(access.getFintsUrl()),
                     request);
 
-            return tx.execute(s -> store(accessId, result));
+            SyncSummary summary = tx.execute(s -> store(accessId, result));
+            log.info("Abruf für Zugang {}: {} Konten ({} neu), {} neue Umsätze, {} Hinweise.", accessId,
+                    summary.accounts(), summary.newAccounts(), summary.newBookings(), summary.warnings().size());
+            summary.warnings().forEach(warning -> log.warn("Abruf für Zugang {}: {}", accessId, warning));
+            return summary;
         } finally {
             Arrays.fill(pin, '\0');
         }
