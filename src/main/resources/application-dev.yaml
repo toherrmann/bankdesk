@@ -3,3 +3,8 @@ spring:
 # AUTO_SERVER erlaubt externen Werkzeugen den Zugriff, während die App läuft.
   datasource:
     url: jdbc:h2:file:./data/bankdesk;AUTO_SERVER=TRUE
+
+# Im Dev-Profil ausführlicheres Logging der eigenen Klassen
+logging:
+  level:
+    de.bankdesk: DEBUG

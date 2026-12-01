@@ -4,6 +4,7 @@ import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.PayeeCheck;
 import de.bankdesk.bank.UserCancelledException;
+import lombok.extern.slf4j.Slf4j;
 import org.kapott.hbci.GV_Result.GVRVoP;
 import org.kapott.hbci.callback.AbstractHBCICallback;
 import org.kapott.hbci.exceptions.HBCI_Exception;
@@ -12,8 +13,6 @@ import org.kapott.hbci.manager.QRCode;
 import org.kapott.hbci.passport.AbstractHBCIPassport;
 import org.kapott.hbci.passport.HBCIPassport;
 import org.kapott.hbci.passport.HBCIPassportInternal;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -26,9 +25,8 @@ import java.util.List;
  *
  * <p>Die PIN wird nie geloggt. Es werden nur Meldungen der Stufen Fehler/Warnung weitergegeben.
  */
+@Slf4j
 final class BankDeskHbciCallback extends AbstractHBCICallback {
-
-    private static final Logger LOG = LoggerFactory.getLogger(BankDeskHbciCallback.class);
 
     private final BankLogin login;
     private final BankInteraction prompter;
@@ -67,7 +65,7 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
             // Empfängerprüfung: Bei Abrufen wird eine Namensabweichung nie bestätigt (das Beispiel
             // setzt hier "true" als Platzhalter). Bei Überweisungen entscheidet der Benutzer.
             case HAVE_VOP_RESULT -> answer(retData, Boolean.toString(transfer && confirmPayee(passport, msg)));
-            case HAVE_ERROR -> LOG.warn("FinTS-Fehler: {}", msg);
+            case HAVE_ERROR -> log.warn("FinTS-Fehler: {}", msg);
             default -> {
                 // Übrige Rückfragen werden nicht beantwortet.
             }
@@ -78,7 +76,7 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     public void log(String msg, int level, Date date, StackTraceElement trace) {
         // Nur Fehler und Warnungen (Stufen 1 und 2). Höhere Stufen können Protokolldaten enthalten.
         if (level <= 2) {
-            LOG.warn("hbci4j: {}", msg);
+            log.warn("hbci4j: {}", msg);
         }
     }
 

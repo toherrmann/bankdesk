@@ -3,6 +3,7 @@ package de.bankdesk.service;
 import de.bankdesk.bank.BankConnector;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.repo.BankAccessRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 
 /** Bank-Zugänge anlegen, ändern, löschen. */
+@Slf4j
 @Service
 public class BankAccessService {
 
@@ -68,7 +70,9 @@ public class BankAccessService {
         access.setBankCode(bankCode(form));
         access.setUserId(trim(form.userId()));
         access.setFintsUrl(trim(form.fintsUrl()));
-        return repository.save(access);
+        BankAccess saved = repository.save(access);
+        log.info("Bank-Zugang {} {} (BLZ {}).", saved.getId(), id == null ? "angelegt" : "geändert", saved.getBankCode());
+        return saved;
     }
 
     /** Löscht den Zugang samt Konten, Umsätzen, Überweisungsprotokoll und lokalen Bankdaten. */
@@ -79,6 +83,7 @@ public class BankAccessService {
             String userId = access.getUserId();
             repository.deleteWithDependentsById(id);
             connector.deleteLocalData(bankCode, userId);
+            log.info("Bank-Zugang {} gelöscht.", id);
         });
     }
 
@@ -92,6 +97,7 @@ public class BankAccessService {
         BankAccess access = repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
         connector.deleteLocalData(access.getBankCode(), access.getUserId());
+        log.info("Lokale Bankdaten von Zugang {} zurückgesetzt.", id);
     }
 
     private static String bankCode(BankAccessForm form) {

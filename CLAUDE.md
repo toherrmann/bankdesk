@@ -46,6 +46,7 @@ Bevor eine Aufgabe als abgeschlossen gilt, müssen alle Tests grün sein. Die Te
 - Annahmen über das Verhalten von hbci4j, die noch nicht gegen eine echte Bank geprüft sind, sind mit `UNGEPRÜFT`-Kommentaren markiert (in `FinTsBankConnector` und `BankDeskHbciCallback`); neue ungeprüfte Annahmen ebenso markieren.
 - Eine Lizenz ist noch nicht gewählt; dabei ist die LGPL 2.1 von hbci4j zu beachten.
 - Wir benutzen Lombok für die Getter- und Setter-Methoden. 
+- Logging über SLF4J mit Lombok `@Slf4j` (Logback aus Spring Boot, konfiguriert in `application.yaml`). Log-Dateien landen in `./log/bankdesk.log` (rotierend); im Profil `dev` loggt `de.bankdesk` auf DEBUG.
 - Für IBAN-Funktionalität verwenden wir die Library iban-commons.
 - Oberfläche im Stil von faktura: blaue Kopfzeile mit Navigation, Sand-Hintergrund, orange Aktions-Buttons mit Icon. Icons nur über Ikonli-`FontIcon` (`fas-…`), Farben nur über die Variablen auf `.root` in `css/bankdesk.css`, kein Inline-`style`.
 

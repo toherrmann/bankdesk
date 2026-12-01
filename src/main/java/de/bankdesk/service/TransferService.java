@@ -14,6 +14,7 @@ import de.bankdesk.domain.Transfer;
 import de.bankdesk.domain.TransferStatus;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.TransferRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -34,6 +35,7 @@ import java.util.regex.Pattern;
  * protokolliert das Ergebnis. Empfängerprüfung und TAN laufen dabei über die BankInteraction.
  */
 @Service
+@Slf4j
 public class TransferService {
 
     static final int MAX_NAME = 70;
@@ -172,6 +174,8 @@ public class TransferService {
     }
 
     private void finish(long transferId, TransferStatus status, String message) {
+        // Ohne Empfänger und Betrag; die stehen im Überweisungsprotokoll der Datenbank.
+        log.info("Überweisung {}: {} ({})", transferId, status, message);
         tx.executeWithoutResult(s -> transferRepository.findById(transferId).ifPresent(transfer -> {
             transfer.setStatus(status);
             transfer.setExecutedAt(LocalDateTime.now(clock));
