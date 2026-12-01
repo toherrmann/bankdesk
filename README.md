@@ -42,6 +42,9 @@ de.bankdesk
 - Das H2-Passwort wird ueber die Umgebungsvariable `BANKDESK_DB_PASSWORD` gesetzt.
 - Die Datenbankdatei ist noch nicht verschluesselt (geplant).
 
+# Design & Layout
+- Ikonlin, FontAwseome: https://kordamp.org/ikonli/cheat-sheet-fontawesome5.html
+
 ## Offene Punkte
 
 - FinTS-Verbindungstest gegen eine echte Bank pruefen (mit "UNGEPRUEFT" markierte Annahmen in `FinTsBankConnector` und `BankDeskHbciCallback`)
