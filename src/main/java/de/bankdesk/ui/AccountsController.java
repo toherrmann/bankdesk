@@ -139,6 +139,12 @@ public class AccountsController {
         refreshAccounts();
     }
 
+    /** Setzt den Filter auf "Alle Bank-Zugänge" und lädt neu (beim Wechsel in den Bereich "Konten"). */
+    void showAll() {
+        loadChoices(null);
+        refreshAccounts();
+    }
+
     /** Zeigt die Konten eines Zugangs (Filter auf diesen Zugang). */
     void showAccess(long accessId) {
         loadChoices(accessId);

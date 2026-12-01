@@ -130,7 +130,11 @@ public class MainController {
         statusInfoFade.playFromStart();
     }
 
-    /** Zeigt den Bereich zum gewählten Navigations-Button und lädt Konten bzw. Umsätze neu. */
+    /**
+     * Zeigt den Bereich zum gewählten Navigations-Button und lädt Konten bzw. Umsätze neu. Im Bereich
+     * "Konten" steht der Filter danach auf "Alle Bank-Zugänge"; der Doppelklick auf einen Zugang setzt
+     * ihn anschließend über {@link AccountsController#showAccess} auf diesen Zugang.
+     */
     private void showView(Toggle selected) {
         views.forEach((toggle, view) -> {
             boolean active = toggle == selected;
@@ -138,7 +142,7 @@ public class MainController {
             view.setManaged(active);
         });
         if (selected == accountsNav) {
-            accountsController.reload();
+            accountsController.showAll();
         } else if (selected == bookingsNav) {
             bookingsController.reloadTree();
         }

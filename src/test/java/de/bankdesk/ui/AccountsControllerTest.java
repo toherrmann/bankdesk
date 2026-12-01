@@ -241,6 +241,17 @@ class AccountsControllerTest {
     }
 
     @Test
+    void showAllSetztFilterAufAlleBankZugaenge(FxRobot robot) {
+        filter(robot, testbank);
+
+        robot.interact(controller::showAll);
+
+        assertThat(accessBox(robot).getValue().access()).isNull();
+        assertThat(table(robot).getItems()).containsExactly(GIRO, TAGESGELD, DEPOT);
+        assertThat(robot.lookup("#title").queryAs(Label.class).getText()).isEqualTo("Alle Bank-Zugänge");
+    }
+
+    @Test
     void showAccessSetztFilter(FxRobot robot) {
         robot.interact(() -> controller.showAccess(2L));
 

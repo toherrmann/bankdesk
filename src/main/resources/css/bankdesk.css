@@ -103,6 +103,18 @@
 .button.secondary:focused { -fx-border-color: -bd-blue; }
 .button.danger { -fx-background-color: -bd-red; }
 .button.danger:hover { -fx-background-color: #8F1E18; }
+/* Kleiner Umschalter mit Icon neben einem Eingabefeld, z. B. PIN anzeigen ("Auge") */
+.toggle-button.icon-toggle {
+    -fx-background-color: white;
+    -fx-border-color: -bd-line;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 6 10 6 10;
+    -fx-cursor: hand;
+}
+.toggle-button.icon-toggle .ikonli-font-icon { -fx-icon-color: -bd-text; -fx-icon-size: 16; }
+.toggle-button.icon-toggle:hover { -fx-background-color: -bd-sand-light; }
+.toggle-button.icon-toggle:selected { -fx-background-color: -bd-sand-light; -fx-border-color: -bd-blue; }
 
 /* ---------- Tabelle ---------- */
 .table-view {
