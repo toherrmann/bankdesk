@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Projekt
 
-BankDesk ist eine JavaFX-Desktop-Anwendung für deutsches Online-Banking (vorerst Kontostand und Umsätze) über FinTS/HBCI mit hbci4j. Vorhanden: Bank-Zugänge verwalten, Konten und Salden abrufen, Umsatzansicht mit Filter und Summen, Überweisungen mit Bestätigungsansicht, Empfängerprüfung und TAN. Entwickelt wird gegen eine **Mock-Bank**; die FinTS-Anbindung ist **nicht gegen echte Banken validiert**. Code-Kommentare, UI-Texte, Exceptions und die README sind auf Deutsch; neuer Code soll dabei bleiben.
+BankDesk ist eine JavaFX-Desktop-Anwendung für deutsches Online-Banking (vorerst Kontostand und Umsätze) über FinTS/HBCI mit hbci4j. Vorhanden: Bank-Zugänge verwalten, Konten und Salden abrufen, Umsatzansicht mit Filter und Summen, Überweisungen mit Bestätigungsansicht, Empfängerprüfung und TAN. Entwickelt wird gegen eine **Mock-Bank**; Konten, Salden und Umsätze (MT940) sind **gegen echte Banken geprüft** (DKB, Deutsche Bank, Commerzbank, flatex), Überweisungen, Empfängerprüfung und TAN-Verfahren **noch nicht**. Code-Kommentare, UI-Texte, Exceptions und die README sind auf Deutsch; neuer Code soll dabei bleiben.
 
 Technik: Java 27 (Gradle-Toolchain), Gradle 9 mit Kotlin DSL, JavaFX 27 (`javafx.controls`, `javafx.fxml`), Spring Boot 4 (DI + Spring Data JPA, kein Webserver), H2-Datei-Datenbank mit Flyway, Lombok, hbci4j-core 4.1.8 (LGPL 2.1), Ikonli 12 mit FontAwesome-5-Pack für Icons, Tests mit JUnit 5, Mockito und TestFX.
 
@@ -17,7 +17,7 @@ In dieser Reihenfolge; 1–5 sind gegen die Mock-Bank umgesetzt:
 3. TAN-Dialog als wiederverwendbare Komponente (TAN-Eingabe, App-Freigabe/pushTAN)
 4. Kontoansicht mit Umsätzen und Filterbereich (4a: Abruf + Duplikaterkennung, 4b: Ansicht)
 5. Überweisungsdialog mit Bestätigungsansicht und TAN
-6. Echte FinTS-Anbindung vollständig machen und gegen reale Banken prüfen (zuletzt, offen)
+6. Echte FinTS-Anbindung vollständig machen und gegen reale Banken prüfen (in Arbeit: Abrufe geprüft, Überweisung/Empfängerprüfung/TAN offen)
 
 ## Befehle
 
@@ -43,7 +43,7 @@ Bevor eine Aufgabe als abgeschlossen gilt, müssen alle Tests grün sein. Die Te
 - Beim erneuten Abruf von Umsätzen dürfen keine Duplikate gespeichert werden (mit Tests absichern).
 - IBANs werden per Prüfsumme validiert.
 - Überweisungen nur nach einer Bestätigungsansicht mit allen Daten und anschließender TAN.
-- Annahmen über das Verhalten von hbci4j, die noch nicht gegen eine echte Bank geprüft sind, sind mit `UNGEPRÜFT`-Kommentaren markiert (in `FinTsBankConnector` und `BankDeskHbciCallback`); neue ungeprüfte Annahmen ebenso markieren.
+- Annahmen über das Verhalten von hbci4j, die noch nicht gegen eine echte Bank geprüft sind, sind mit `UNGEPRÜFT`-Kommentaren markiert (in `FinTsBankConnector` und `BankDeskHbciCallback`); neue ungeprüfte Annahmen ebenso markieren. Bestätigte Annahmen werden zu `GEPRÜFT (<Bank>, <Datum>)` mit der Beobachtung.
 - Eine Lizenz ist noch nicht gewählt; dabei ist die LGPL 2.1 von hbci4j zu beachten.
 - Wir benutzen Lombok für die Getter- und Setter-Methoden. 
 - Logging über SLF4J mit Lombok `@Slf4j` (Logback aus Spring Boot, konfiguriert in `application.yaml`). Log-Dateien landen in `./log/bankdesk.log` (rotierend); im Profil `dev` loggt `de.bankdesk` auf DEBUG.

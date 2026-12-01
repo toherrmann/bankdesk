@@ -4,7 +4,7 @@ Open-Source-Desktop-Anwendung für Online-Banking (Kontostand und Umsaetze vorer
 Die Implementierung basiert auf dem hbci4j-Projekt (Dank an Olaf Willuhn und die hbci4j-Community).
 Es wurde Claude benutzt. 
 
-**Status:** Konten/Salden, Umsatzansicht mit Filter und Überweisungen sind gegen eine Mock-Bank umgesetzt. Die FinTS-Anbindung ist noch nicht gegen echte Banken validiert. Details: `docs/architektur.md`.
+**Status:** Konten/Salden, Umsatzansicht mit Filter und Überweisungen sind gegen eine Mock-Bank umgesetzt. Konten, Salden und Umsätze sind gegen echte Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex); Überweisungen, Empfängerprüfung und TAN-Verfahren noch nicht. Details: `docs/architektur.md`.
 
 Beim Anlegen eines Bank-Zugangs schlägt BankDesk Bankname und FinTS-URL anhand der BLZ (oder einer eingefügten IBAN) vor – aus der Bankliste `blz.properties` von hbci4j, wie in Hibiscus. Die URL bitte trotzdem mit den Angaben der Bank vergleichen.
 
@@ -55,7 +55,7 @@ de.bankdesk
 
 ## Offene Punkte
 
-- FinTS-Verbindungstest gegen eine echte Bank pruefen (mit "UNGEPRUEFT" markierte Annahmen in `FinTsBankConnector` und `BankDeskHbciCallback`)
+- Überweisung, Empfängerprüfung und TAN-Verfahren gegen echte Banken prüfen (noch mit "UNGEPRÜFT" markierte Annahmen in `FinTsBankConnector` und `BankDeskHbciCallback`)
 - Umsatzabruf gegen echte Banken pruefen (insb. Datenmapping nach `BookingEntry`)
 - photoTAN, QR-TAN, decoupled-Verfahren und Empfängerprüfung gegen echte Banken prüfen
 - Datenbankverschluesselung
