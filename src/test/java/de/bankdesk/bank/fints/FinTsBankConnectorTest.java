@@ -6,6 +6,7 @@ import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.SyncRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.kapott.hbci.structures.Konto;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -53,6 +54,46 @@ class FinTsBankConnectorTest {
                 .hasNoCause();
         assertThat(passport).exists();
         verifyNoInteractions(interaction);
+    }
+
+    private static Konto konto(String iban, String blz, String bic) {
+        Konto konto = new Konto();
+        konto.iban = iban;
+        konto.blz = blz;
+        konto.bic = bic;
+        return konto;
+    }
+
+    @Test
+    void ergaenztFehlendeBicAusDerBlzDerIban() {
+        Konto konto = konto("DE02120300000000202051", null, null);
+
+        assertThat(FinTsBankConnector.completeBic(konto, blz -> blz.equals("12030000") ? "BYLADEM1001" : null)).isTrue();
+        assertThat(konto.bic).isEqualTo("BYLADEM1001");
+    }
+
+    @Test
+    void ergaenztBicAusDerBlzDesKontosOhneDeutscheIban() {
+        Konto konto = konto("AT611904300234573201", "12030000", " ");
+
+        assertThat(FinTsBankConnector.completeBic(konto, blz -> blz.equals("12030000") ? "BYLADEM1001" : null)).isTrue();
+        assertThat(konto.bic).isEqualTo("BYLADEM1001");
+    }
+
+    @Test
+    void vorhandeneBicBleibt() {
+        Konto konto = konto("DE02120300000000202051", "12030000", "EIGENEBICXXX");
+
+        assertThat(FinTsBankConnector.completeBic(konto, blz -> "ANDEREBIC")).isTrue();
+        assertThat(konto.bic).isEqualTo("EIGENEBICXXX");
+    }
+
+    @Test
+    void ohneBekannteBicMeldetFalse() {
+        Konto konto = konto("DE02120300000000202051", null, null);
+
+        assertThat(FinTsBankConnector.completeBic(konto, blz -> null)).isFalse();
+        assertThat(konto.bic).isNull();
     }
 
     @Test

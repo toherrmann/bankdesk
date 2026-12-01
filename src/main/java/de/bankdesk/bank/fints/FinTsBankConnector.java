@@ -16,6 +16,7 @@ import org.kapott.hbci.GV.HBCIJob;
 import org.kapott.hbci.GV_Result.GVRKUms;
 import org.kapott.hbci.GV_Result.GVRSaldoReq;
 import org.kapott.hbci.GV_Result.HBCIJobResult;
+import org.kapott.hbci.manager.BankInfo;
 import org.kapott.hbci.manager.HBCIHandler;
 import org.kapott.hbci.manager.HBCIUtils;
 import org.kapott.hbci.manager.HBCIVersion;
@@ -47,6 +48,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 /**
  * FinTS-Anbindung auf Basis von hbci4j (com.github.hbci4j:hbci4j-core), aufgebaut nach dem
@@ -105,6 +107,11 @@ public class FinTsBankConnector implements BankConnector {
                     continue;
                 }
                 accounts.add(konto);
+                if (!completeBic(konto, FinTsBankConnector::bicFromBankList)) {
+                    warnings.add("Für Konto " + normalizeIban(konto.iban) + " ist keine BIC bekannt; "
+                            + "Saldo und Umsätze wurden nicht abgerufen.");
+                    continue;
+                }
                 // UNGEPRÜFT: Annahme, dass Banken nicht unterstützte Geschäftsvorfälle je Konto
                 // mit einem Fehler im Job-Ergebnis beantworten und nicht die ganze Sitzung abbrechen.
                 if (request.balances()) {
@@ -415,11 +422,48 @@ public class FinTsBankConnector implements BankConnector {
         if (accounts != null) {
             for (Konto account : accounts) {
                 if (normalizeIban(account.iban).equals(normalizedIban)) {
+                    if (!completeBic(account, FinTsBankConnector::bicFromBankList)) {
+                        throw new IllegalStateException("Für das Auftraggeberkonto " + iban
+                                + " ist keine BIC bekannt.");
+                    }
                     return account;
                 }
             }
         }
         throw new IllegalArgumentException("Konto mit IBAN " + iban + " wurde im FinTS-Zugang nicht gefunden.");
+    }
+
+    /**
+     * Ergänzt eine fehlende BIC. SEPA-Geschäftsvorfälle ({@code SaldoReq} ab Version 7, {@code KUmsAll},
+     * {@code UebSEPA}) verlangen {@code my.bic} bzw. {@code src.bic}; die Kontoliste aus den UPD enthält sie
+     * aber nicht bei jeder Bank. GEPRÜFT (DKB, 01.12.2026): UPD ohne BIC, der Abruf brach mit
+     * "Property my.bic wurde nicht gesetzt" ab. Die BLZ kommt bevorzugt aus der deutschen IBAN,
+     * sonst aus dem Konto.
+     *
+     * @return {@code true}, wenn das Konto danach eine BIC hat
+     */
+    static boolean completeBic(Konto konto, Function<String, String> bicForBankCode) {
+        if (normalizeBlank(konto.bic) != null) {
+            return true;
+        }
+        String iban = normalizeIban(konto.iban);
+        String bankCode = iban.startsWith("DE") && iban.length() == 22 ? iban.substring(4, 12) : normalizeBlank(konto.blz);
+        if (bankCode == null) {
+            return false;
+        }
+        String bic = normalizeBlank(bicForBankCode.apply(bankCode));
+        if (bic == null) {
+            return false;
+        }
+        konto.bic = bic;
+        log.info("BIC für BLZ {} aus der Bankliste ergänzt.", bankCode);
+        return true;
+    }
+
+    /** BIC aus der Bankliste von hbci4j; nur innerhalb einer Sitzung nutzbar (nach {@code HBCIUtils.init}). */
+    private static String bicFromBankList(String bankCode) {
+        BankInfo info = HBCIUtils.getBankInfo(bankCode);
+        return info == null ? null : info.getBic();
     }
 
     // ---- Hilfsmethoden --------------------------------------------------------------------
