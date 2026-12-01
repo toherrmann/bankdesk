@@ -1,0 +1,79 @@
+package de.bankdesk.ui;
+
+import javafx.scene.control.PasswordField;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.stage.Stage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.kordamp.ikonli.javafx.FontIcon;
+import org.testfx.api.FxRobot;
+import org.testfx.framework.junit5.ApplicationExtension;
+import org.testfx.framework.junit5.Start;
+import org.testfx.util.WaitForAsyncUtils;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** PIN-Dialog: Eingabe verdeckt, per "Auge" sichtbar umschaltbar. Testdaten sind keine echten PINs. */
+@ExtendWith(ApplicationExtension.class)
+class PinDialogControllerTest {
+
+    private PinDialogController controller;
+    private Stage stage;
+
+    @Start
+    void start(Stage stage) {
+        this.stage = stage;
+        controller = FxTestSupport.show(stage, "/fxml/pin-dialog.fxml", new PinDialogController());
+        controller.init("Testbank · BLZ 123 456 78");
+    }
+
+    private static PasswordField hidden(FxRobot robot) {
+        return robot.lookup("#pinField").queryAs(PasswordField.class);
+    }
+
+    private static TextField visible(FxRobot robot) {
+        return robot.lookup("#pinVisibleField").queryAs(TextField.class);
+    }
+
+    @Test
+    void pinIstAnfangsVerdeckt(FxRobot robot) {
+        assertThat(hidden(robot).isVisible()).isTrue();
+        assertThat(visible(robot).isVisible()).isFalse();
+        assertThat(robot.lookup("#showPinToggle").queryAs(ToggleButton.class).isSelected()).isFalse();
+    }
+
+    @Test
+    void augeZeigtUndVerbirgtDiePin(FxRobot robot) {
+        robot.clickOn("#pinField").write("1234");
+
+        robot.clickOn("#showPinToggle");
+
+        assertThat(visible(robot).isVisible()).isTrue();
+        assertThat(hidden(robot).isVisible()).isFalse();
+        assertThat(visible(robot).getText()).isEqualTo("1234");
+        assertThat(robot.lookup("#showPinIcon").queryAs(FontIcon.class).getIconLiteral()).isEqualTo("fas-eye-slash");
+
+        robot.write("5");
+        robot.clickOn("#showPinToggle");
+
+        assertThat(hidden(robot).isVisible()).isTrue();
+        assertThat(hidden(robot).getText()).isEqualTo("12345");
+        assertThat(robot.lookup("#showPinIcon").queryAs(FontIcon.class).getIconLiteral()).isEqualTo("fas-eye");
+    }
+
+    @Test
+    void liefertPinAuchBeiSichtbarerEingabeUndLeertDieFelder(FxRobot robot) {
+        PasswordField hiddenField = hidden(robot);
+        TextField visibleField = visible(robot);
+        robot.clickOn("#showPinToggle");
+        robot.clickOn("#pinVisibleField").write("1234");
+        robot.clickOn("Verbinden");
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(controller.getPin()).hasValueSatisfying(pin -> assertThat(pin).containsExactly('1', '2', '3', '4'));
+        assertThat(hiddenField.getText()).isEmpty();
+        assertThat(visibleField.getText()).isEmpty();
+        assertThat(stage.isShowing()).isFalse();
+    }
+}

@@ -32,7 +32,17 @@
 
             <VBox spacing="6">
                 <Label text="Online-Banking-PIN" styleClass="field-label-strong"/>
-                <PasswordField fx:id="pinField"/>
+                <HBox spacing="6" alignment="CENTER_LEFT">
+                    <!-- Verdeckte und sichtbare Eingabe teilen sich den Text; das "Auge" schaltet um. -->
+                    <StackPane HBox.hgrow="ALWAYS">
+                        <PasswordField fx:id="pinField"/>
+                        <TextField fx:id="pinVisibleField" visible="false" managed="false"/>
+                    </StackPane>
+                    <ToggleButton fx:id="showPinToggle" styleClass="icon-toggle" focusTraversable="false">
+                        <graphic><FontIcon fx:id="showPinIcon" iconLiteral="fas-eye"/></graphic>
+                        <tooltip><Tooltip fx:id="showPinTooltip" text="PIN anzeigen"/></tooltip>
+                    </ToggleButton>
+                </HBox>
                 <HBox spacing="6" alignment="CENTER_LEFT">
                     <FontIcon iconLiteral="fas-lock" styleClass="info-icon"/>
                     <Label styleClass="hint" text="Die PIN bleibt nur im Arbeitsspeicher und wird nie gespeichert."/>
