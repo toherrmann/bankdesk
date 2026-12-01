@@ -4,7 +4,7 @@ Open-Source-Desktop-Anwendung für Online-Banking (Kontostand und Umsaetze vorer
 Die Implementierung basiert auf dem hbci4j-Projekt (Dank an Olaf Willuhn und die hbci4j-Community).
 Es wurde Claude benutzt. 
 
-**Status:** Konten/Salden, Umsatzansicht mit Filter und Überweisungen sind gegen eine Mock-Bank umgesetzt. Konten, Salden und Umsätze sind gegen echte Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex); Überweisungen, Empfängerprüfung und TAN-Verfahren noch nicht. Details: `docs/architektur.md`.
+**Status:** Konten/Salden, Umsatzansicht mit Filter und Überweisungen sind gegen eine Mock-Bank umgesetzt. Konten, Salden und Umsätze sind gegen echte Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex); ebenso die Freigabe per pushTAN (DKB), photoTAN (Commerzbank) und BestSign (Deutsche Bank). Überweisungen und Empfängerprüfung noch nicht. Details: `docs/architektur.md`.
 
 Beim Anlegen eines Bank-Zugangs schlägt BankDesk Bankname und FinTS-URL anhand der BLZ (oder einer eingefügten IBAN) vor – aus der Bankliste `blz.properties` von hbci4j, wie in Hibiscus. Die URL bitte trotzdem mit den Angaben der Bank vergleichen.
 
@@ -55,8 +55,8 @@ de.bankdesk
 
 ## Offene Punkte
 
-- Überweisung, Empfängerprüfung und TAN-Verfahren gegen echte Banken prüfen (noch mit "UNGEPRÜFT" markierte Annahmen in `FinTsBankConnector` und `BankDeskHbciCallback`)
+- Überweisung und Empfängerprüfung gegen echte Banken prüfen (noch mit "UNGEPRÜFT" markierte Annahmen in `FinTsBankConnector` und `BankDeskHbciCallback`)
 - Umsatzabruf gegen echte Banken pruefen (insb. Datenmapping nach `BookingEntry`)
-- photoTAN, QR-TAN, decoupled-Verfahren und Empfängerprüfung gegen echte Banken prüfen
+- QR-TAN und TAN-Medien-Auswahl gegen echte Banken prüfen (photoTAN, pushTAN und BestSign sind geprüft)
 - Datenbankverschluesselung
 - Lizenz waehlen (hbci4j ist LGPL 2.1, das ist bei der Wahl zu beachten)
