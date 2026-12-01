@@ -5,6 +5,7 @@
 <?import javafx.scene.control.*?>
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
 
 <BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
             fx:controller="de.bankdesk.ui.PhotoTanDialogController"
@@ -14,13 +15,18 @@
         <URL value="@/css/bankdesk.css"/>
     </stylesheets>
 
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-qrcode"/>
+            <Label text="TAN eingeben" styleClass="dialog-title"/>
+        </HBox>
+    </top>
+
     <center>
         <VBox spacing="16">
             <padding>
-                <Insets top="28" right="28" bottom="24" left="28"/>
+                <Insets top="22" right="28" bottom="24" left="28"/>
             </padding>
-
-            <Label text="TAN eingeben" styleClass="dialog-title"/>
 
             <!-- Hinweistext der Bank (Challenge) -->
             <Label fx:id="challengeLabel" wrapText="true" styleClass="info-text"/>
@@ -43,8 +49,12 @@
 
     <bottom>
         <HBox styleClass="dialog-buttons">
-            <Button text="Abbrechen" cancelButton="true" onAction="#onCancel"/>
-            <Button text="Bestätigen" defaultButton="true" styleClass="primary" onAction="#onConfirm"/>
+            <Button text="Abbrechen" cancelButton="true" styleClass="secondary" onAction="#onCancel">
+                <graphic><FontIcon iconLiteral="fas-times"/></graphic>
+            </Button>
+            <Button text="Bestätigen" defaultButton="true" styleClass="primary" onAction="#onConfirm">
+                <graphic><FontIcon iconLiteral="fas-check"/></graphic>
+            </Button>
         </HBox>
     </bottom>
 

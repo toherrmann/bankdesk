@@ -4,7 +4,7 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import javafx.scene.shape.SVGPath?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
 
 <!-- Überweisung in zwei Schritten: Eingabe, dann Bestätigungsansicht. PIN, Empfängerprüfung
      und TAN folgen nach dem Schließen über die Bankanbindung. -->
@@ -21,10 +21,8 @@
             <!-- Schritt 1: Eingabe -->
             <VBox fx:id="formPane" spacing="14">
                 <padding>
-                    <Insets top="28" right="28" bottom="20" left="28"/>
+                    <Insets top="22" right="28" bottom="20" left="28"/>
                 </padding>
-
-                <Label text="Überweisung" styleClass="dialog-title"/>
 
                 <VBox spacing="6">
                     <Label text="Auftraggeberkonto" styleClass="field-label-strong"/>
@@ -71,10 +69,8 @@
             <!-- Schritt 2: Bestätigungsansicht -->
             <VBox fx:id="confirmPane" spacing="16" visible="false" managed="false">
                 <padding>
-                    <Insets top="28" right="28" bottom="20" left="28"/>
+                    <Insets top="22" right="28" bottom="20" left="28"/>
                 </padding>
-
-                <Label text="Überweisung prüfen" styleClass="dialog-title"/>
 
                 <GridPane hgap="16" vgap="12" styleClass="confirm-grid">
                     <columnConstraints>
@@ -105,8 +101,7 @@
                 </GridPane>
 
                 <HBox styleClass="info-box" alignment="TOP_LEFT">
-                    <SVGPath styleClass="icon-lock"
-                             content="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7 M5 7h6a1.5 1.5 0 0 1 1.5 1.5v4A1.5 1.5 0 0 1 11 14H5a1.5 1.5 0 0 1-1.5-1.5v-4A1.5 1.5 0 0 1 5 7z"/>
+                    <FontIcon iconLiteral="fas-lock"/>
                     <Label styleClass="info-text" wrapText="true" HBox.hgrow="ALWAYS"
                            text="Bitte alle Angaben prüfen. Danach fragt BankDesk die PIN ab; die Bank prüft den Empfängernamen und verlangt eine TAN."/>
                 </HBox>
@@ -114,13 +109,32 @@
         </StackPane>
     </center>
 
+    <!-- Titel folgt dem Schritt (steht nach center, damit formPane/confirmPane schon bekannt sind) -->
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-paper-plane"/>
+            <Label text="Überweisung" styleClass="dialog-title"
+                   visible="${formPane.visible}" managed="${formPane.visible}"/>
+            <Label text="Überweisung prüfen" styleClass="dialog-title"
+                   visible="${confirmPane.visible}" managed="${confirmPane.visible}"/>
+        </HBox>
+    </top>
+
     <bottom>
         <HBox styleClass="dialog-buttons">
-            <Button text="Abbrechen" cancelButton="true" onAction="#onCancel"/>
-            <Button fx:id="backButton" text="Zurück" onAction="#onBack" visible="false" managed="false"/>
-            <Button fx:id="nextButton" text="Weiter" defaultButton="true" styleClass="primary" onAction="#onNext"/>
+            <Button text="Abbrechen" cancelButton="true" styleClass="secondary" onAction="#onCancel">
+                <graphic><FontIcon iconLiteral="fas-times"/></graphic>
+            </Button>
+            <Button fx:id="backButton" text="Zurück" styleClass="secondary" onAction="#onBack" visible="false" managed="false">
+                <graphic><FontIcon iconLiteral="fas-arrow-left"/></graphic>
+            </Button>
+            <Button fx:id="nextButton" text="Weiter" defaultButton="true" styleClass="primary" onAction="#onNext">
+                <graphic><FontIcon iconLiteral="fas-arrow-right"/></graphic>
+            </Button>
             <Button fx:id="confirmButton" text="Überweisung freigeben" styleClass="primary" onAction="#onConfirm"
-                    visible="false" managed="false"/>
+                    visible="false" managed="false">
+                <graphic><FontIcon iconLiteral="fas-check"/></graphic>
+            </Button>
         </HBox>
     </bottom>
 

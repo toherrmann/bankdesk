@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.function.LongConsumer;
 
 /**
- * Controller für {@code fxml/accounts.fxml} (Tab "Konten"): Konten mit Saldo, gefiltert über die
+ * Controller für {@code fxml/accounts.fxml} (Bereich "Konten"): Konten mit Saldo, gefiltert über die
  * Selectbox "Bank-Zugang" (ohne Auswahl alle Konten aller Zugänge). Abrufe gelten dem gefilterten
  * Zugang, ohne Filter dem Zugang des markierten Kontos. Enthält keine Fachlogik.
  */
