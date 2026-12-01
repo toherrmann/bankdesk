@@ -103,8 +103,9 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     // ---- Rückfragen -----------------------------------------------------------------------
 
     private String chooseTanMethod(String rawOptions) {
-        // UNGEPRÜFT (gegen echte Bank): Format "Code:Name|Code:Name". In den Quellen von hbci4j 4.1.8
-        // nachgelesen: AbstractPinTanPassport.chooseTANMethod baut die Liste genau so auf.
+        // GEPRÜFT (DKB pushTAN, Commerzbank photoTAN, Deutsche Bank BestSign, 01.12.2026): Format
+        // "Code:Name|Code:Name"; AbstractPinTanPassport.chooseTANMethod baut die Liste so auf und prüft
+        // die Antwort gegen die Liste, ein falsch gelesener Code hätte den Abruf abgebrochen.
         List<BankInteraction.Choice> options = parseOptions(rawOptions, true);
         if (options.isEmpty()) {
             return ""; // wie im Beispiel: Standardverfahren der Bank
@@ -144,7 +145,7 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
         return prompter.askTan(text).orElseThrow(UserCancelledException::new);
     }
 
-    /** photoTAN: {@code hhduc} enthält die Bilddaten inklusive Angaben zum Bildformat. */
+    /** photoTAN (GEPRÜFT: Commerzbank, 01.12.2026): {@code hhduc} enthält die Bilddaten inklusive Angaben zum Bildformat. */
     private String askPhotoTan(String challenge, String hhduc) {
         MatrixCode code;
         try {
@@ -172,6 +173,7 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
         return prompter.askPhotoTan(text, image).orElseThrow(UserCancelledException::new);
     }
 
+    /** App-Freigabe (decoupled; GEPRÜFT: DKB pushTAN, Deutsche Bank BestSign, 01.12.2026). */
     private void confirmDecoupled(String message) {
         String text = (message == null || message.isBlank())
                 ? "Bitte den Auftrag in deiner Banking-App freigeben." : message;

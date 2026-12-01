@@ -57,7 +57,8 @@ import java.util.function.Function;
  * Spring-Profil {@code fints}, sonst läuft die Mock-Bank.
  *
  * <p>Konten, Salden und Umsätze (MT940) sind gegen echte Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex,
- * 01.12.2026), Überweisungen, Empfängerprüfung und TAN-Verfahren noch nicht. Mit "UNGEPRÜFT"
+ * 01.12.2026), ebenso die Freigabe per pushTAN, photoTAN und BestSign; Überweisungen und
+ * Empfängerprüfung noch nicht. Mit "UNGEPRÜFT"
  * markierte Stellen beruhen weiter auf Annahmen, mit "GEPRÜFT" markierte sind bestätigt.
  * Die Produktregistrierung der Deutschen Kreditwirtschaft kommt aus
  * {@code bankdesk.fints.product-id} (lokal konfiguriert, nicht im Repository); fehlt sie, nutzt
