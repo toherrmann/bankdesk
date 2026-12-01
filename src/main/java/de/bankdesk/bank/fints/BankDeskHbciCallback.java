@@ -72,12 +72,27 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
         }
     }
 
+    /**
+     * Warnung von hbci4j ({@code org.kapott.hbci.protocol.MSG}), wenn vorbelegte Werte in einer
+     * Nachricht kein passendes Feld finden. GEPRÜFT (DKB, Deutsche Bank, Commerzbank, 01.12.2026):
+     * erscheint bei jedem Dialogaufbau für das Segment {@code DialogInitSCA} zehnmal und ist harmlos,
+     * enthält aber Werte wie Produktregistrierung und Kundensystem-ID im Klartext.
+     */
+    private static final String UNUSED_DATA_WARNING = "could not insert the following user-defined data into message";
+
     @Override
     public void log(String msg, int level, Date date, StackTraceElement trace) {
-        // Nur Fehler und Warnungen (Stufen 1 und 2). Höhere Stufen können Protokolldaten enthalten.
-        if (level <= 2) {
+        if (shouldLog(msg, level)) {
             log.warn("hbci4j: {}", msg);
         }
+    }
+
+    /**
+     * Nur Fehler und Warnungen (Stufen 1 und 2), weil höhere Stufen Protokolldaten enthalten
+     * können; ohne die harmlose Warnung {@link #UNUSED_DATA_WARNING}, die Nachrichtendaten enthält.
+     */
+    static boolean shouldLog(String msg, int level) {
+        return level <= 2 && msg != null && !msg.startsWith(UNUSED_DATA_WARNING);
     }
 
     @Override

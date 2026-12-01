@@ -92,4 +92,20 @@ class BankDeskHbciCallbackTest {
         assertThatThrownBy(() -> call(callback(null, false), HBCICallback.NEED_PT_DECOUPLED, ""))
                 .isInstanceOf(UserCancelledException.class);
     }
+
+    @Test
+    void reichtNurFehlerUndWarnungenWeiter() {
+        assertThat(BankDeskHbciCallback.shouldLog("Fehler", 1)).isTrue();
+        assertThat(BankDeskHbciCallback.shouldLog("Warnung", 2)).isTrue();
+        assertThat(BankDeskHbciCallback.shouldLog("Info", 3)).isFalse();
+        assertThat(BankDeskHbciCallback.shouldLog("Protokoll", 5)).isFalse();
+    }
+
+    @Test
+    void unterdrueckWarnungMitNachrichtendaten() {
+        // Enthält z. B. Produktregistrierung und Kundensystem-ID im Klartext (Testwerte)
+        assertThat(BankDeskHbciCallback.shouldLog("could not insert the following user-defined data into message: "
+                + "DialogInitSCA.ProcPrep.prodName=TESTPRODUKT", 2)).isFalse();
+        assertThat(BankDeskHbciCallback.shouldLog(null, 2)).isFalse();
+    }
 }
