@@ -1,6 +1,9 @@
 spring:
   application:
     name: bankdesk
+  # Lokale Einstellungen (z. B. die FinTS-Produktregistrierung), steht in .gitignore
+  config:
+    import: optional:file:./application-local.properties
   main:
     web-application-type: none
     headless: false
@@ -26,3 +29,10 @@ spring:
 bankdesk:
   mock:
     delay-ms: 600
+  fints:
+    # Registrierungsnummer der Deutschen Kreditwirtschaft. Nicht hier eintragen, sondern in
+    # ./application-local.properties (bankdesk.fints.product-id=...) oder per BANKDESK_FINTS_PRODUCT_ID.
+    # Leer = Test-Registrierung von hbci4j.
+    product-id: ${BANKDESK_FINTS_PRODUCT_ID:}
+    product-version: "0.1"
+    passport-dir: data/passports

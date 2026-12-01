@@ -90,7 +90,8 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     // ---- Rückfragen -----------------------------------------------------------------------
 
     private String chooseTanMethod(String rawOptions) {
-        // UNGEPRÜFT: Annahme, dass hbci4j die Verfahren als "Code:Name|Code:Name" liefert.
+        // UNGEPRÜFT (gegen echte Bank): Format "Code:Name|Code:Name". In den Quellen von hbci4j 4.1.8
+        // nachgelesen: AbstractPinTanPassport.chooseTANMethod baut die Liste genau so auf.
         List<BankInteraction.Choice> options = parseOptions(rawOptions, true);
         if (options.isEmpty()) {
             return ""; // wie im Beispiel: Standardverfahren der Bank
@@ -110,7 +111,9 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     }
 
     private String chooseTanMedium(String rawOptions) {
-        // UNGEPRÜFT: Annahme "Name|Name"; die Antwort ist der Name des Mediums.
+        // UNGEPRÜFT (gegen echte Bank): Format "Name|Name", die Antwort ist der Name des Mediums.
+        // In den Quellen von hbci4j 4.1.8 nachgelesen: HBCIDialogTanMedia/GVTANMediaList legen die
+        // Namen aktiver Medien mit "|" getrennt in der UPD ab, AbstractPinTanPassport übergibt sie.
         List<BankInteraction.Choice> options = parseOptions(rawOptions, false);
         if (options.isEmpty()) {
             return "";

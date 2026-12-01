@@ -82,6 +82,18 @@ public class BankAccessService {
         });
     }
 
+    /**
+     * Löscht die lokal gespeicherten Bankdaten eines Zugangs (hbci4j-Passport), z. B. wenn sie
+     * sich nach einer PIN-Änderung nicht mehr öffnen lassen. Konten und Umsätze bleiben erhalten;
+     * beim nächsten Abruf werden die Bankdaten neu angelegt.
+     */
+    @Transactional(readOnly = true)
+    public void resetLocalData(long id) {
+        BankAccess access = repository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
+        connector.deleteLocalData(access.getBankCode(), access.getUserId());
+    }
+
     private static String bankCode(BankAccessForm form) {
         return form.bankCode() == null ? "" : form.bankCode().replaceAll("\\s", "");
     }

@@ -40,6 +40,11 @@ de.bankdesk
 - Zugangsdaten (PIN, TAN) werden nicht gespeichert und nicht geloggt.
 - `data/`, Passport-Dateien und `application-local.properties` stehen in `.gitignore`.
 - Das H2-Passwort wird ueber die Umgebungsvariable `BANKDESK_DB_PASSWORD` gesetzt.
+- Die FinTS-Produktregistrierung der Deutschen Kreditwirtschaft gehört nicht ins Repository. Sie steht lokal in
+  `./application-local.properties` (`bankdesk.fints.product-id=…`, wird automatisch eingelesen) oder in der
+  Umgebungsvariable `BANKDESK_FINTS_PRODUCT_ID`. Ohne sie nutzt hbci4j seine Test-Registrierung.
+- Die Passport-Datei je Zugang (`data/passports/`) ist mit der PIN verschlüsselt. Lässt sie sich nach einer
+  PIN-Änderung nicht mehr öffnen: Bereich „Bank-Zugänge“ → „Lokale Daten zurücksetzen …“.
 - Die Datenbankdatei ist noch nicht verschluesselt (geplant).
 
 # Design & Layout
@@ -48,7 +53,7 @@ de.bankdesk
 ## Offene Punkte
 
 - FinTS-Verbindungstest gegen eine echte Bank pruefen (mit "UNGEPRUEFT" markierte Annahmen in `FinTsBankConnector` und `BankDeskHbciCallback`)
-- Umsatzabruf gegen echte Banken pruefen (insb. Datenmapping nach `BookingEntry`), Produktregistrierung bei der DK
+- Umsatzabruf gegen echte Banken pruefen (insb. Datenmapping nach `BookingEntry`)
 - photoTAN, QR-TAN, decoupled-Verfahren und Empfängerprüfung gegen echte Banken prüfen
 - FinTS-URL anhand der BLZ vorschlagen (Bankliste von hbci4j)
 - Datenbankverschluesselung

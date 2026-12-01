@@ -16,7 +16,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -55,6 +59,32 @@ class BankAccessControllerTest {
         assertThat(robot.lookup("#accountTable").tryQuery()).isEmpty();
         assertThat(robot.lookup("#refreshButton").tryQuery()).isEmpty();
         assertThat(robot.lookup("Konten …").tryQuery()).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void setztLokaleDatenNachBestaetigungZurueck(FxRobot robot) {
+        TableView<BankAccess> table = robot.lookup("#accessTable").queryAs(TableView.class);
+        robot.interact(() -> table.getSelectionModel().select(access));
+        when(dialogs.confirm(any(), anyString(), anyString(), anyString())).thenReturn(true);
+
+        robot.clickOn("#resetButton");
+        WaitForAsyncUtils.waitForFxEvents();
+
+        verify(accessService).resetLocalData(1L);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ohneBestaetigungBleibenLokaleDatenErhalten(FxRobot robot) {
+        TableView<BankAccess> table = robot.lookup("#accessTable").queryAs(TableView.class);
+        robot.interact(() -> table.getSelectionModel().select(access));
+        when(dialogs.confirm(any(), anyString(), anyString(), anyString())).thenReturn(false);
+
+        robot.clickOn("#resetButton");
+        WaitForAsyncUtils.waitForFxEvents();
+
+        verify(accessService, never()).resetLocalData(1L);
     }
 
     @Test
