@@ -87,6 +87,18 @@ class BankAccessServiceTest {
     }
 
     @Test
+    void setztLokaleBankdatenZurueckOhneKontenZuLoeschen() {
+        BankAccess saved = service.save(null, validForm());
+        accountRepository.saveAndFlush(TestData.account(saved, TestData.IBAN_GIRO, "Giro"));
+
+        service.resetLocalData(saved.getId());
+
+        verify(connector).deleteLocalData("12345678", "kunde1");
+        assertThat(accessRepository.count()).isEqualTo(1);
+        assertThat(accountRepository.count()).isEqualTo(1);
+    }
+
+    @Test
     void listetZugaengeSortiert() {
         service.save(null, new BankAccessForm("B", "12345678", "u", "https://b.example.invalid"));
         service.save(null, new BankAccessForm("A", "12345678", "u", "https://a.example.invalid"));

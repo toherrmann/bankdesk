@@ -105,6 +105,9 @@
             <Button fx:id="editButton" minWidth="-Infinity" onAction="#onEdit" text="Bearbeiten …">
                 <graphic><FontIcon iconLiteral="fas-pen" /></graphic>
             </Button>
+            <Button fx:id="resetButton" minWidth="-Infinity" onAction="#onResetLocalData" text="Lokale Daten zurücksetzen …">
+                <graphic><FontIcon iconLiteral="fas-undo" /></graphic>
+            </Button>
             <Button fx:id="deleteButton" minWidth="-Infinity" onAction="#onDelete" styleClass="danger" text="Löschen">
                 <graphic><FontIcon iconLiteral="fas-trash" /></graphic>
             </Button>

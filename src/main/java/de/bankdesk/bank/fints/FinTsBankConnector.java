@@ -25,6 +25,8 @@ import org.kapott.hbci.status.HBCIExecStatus;
 import org.kapott.hbci.structures.Konto;
 import org.kapott.hbci.structures.Saldo;
 import org.kapott.hbci.structures.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
@@ -53,19 +55,38 @@ import java.util.concurrent.atomic.AtomicReference;
  * Spring-Profil {@code fints}, sonst läuft die Mock-Bank.
  *
  * <p>Ungetestet gegen eine echte Bank. Mit "UNGEPRÜFT" markierte Stellen beruhen auf Annahmen.
- * Voraussetzung für den produktiven Einsatz ist außerdem eine Produktregistrierung bei der
- * Deutschen Kreditwirtschaft.
+ * Die Produktregistrierung der Deutschen Kreditwirtschaft kommt aus
+ * {@code bankdesk.fints.product-id} (lokal konfiguriert, nicht im Repository); fehlt sie, nutzt
+ * hbci4j seine eigene Test-Registrierung und warnt beim Start.
  */
 @Service
 @Profile("fints")
 public class FinTsBankConnector implements BankConnector {
 
-    private static final Path PASSPORT_DIR = Path.of("data", "passports");
+    private static final Logger LOG = LoggerFactory.getLogger(FinTsBankConnector.class);
 
     private final BankInteraction interaction;
+    private final String productId;
+    private final String productVersion;
+    private final Path passportDir;
 
-    public FinTsBankConnector(BankInteraction interaction) {
+    /**
+     * @param productId      Registrierungsnummer bei der Deutschen Kreditwirtschaft (leer = Test-Registrierung von hbci4j)
+     * @param productVersion Produktversion, die an die Bank gemeldet wird (FinTS: höchstens 5 Zeichen)
+     * @param passportDir    Ordner der Passport-Dateien
+     */
+    public FinTsBankConnector(BankInteraction interaction,
+                              @org.springframework.beans.factory.annotation.Value("${bankdesk.fints.product-id:}") String productId,
+                              @org.springframework.beans.factory.annotation.Value("${bankdesk.fints.product-version:0.1}") String productVersion,
+                              @org.springframework.beans.factory.annotation.Value("${bankdesk.fints.passport-dir:data/passports}") String passportDir) {
         this.interaction = interaction;
+        this.productId = productId == null ? "" : productId.trim();
+        this.productVersion = productVersion == null ? "" : productVersion.trim();
+        this.passportDir = Path.of(passportDir);
+        if (this.productId.isEmpty()) {
+            LOG.warn("Keine FinTS-Produktregistrierung konfiguriert (bankdesk.fints.product-id); "
+                    + "hbci4j verwendet seine Test-Registrierung.");
+        }
     }
 
     @Override
@@ -144,7 +165,9 @@ public class FinTsBankConnector implements BankConnector {
             recipient.bic = order.recipientBic();
             recipient.name = order.recipientName();
 
-            // UNGEPRÜFT: Parameternamen laut GVUebSEPA/GVTermUebSEPA (src, dst, btg, usage, date).
+            // UNGEPRÜFT (gegen echte Bank): Parameternamen src, dst, btg, usage, date. In den Quellen von
+            // hbci4j 4.1.8 nachgelesen: GVUebSEPA (addConstraint "src.*", "dst.*", "btg.*", "usage")
+            // und GVTermUebSEPA ("date") verwenden genau diese Namen.
             // Die Empfängerprüfung (VoP) fügt hbci4j selbst ein, das Ergebnis kommt über den Callback.
             HBCIJob<?> job = handle.newJob(order.executionDate() == null ? "UebSEPA" : "TermUebSEPA");
             job.setParam("src", source);
@@ -195,14 +218,14 @@ public class FinTsBankConnector implements BankConnector {
         return inOwnThreadGroup(() -> {
             // hbci4j verwaltet seinen Zustand pro ThreadGroup (siehe inOwnThreadGroup).
             BankDeskHbciCallback callback = new BankDeskHbciCallback(login, interaction, transfer);
-            HBCIUtils.init(new Properties(), callback);
+            HBCIUtils.init(kernelParameters(), callback);
             HBCIUtils.setParam("client.passport.default", "PinTan");
             HBCIUtils.setParam("client.passport.PinTan.init", "1");
 
             HBCIPassport passport = null;
             HBCIHandler handle = null;
             try {
-                passport = AbstractHBCIPassport.getInstance(passportFile(login));
+                passport = loadPassport(login);
                 passport.setCountry("DE");
                 passport.setHost(hostAndPath(endpoint.fintsUrl()));
                 passport.setPort(portOf(endpoint.fintsUrl()));
@@ -219,6 +242,56 @@ public class FinTsBankConnector implements BankConnector {
                 }
             }
         });
+    }
+
+    /**
+     * Kernel-Parameter für {@code HBCIUtils.init}. Die Produktregistrierung muss schon hier gesetzt
+     * sein, weil hbci4j in {@code init} prüft, ob seine Test-Registrierung verwendet wird.
+     */
+    Properties kernelParameters() {
+        Properties properties = new Properties();
+        if (!productId.isEmpty()) {
+            properties.setProperty("client.product.name", productId);
+            if (!productVersion.isEmpty()) {
+                properties.setProperty("client.product.version", productVersion);
+            }
+        }
+        return properties;
+    }
+
+    /**
+     * Lädt die Passport-Datei oder legt sie neu an. Sie ist mit der PIN verschlüsselt: Lässt sich
+     * eine vorhandene Datei nicht öffnen, war fast immer die PIN falsch oder sie wurde mit einer
+     * anderen PIN angelegt. Das fällt hier lokal auf, ohne dass ein Fehlversuch bei der Bank zählt.
+     */
+    private HBCIPassport loadPassport(BankLogin login) {
+        File file = passportFile(login);
+        boolean existed = file.isFile();
+        try {
+            return AbstractHBCIPassport.getInstance(file);
+        } catch (RuntimeException e) {
+            if (!existed || containsCancel(e)) {
+                throw e;
+            }
+            // Nur der Typ, die Meldungen könnten Dateiinhalte enthalten.
+            LOG.warn("Passport-Datei {} ließ sich nicht öffnen ({}).", file.getName(), e.getClass().getSimpleName());
+            throw new IllegalStateException(PASSPORT_UNREADABLE);
+        }
+    }
+
+    /** Meldung, wenn sich die Passport-Datei nicht öffnen lässt (für die Oberfläche). */
+    static final String PASSPORT_UNREADABLE = "Die lokalen Bankdaten dieses Zugangs ließen sich nicht öffnen. "
+            + "Meist ist die PIN falsch. Bitte die PIN prüfen und es erneut versuchen; bei der Bank wurde "
+            + "dabei noch nichts gesendet. Stimmt die PIN sicher (z. B. nach einer PIN-Änderung bei der Bank), "
+            + "unter „Bank-Zugänge“ mit „Lokale Daten zurücksetzen“ neu anlegen lassen.";
+
+    private static boolean containsCancel(Throwable error) {
+        for (Throwable c = error; c != null; c = c.getCause()) {
+            if (c instanceof UserCancelledException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -416,24 +489,25 @@ public class FinTsBankConnector implements BankConnector {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    /** Eine Passport-Datei je Bank und Benutzer unter ./data/passports (steht in .gitignore). */
-    private static File passportFile(BankLogin login) {
+    /** Eine Passport-Datei je Bank und Benutzer, standardmäßig unter ./data/passports (steht in .gitignore). */
+    private File passportFile(BankLogin login) {
         try {
-            Files.createDirectories(PASSPORT_DIR);
+            Files.createDirectories(passportDir);
         } catch (IOException e) {
-            throw new IllegalStateException("Passport-Ordner konnte nicht angelegt werden: " + PASSPORT_DIR, e);
+            throw new IllegalStateException("Passport-Ordner konnte nicht angelegt werden: " + passportDir, e);
         }
         return passportPath(login.bankCode(), login.userId()).toFile();
     }
 
-    private static Path passportPath(String bankCode, String userId) {
+    Path passportPath(String bankCode, String userId) {
         String name = bankCode + "_" + userId.replaceAll("[^A-Za-z0-9._-]", "_") + ".dat";
-        return PASSPORT_DIR.resolve(name);
+        return passportDir.resolve(name);
     }
 
     /**
-     * UNGEPRÜFT: Das Beispiel übergibt {@code BankInfo.getPinTanAddress()} an {@code setHost};
-     * ich gehe davon aus, dass das Host plus Pfad ohne "https://" ist, und entferne deshalb das Schema.
+     * UNGEPRÜFT (gegen echte Bank): {@code setHost} erwartet Host plus Pfad ohne "https://".
+     * In den Quellen von hbci4j 4.1.8 nachgelesen: {@code CommPinTan} trennt den Wert am ersten "/"
+     * in Host und Pfad und baut daraus mit {@code new URL("https", host, port, path)} die Adresse.
      */
     private static String hostAndPath(String fintsUrl) {
         URI uri = parse(fintsUrl);

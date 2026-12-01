@@ -90,7 +90,7 @@ Laut hbci4j-Quellen (4.1.8) fügt der Passport den VoP-Schritt selbst ein; `GVVo
 ### Mock und echte Anbindung
 
 - `MockBankConnector` unter Profil `mock` (Standard): feste Testkonten und Umsätze, Doppelabruf zum Testen der Duplikaterkennung, simulierte TAN- und Empfängerprüfung. Alle Tests laufen dagegen.
-- `FinTsBankConnector` nur unter Profil `fints`.
+- `FinTsBankConnector` nur unter Profil `fints`. Die Produktregistrierung (`bankdesk.fints.product-id`) liegt lokal in `application-local.properties`, das `application.yaml` per `spring.config.import` optional einliest.
 
 ## 6. Oberfläche
 

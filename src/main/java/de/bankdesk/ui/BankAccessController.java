@@ -37,6 +37,7 @@ public class BankAccessController {
 
     @FXML private Button editButton;
     @FXML private Button deleteButton;
+    @FXML private Button resetButton;
 
     @FXML private TableView<BankAccess> accessTable;
     @FXML private TableColumn<BankAccess, String> nameColumn;
@@ -91,6 +92,8 @@ public class BankAccessController {
         var busy = actions.runningProperty();
         editButton.disableProperty().bind(noSelection);
         deleteButton.disableProperty().bind(noSelection.or(busy));
+        // Nicht während eines Bankaufrufs: die Passport-Datei ist dann in Benutzung.
+        resetButton.disableProperty().bind(noSelection.or(busy));
 
         accessTable.getSelectionModel().selectedItemProperty()
                 .addListener((obs, oldValue, selected) -> showDetails(selected));
@@ -135,6 +138,22 @@ public class BankAccessController {
             accessService.delete(selected.getId());
             reload(null);
             onDataChanged.run();
+        }
+    }
+
+    @FXML
+    private void onResetLocalData() {
+        BankAccess selected = selectedAccess();
+        if (selected == null) {
+            return;
+        }
+        boolean confirmed = dialogs.confirm(window(), "Lokale Daten zurücksetzen", "Lokale Bankdaten zurücksetzen?",
+                "Die lokal gespeicherten Bankdaten von „" + selected.getName() + "“ (Passport-Datei mit "
+                        + "Bankparametern und TAN-Verfahren) werden gelöscht und beim nächsten Abruf neu angelegt. "
+                        + "Das ist nötig, wenn sie sich nach einer PIN-Änderung nicht mehr öffnen lassen. "
+                        + "Konten, Umsätze und das Überweisungsprotokoll bleiben erhalten.");
+        if (confirmed) {
+            accessService.resetLocalData(selected.getId());
         }
     }
 
