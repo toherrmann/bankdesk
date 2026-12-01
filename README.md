@@ -6,6 +6,8 @@ Es wurde Claude benutzt.
 
 **Status:** Konten/Salden, Umsatzansicht mit Filter und Überweisungen sind gegen eine Mock-Bank umgesetzt. Die FinTS-Anbindung ist noch nicht gegen echte Banken validiert. Details: `docs/architektur.md`.
 
+Beim Anlegen eines Bank-Zugangs schlägt BankDesk Bankname und FinTS-URL anhand der BLZ (oder einer eingefügten IBAN) vor – aus der Bankliste `blz.properties` von hbci4j, wie in Hibiscus. Die URL bitte trotzdem mit den Angaben der Bank vergleichen.
+
 ## Technik
 
 - Java 27, Gradle (Kotlin DSL)
@@ -56,6 +58,5 @@ de.bankdesk
 - FinTS-Verbindungstest gegen eine echte Bank pruefen (mit "UNGEPRUEFT" markierte Annahmen in `FinTsBankConnector` und `BankDeskHbciCallback`)
 - Umsatzabruf gegen echte Banken pruefen (insb. Datenmapping nach `BookingEntry`)
 - photoTAN, QR-TAN, decoupled-Verfahren und Empfängerprüfung gegen echte Banken prüfen
-- FinTS-URL anhand der BLZ vorschlagen (Bankliste von hbci4j)
 - Datenbankverschluesselung
 - Lizenz waehlen (hbci4j ist LGPL 2.1, das ist bei der Wahl zu beachten)

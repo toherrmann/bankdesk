@@ -33,6 +33,11 @@ public class BankAccess {
 
     /** BLZ für die Anzeige, z. B. "100 000 00". */
     public String getFormattedBankCode() {
+        return formatBankCode(bankCode);
+    }
+
+    /** BLZ in der üblichen Schreibweise "100 500 00"; anderer Text bleibt unverändert, {@code null} wird "". */
+    public static String formatBankCode(String bankCode) {
         if (bankCode == null || bankCode.length() != 8) {
             return bankCode == null ? "" : bankCode;
         }
