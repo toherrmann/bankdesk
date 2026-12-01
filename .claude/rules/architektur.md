@@ -16,4 +16,6 @@ Schichten und Pakete: `ui` (FXML + Controller) → `service` → `repo` → H2; 
 
 **Passports:** eine hbci4j-Passport-Datei pro Bank und Benutzer unter `../../data/passports`, mit der PIN verschlüsselt (die Passphrase-Callbacks antworten mit der PIN). Lässt sich eine vorhandene Datei nicht öffnen (falsche oder geänderte PIN), meldet `FinTsBankConnector.loadPassport` das ohne Bankkontakt; „Lokale Daten zurücksetzen“ (`BankAccessService.resetLocalData`) löscht sie, Konten und Umsätze bleiben.
 
+**Bankliste:** `service/BankDirectory` liest `blz.properties` direkt aus dem hbci4j-Jar (nicht über `HBCIUtils.getBankInfo`, das `HBCIUtils.init` bräuchte) und funktioniert deshalb auch mit der Mock-Bank. Der `EditDialogController` schlägt daraus Name und FinTS-URL zur BLZ bzw. zu einer eingefügten deutschen IBAN vor und überschreibt nur zuvor automatisch vorgeschlagene Werte. Die URLs entsprechen dem Stand der hbci4j-Version.
+
 **Produktregistrierung:** `bankdesk.fints.product-id` (lokal in `application-local.properties` oder `BANKDESK_FINTS_PRODUCT_ID`, nie im Repository) wird als `client.product.name` schon an `HBCIUtils.init` übergeben, weil hbci4j dort prüft, ob seine Test-Registrierung läuft.

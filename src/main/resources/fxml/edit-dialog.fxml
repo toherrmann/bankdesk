@@ -34,7 +34,8 @@
 
             <VBox spacing="6">
                 <Label text="BLZ" styleClass="field-label-strong"/>
-                <TextField fx:id="bankCodeField" promptText="8 Ziffern, z. B. 100 000 00"/>
+                <TextField fx:id="bankCodeField" promptText="8 Ziffern oder IBAN, z. B. 100 500 00"/>
+                <Label fx:id="bankHint" styleClass="hint" wrapText="true" visible="false" managed="false"/>
             </VBox>
 
             <VBox spacing="6">
@@ -45,7 +46,7 @@
             <VBox spacing="6">
                 <Label text="FinTS-URL" styleClass="field-label-strong"/>
                 <TextField fx:id="fintsUrlField" promptText="https://…"/>
-                <Label text="Adresse des FinTS-Servers deiner Bank (PIN/TAN)." styleClass="hint"/>
+                <Label text="Adresse des FinTS-Servers deiner Bank (PIN/TAN). Wird anhand der BLZ aus der Bankliste von hbci4j vorgeschlagen – bitte prüfen." styleClass="hint" wrapText="true"/>
             </VBox>
 
             <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" visible="false" managed="false"/>

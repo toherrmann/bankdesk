@@ -2,6 +2,10 @@ package de.bankdesk.ui;
 
 import de.bankdesk.service.BankAccessForm;
 import de.bankdesk.service.BankAccessService;
+import de.bankdesk.service.BankDirectory;
+import de.bankdesk.service.BankDirectoryEntry;
+import de.speedbanking.iban.IbanRegistry;
+import javafx.scene.control.TextField;
 import javafx.scene.control.Label;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
@@ -12,6 +16,8 @@ import org.testfx.framework.junit5.Start;
 import org.testfx.util.WaitForAsyncUtils;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -21,15 +27,89 @@ import static org.mockito.Mockito.when;
 @ExtendWith(ApplicationExtension.class)
 class EditDialogControllerTest {
 
+    private static final BankDirectoryEntry TESTBANK = new BankDirectoryEntry("12345678", "Testbank", "Teststadt",
+            "TESTDEFFXXX", "https://fints.testbank.invalid/fints");
+    private static final BankDirectoryEntry ANDERE_BANK = new BankDirectoryEntry("23456789", "Andere Bank", null,
+            null, "https://fints.andere.invalid");
+    private static final BankDirectoryEntry OHNE_URL = new BankDirectoryEntry("34567890", "Bank ohne FinTS", "Ort",
+            null, null);
+
     private final BankAccessService service = mock(BankAccessService.class);
+    private final BankDirectory directory = mock(BankDirectory.class);
     private EditDialogController controller;
     private Stage stage;
 
     @Start
     void start(Stage stage) {
         this.stage = stage;
-        controller = FxTestSupport.show(stage, "/fxml/edit-dialog.fxml", new EditDialogController(service));
+        Map<String, BankDirectoryEntry> banks = Map.of(TESTBANK.bankCode(), TESTBANK,
+                ANDERE_BANK.bankCode(), ANDERE_BANK, OHNE_URL.bankCode(), OHNE_URL);
+        when(directory.findByBankCode(any())).thenAnswer(call -> {
+            String text = call.getArgument(0);
+            return Optional.ofNullable(text == null ? null : banks.get(text.replaceAll("\\s", "")));
+        });
+        controller = FxTestSupport.show(stage, "/fxml/edit-dialog.fxml", new EditDialogController(service, directory));
         controller.init(null);
+    }
+
+    private static String text(FxRobot robot, String id) {
+        return robot.lookup(id).queryAs(TextField.class).getText();
+    }
+
+    private static Label hint(FxRobot robot) {
+        return robot.lookup("#bankHint").queryAs(Label.class);
+    }
+
+    @Test
+    void schlaegtUrlUndNamenZurBlzVor(FxRobot robot) {
+        robot.clickOn("#bankCodeField").write("12345678");
+
+        assertThat(text(robot, "#fintsUrlField")).isEqualTo("https://fints.testbank.invalid/fints");
+        assertThat(text(robot, "#nameField")).isEqualTo("Testbank");
+        assertThat(hint(robot).isVisible()).isTrue();
+        assertThat(hint(robot).getText()).isEqualTo("Testbank, Teststadt · BIC TESTDEFFXXX");
+    }
+
+    @Test
+    void ueberschreibtEigeneEingabenNicht(FxRobot robot) {
+        robot.clickOn("#nameField").write("Mein Girokonto");
+        robot.clickOn("#fintsUrlField").write("https://eigene.invalid");
+        robot.clickOn("#bankCodeField").write("12345678");
+
+        assertThat(text(robot, "#nameField")).isEqualTo("Mein Girokonto");
+        assertThat(text(robot, "#fintsUrlField")).isEqualTo("https://eigene.invalid");
+        assertThat(hint(robot).getText()).contains("Laut Bankliste: https://fints.testbank.invalid/fints");
+    }
+
+    @Test
+    void ersetztVorschlagBeiAndererBlz(FxRobot robot) {
+        robot.clickOn("#bankCodeField").write("12345678");
+        robot.interact(() -> robot.lookup("#bankCodeField").queryAs(TextField.class).setText("23456789"));
+
+        assertThat(text(robot, "#fintsUrlField")).isEqualTo("https://fints.andere.invalid");
+        assertThat(text(robot, "#nameField")).isEqualTo("Andere Bank");
+    }
+
+    @Test
+    void uebernimmtBlzAusIban(FxRobot robot) {
+        String iban = IbanRegistry.DE.builder().bankCode("12345678").accountNumber("1234567890").build().toString();
+
+        robot.interact(() -> robot.lookup("#bankCodeField").queryAs(TextField.class).setText(iban));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(text(robot, "#bankCodeField")).isEqualTo("123 456 78");
+        assertThat(text(robot, "#fintsUrlField")).isEqualTo("https://fints.testbank.invalid/fints");
+    }
+
+    @Test
+    void meldetBankOhneUrlUndUnbekannteBlz(FxRobot robot) {
+        robot.clickOn("#bankCodeField").write("34567890");
+
+        assertThat(text(robot, "#fintsUrlField")).isEmpty();
+        assertThat(hint(robot).getText()).contains("keine FinTS-URL bekannt");
+
+        robot.interact(() -> robot.lookup("#bankCodeField").queryAs(TextField.class).setText("99999999"));
+        assertThat(hint(robot).getText()).isEqualTo("BLZ nicht in der Bankliste.");
     }
 
     @Test
@@ -50,14 +130,14 @@ class EditDialogControllerTest {
         when(service.validate(any())).thenReturn(List.of());
 
         robot.clickOn("#nameField").write("Testbank");
-        robot.clickOn("#bankCodeField").write("12345678");
+        robot.clickOn("#bankCodeField").write("11223344"); // nicht in der Bankliste, kein Vorschlag
         robot.clickOn("#userIdField").write("kunde");
         robot.clickOn("#fintsUrlField").write("https://fints.example.invalid");
         robot.clickOn("#saveButton");
         WaitForAsyncUtils.waitForFxEvents();
 
         assertThat(controller.getResult()).contains(
-                new BankAccessForm("Testbank", "12345678", "kunde", "https://fints.example.invalid"));
+                new BankAccessForm("Testbank", "11223344", "kunde", "https://fints.example.invalid"));
         assertThat(stage.isShowing()).isFalse();
     }
 }
