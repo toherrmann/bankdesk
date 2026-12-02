@@ -42,8 +42,7 @@ class EditDialogControllerTest {
     @Start
     void start(Stage stage) {
         this.stage = stage;
-        Map<String, BankDirectoryEntry> banks = Map.of(TESTBANK.bankCode(), TESTBANK,
-                ANDERE_BANK.bankCode(), ANDERE_BANK, OHNE_URL.bankCode(), OHNE_URL);
+        Map<String, BankDirectoryEntry> banks = Map.of(TESTBANK.bankCode(), TESTBANK, ANDERE_BANK.bankCode(), ANDERE_BANK, OHNE_URL.bankCode(), OHNE_URL);
         when(directory.findByBankCode(any())).thenAnswer(call -> {
             String text = call.getArgument(0);
             return Optional.ofNullable(text == null ? null : banks.get(text.replaceAll("\\s", "")));
