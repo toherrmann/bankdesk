@@ -12,7 +12,7 @@ version = "0.1.0-SNAPSHOT"
 val hbci4jVersion = "4.1.8"
 val javaFxVersion = "27.0.1.1"
 val testFxVersion = "4.0.18"
-var ibanCommonsVersion = "1.8.14"
+val ibanCommonsVersion = "1.8.14"
 val ikonliVersion = "12.4.0"
 
 java {
