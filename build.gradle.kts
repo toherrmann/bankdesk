@@ -56,6 +56,11 @@ springBoot {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-    // JavaFX lädt native Bibliotheken (TestFX-Tests öffnen echte Fenster, brauchen also ein Display)
+    // JavaFX lädt native Bibliotheken
     jvmArgs("--enable-native-access=ALL-UNNAMED")
+    // TestFX headless über die eingebaute Headless-Plattform von JavaFX (kein Display, kein Monocle):
+    // Auf dem echten Desktop gingen Klicks/Tasten verloren, sobald ein anderes Fenster den Fokus hatte.
+    systemProperty("glass.platform", "Headless")
+    systemProperty("prism.order", "sw")
+    systemProperty("testfx.robot", "glass")
 }
