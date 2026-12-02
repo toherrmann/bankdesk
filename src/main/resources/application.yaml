@@ -12,7 +12,8 @@ spring:
   datasource:
     url: jdbc:h2:file:./data/bankdesk;AUTO_SERVER=FALSE
     username: bankdesk
-    password: ${BANKDESK_DB_PASSWORD:change-me}
+    # Aus BANKDESK_DB_PASSWORD; fehlt die Variable, fragt der Masterpasswort-Dialog beim Start (FxApplication)
+    password: ${BANKDESK_DB_PASSWORD:}
 
   # Schema über Flyway (src/main/resources/db/migration). Datenbanken aus der Zeit vor Flyway
   # werden auf Version 1 gesetzt und dann migriert.

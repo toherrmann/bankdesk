@@ -30,7 +30,7 @@ In dieser Reihenfolge; 1–5 sind gegen die Mock-Bank umgesetzt:
 ./gradlew test --tests 'de.bankdesk.SomeTest'             # einzelne Testklasse (JUnit 5)
 ```
 
-Bevor eine Aufgabe als abgeschlossen gilt, müssen alle Tests grün sein. GitHub Actions (`.github/workflows/build.yml`) führt `./gradlew build` bei jedem PR und Push auf `master` aus. Die TestFX-Tests (`src/test/java/de/bankdesk/ui`) laufen headless über die eingebaute Headless-Plattform von JavaFX (`glass.platform=Headless`, `testfx.robot=glass` in `build.gradle.kts`) und brauchen kein Display; `testfx.headless` nicht setzen, das verlangt Monocle. Repository- und Service-Tests laufen mit `@DataJpaTest` gegen eine In-Memory-H2, deren Schema Flyway aufbaut (`src/test/resources/application.yaml`). Das H2-Passwort kommt aus der Umgebungsvariable `BANKDESK_DB_PASSWORD` (Standard `change-me`); die Datenbank liegt unter `./data/bankdesk.mv.db`.
+Bevor eine Aufgabe als abgeschlossen gilt, müssen alle Tests grün sein. GitHub Actions (`.github/workflows/build.yml`) führt `./gradlew build` bei jedem PR und Push auf `master` aus. Die TestFX-Tests (`src/test/java/de/bankdesk/ui`) laufen headless über die eingebaute Headless-Plattform von JavaFX (`glass.platform=Headless`, `testfx.robot=glass` in `build.gradle.kts`) und brauchen kein Display; `testfx.headless` nicht setzen, das verlangt Monocle. Repository- und Service-Tests laufen mit `@DataJpaTest` gegen eine In-Memory-H2, deren Schema Flyway aufbaut (`src/test/resources/application.yaml`). Das H2-Passwort kommt aus der Umgebungsvariable `BANKDESK_DB_PASSWORD`, ohne sie aus dem Masterpasswort-Dialog beim Start (ältere Datenbanken haben das frühere Standardpasswort `change-me`); die Datenbank liegt unter `./data/bankdesk.mv.db`.
 
 
 
