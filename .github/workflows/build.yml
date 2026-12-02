@@ -1,0 +1,40 @@
+# Kompilieren und alle Tests ausführen (TestFX läuft headless, siehe build.gradle.kts).
+# Läuft nie gegen eine echte Bank und braucht keine Secrets.
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 27
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Bauen und testen
+        run: ./gradlew build
+
+      - name: Testbericht hochladen
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: testbericht
+          path: build/reports/tests/test
+          retention-days: 7
