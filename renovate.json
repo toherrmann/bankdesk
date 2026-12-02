@@ -1,0 +1,43 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":timezone(Europe/Berlin)",
+    "schedule:weekly"
+  ],
+  "labels": ["dependencies"],
+  "customManagers": [
+    {
+      "description": "JavaFX-Version für das javafxplugin (keine Maven-Koordinate, deshalb per Regex)",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)build\\.gradle\\.kts$/"],
+      "matchStrings": ["val javaFxVersion = \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "org.openjfx:javafx-base",
+      "datasourceTemplate": "maven"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Major-Updates erst nach Freigabe im Dependency Dashboard",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "JavaFX gemeinsam aktualisieren",
+      "matchPackageNames": ["org.openjfx:**"],
+      "groupName": "JavaFX"
+    },
+    {
+      "description": "Ikonli-Module gemeinsam aktualisieren",
+      "matchPackageNames": ["org.kordamp.ikonli:**"],
+      "groupName": "Ikonli"
+    },
+    {
+      "description": "hbci4j bestimmt das Verhalten gegenüber echten Banken",
+      "matchPackageNames": ["com.github.hbci4j:**"],
+      "prBodyNotes": [
+        "⚠️ **hbci4j-Update:** Vor dem Merge gegen eine echte Bank prüfen (Konten/Umsätze abrufen, TAN-Freigabe). Die `GEPRÜFT`/`UNGEPRÜFT`-Kommentare in `FinTsBankConnector` und `BankDeskHbciCallback` beziehen sich auf die bisherige Version; die Bankliste (`blz.properties`) kann sich ändern. Lizenz LGPL 2.1 beachten."
+      ]
+    }
+  ]
+}
