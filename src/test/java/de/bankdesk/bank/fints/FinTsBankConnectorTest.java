@@ -11,6 +11,8 @@ import org.kapott.hbci.structures.Konto;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -140,5 +142,28 @@ class FinTsBankConnectorTest {
         connector.deleteLocalData("12345678", "kunde");
 
         assertThat(passport).doesNotExist();
+    }
+
+    @Test
+    void fruehesterAbruftagFolgtDemSpeicherzeitraumAusDenBpd() {
+        LocalDate today = LocalDate.of(2026, 12, 4);
+        Properties restrictions = new Properties();
+        restrictions.setProperty("timerange", "360");
+
+        assertThat(FinTsBankConnector.earliestAvailable(restrictions, today)).isEqualTo(today.minusDays(359));
+    }
+
+    @Test
+    void ohneSpeicherzeitraumBleibtDasStartdatumLeer() {
+        LocalDate today = LocalDate.of(2026, 12, 4);
+        Properties invalid = new Properties();
+        invalid.setProperty("timerange", "x");
+        Properties zero = new Properties();
+        zero.setProperty("timerange", "0");
+
+        assertThat(FinTsBankConnector.earliestAvailable(new Properties(), today)).isNull();
+        assertThat(FinTsBankConnector.earliestAvailable(invalid, today)).isNull();
+        assertThat(FinTsBankConnector.earliestAvailable(zero, today)).isNull();
+        assertThat(FinTsBankConnector.earliestAvailable(null, today)).isNull();
     }
 }

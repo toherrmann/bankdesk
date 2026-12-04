@@ -129,6 +129,9 @@ public class FinTsBankConnector implements BankConnector {
                     HBCIJob<?> job = handle.newJob("KUmsAll");
                     job.setParam("my", konto);
                     LocalDate since = request.sinceFor(normalizeIban(konto.iban));
+                    if (since == null) {
+                        since = earliestAvailable(job.getJobRestrictions(), LocalDate.now());
+                    }
                     if (since != null) {
                         job.setParam("startdate", Date.valueOf(since));
                     }
@@ -409,6 +412,29 @@ public class FinTsBankConnector implements BankConnector {
             messages.removeIf(message -> message.startsWith(PARTLY_FAILED + " "));
         }
         return messages.isEmpty() ? text + "." : text + " (Bank: " + String.join("; ", messages) + ").";
+    }
+
+    /**
+     * Frühester Tag, für den die Bank Umsätze vorhält: laut BPD ({@code ParKUmsZeit.timerange},
+     * Speicherzeitraum in Tagen) heute minus Zeitraum, heute mitgezählt. Ohne Angabe {@code null};
+     * dann bleibt das Startdatum leer, und die Bank liefert laut FinTS-Spezifikation alle
+     * vorhandenen Umsätze.
+     *
+     * <p>UNGEPRÜFT (gegen echte Bank): ob Banken ein Startdatum am Rand des Speicherzeitraums
+     * annehmen, ob sie ohne Startdatum wirklich alles liefern (und nicht nur 90 Tage ohne TAN),
+     * und ob für Umsätze älter als 90 Tage die TAN-Abfrage wie erwartet über den Callback kommt.
+     */
+    static LocalDate earliestAvailable(Properties restrictions, LocalDate today) {
+        String timerange = restrictions == null ? null : restrictions.getProperty("timerange");
+        if (timerange == null || timerange.isBlank()) {
+            return null;
+        }
+        try {
+            int days = Integer.parseInt(timerange.trim());
+            return days > 0 ? today.minusDays(days - 1L) : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static List<BookingData> mapBookings(HBCIJobResult jobResult, String iban, List<String> warnings) {

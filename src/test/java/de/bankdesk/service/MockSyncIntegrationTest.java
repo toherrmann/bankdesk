@@ -3,7 +3,9 @@ package de.bankdesk.service;
 import de.bankdesk.TestData;
 import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.mock.MockBankConnector;
+import de.bankdesk.domain.Account;
 import de.bankdesk.domain.BankAccess;
+import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BankAccessRepository;
 import de.bankdesk.repo.BookingRepository;
 import org.junit.jupiter.api.Test;
@@ -12,10 +14,16 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.verifyNoInteractions;
+import java.util.Optional;
 
-/** Abruf über die Mock-Bank bis in die Datenbank: der zweite Abruf darf nichts doppelt speichern. */
+import static de.bankdesk.service.FixedClockConfig.TODAY;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** Abruf über die Mock-Bank bis in die Datenbank: weitere Abrufe dürfen nichts doppelt speichern. */
 @DataJpaTest
 @Import({AccountSyncService.class, AccountService.class, MockBankConnector.class, FixedClockConfig.class})
 class MockSyncIntegrationTest {
@@ -23,12 +31,14 @@ class MockSyncIntegrationTest {
     @Autowired private AccountSyncService service;
     @Autowired private AccountService accountService;
     @Autowired private BankAccessRepository accessRepository;
+    @Autowired private AccountRepository accountRepository;
     @Autowired private BookingRepository bookingRepository;
     @MockitoBean private BankInteraction interaction;
 
     @Test
     void zweiterAbrufSpeichertKeineDuplikate() {
         BankAccess access = accessRepository.save(TestData.access("Mockbank"));
+        when(interaction.askTan(anyString())).thenReturn(Optional.of("123456"));
 
         SyncSummary first = service.synchronize(access.getId(), "1234".toCharArray(), true);
         long stored = bookingRepository.count();
@@ -40,6 +50,30 @@ class MockSyncIntegrationTest {
         assertThat(second.newBookings()).isZero();
         assertThat(bookingRepository.count()).isEqualTo(stored);
         assertThat(accountService.accounts(access.getId())).allSatisfy(a -> assertThat(a.balance()).isNotNull());
-        verifyNoInteractions(interaction);
+        assertThat(bookingRepository.findAll()).anyMatch(b -> b.getBookingDate().isBefore(TODAY.minusDays(365)));
+        // Nur der erste, vollständige Abruf reicht über 90 Tage zurück und braucht eine TAN.
+        verify(interaction, times(1)).askTan(anyString());
+    }
+
+    @Test
+    void nachholabrufFuerAlteKontenSpeichertKeineDuplikate() {
+        BankAccess access = accessRepository.save(TestData.access("Mockbank"));
+        when(interaction.askTan(anyString())).thenReturn(Optional.of("123456"));
+        service.synchronize(access.getId(), "1234".toCharArray(), true);
+        long all = bookingRepository.count();
+        // Zustand wie nach dem früheren 90-Tage-Abruf: ältere Umsätze fehlen, Historie unvollständig.
+        bookingRepository.deleteAll(bookingRepository.findAll().stream()
+                .filter(b -> b.getBookingDate().isBefore(TODAY.minusDays(90))).toList());
+        for (Account account : accountRepository.findAll()) {
+            account.setBookingHistoryComplete(false);
+            accountRepository.save(account);
+        }
+        long recent = bookingRepository.count();
+
+        SyncSummary backfill = service.synchronize(access.getId(), "1234".toCharArray(), true);
+
+        assertThat(recent).isLessThan(all);
+        assertThat(backfill.newBookings()).isEqualTo((int) (all - recent));
+        assertThat(bookingRepository.count()).isEqualTo(all);
     }
 }

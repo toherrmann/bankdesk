@@ -41,6 +41,7 @@ import java.util.Locale;
  *   <li>Je Zugang (BLZ + Benutzerkennung) immer dieselben zwei Konten: Girokonto und Tagesgeld.</li>
  *   <li>Umsätze sind deterministisch aus dem Datum erzeugt; ein erneuter Abruf liefert dieselben
  *       Daten (zum Testen der Duplikaterkennung), inklusive identischer Buchungen am selben Tag.</li>
+ *   <li>Umsätze reichen 400 Tage zurück; ohne Startdatum kommen alle.</li>
  *   <li>Umsätze älter als 90 Tage verlangen eine TAN (wie bei PSD2).</li>
  *   <li>PIN "falsch" wird abgelehnt.</li>
  *   <li>Überweisungen: Empfängerprüfung für {@link #KNOWN_PAYEE_IBAN}, danach immer eine TAN.</li>
@@ -80,10 +81,9 @@ public class MockBankConnector implements BankConnector {
 
         if (request.bookings()) {
             LocalDate oldest = List.of(giro, savings).stream()
-                    .map(request::sinceFor)
-                    .filter(java.util.Objects::nonNull)
+                    .map(iban -> sinceOrDefault(request, iban, today))
                     .min(Comparator.naturalOrder())
-                    .orElse(today.minusDays(DAYS_WITHOUT_TAN));
+                    .orElseThrow();
             if (oldest.isBefore(today.minusDays(DAYS_WITHOUT_TAN))) {
                 interaction.askTan("Mock-Bank: Für Umsätze älter als " + DAYS_WITHOUT_TAN
                                 + " Tage ist eine TAN nötig. Beliebige TAN eingeben.")
@@ -144,7 +144,7 @@ public class MockBankConnector implements BankConnector {
 
     private static LocalDate sinceOrDefault(SyncRequest request, String iban, LocalDate today) {
         LocalDate since = request.sinceFor(iban);
-        return since != null ? since : today.minusDays(DAYS_WITHOUT_TAN);
+        return since != null ? since : today.minusDays(HISTORY_DAYS);
     }
 
     private static List<BookingData> giroBookings(LocalDate today, LocalDate since) {
