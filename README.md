@@ -42,7 +42,9 @@ de.bankdesk
 - Zugangsdaten (PIN, TAN) werden nicht gespeichert und nicht geloggt.
 - `data/`, Passport-Dateien und `application-local.properties` stehen in `.gitignore`.
 - Log-Dateien liegen unter `log/` (rotierend, 30 Tage); PIN und TAN werden nie geloggt.
-- Das H2-Passwort wird ueber die Umgebungsvariable `BANKDESK_DB_PASSWORD` gesetzt.
+- Das H2-Passwort kommt aus der Umgebungsvariable `BANKDESK_DB_PASSWORD`. Ist sie nicht gesetzt, fragt BankDesk beim
+  Start ein Masterpasswort ab (beim ersten Start wird es festgelegt). Es wird nie gespeichert und lässt sich nicht
+  wiederherstellen. Datenbanken, die ohne die Variable angelegt wurden, haben das frühere Standardpasswort `change-me`.
 - Die FinTS-Produktregistrierung der Deutschen Kreditwirtschaft gehört nicht ins Repository. Sie steht lokal in
   `./application-local.properties` (`bankdesk.fints.product-id=…`, wird automatisch eingelesen) oder in der
   Umgebungsvariable `BANKDESK_FINTS_PRODUCT_ID`. Ohne sie nutzt hbci4j seine Test-Registrierung.

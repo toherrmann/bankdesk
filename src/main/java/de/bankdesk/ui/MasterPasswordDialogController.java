@@ -1,0 +1,131 @@
+package de.bankdesk.ui;
+
+import javafx.fxml.FXML;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+
+import java.util.Arrays;
+import java.util.function.Consumer;
+
+/**
+ * Controller für {@code fxml/master-password-dialog.fxml}. Ausnahme vom üblichen Dialog-Muster:
+ * Der Dialog erscheint vor dem Start von Spring, deshalb ist der Controller keine Spring-Bean und
+ * wird nicht über {@link DialogService} geöffnet, sondern von {@code FxApplication}. Er prüft nur
+ * die Eingabe und gibt das Passwort als char[] weiter; Öffnen der Datenbank, Fehlerauswertung
+ * und Schließen übernimmt der Aufrufer. Wie beim PIN-Dialog hält das {@link PasswordField} den
+ * Text intern als String; die Felder werden nach jeder Übergabe geleert.
+ */
+public class MasterPasswordDialogController {
+
+    static final int MIN_LENGTH = 8;
+
+    @FXML private Label titleLabel;
+    @FXML private PasswordField passwordField;
+    @FXML private VBox repeatBox;
+    @FXML private PasswordField repeatField;
+    @FXML private HBox busyBox;
+    @FXML private Label errorLabel;
+    @FXML private Button openButton;
+    @FXML private Button cancelButton;
+
+    private boolean newDatabase;
+    private Consumer<char[]> onSubmit = password -> { };
+    private Runnable onCancel = () -> { };
+
+    /**
+     * @param newDatabase {@code true}: noch keine Datenbank, Passwort wird mit Wiederholung festgelegt
+     * @param onSubmit    bekommt das Passwort; das Array gilt nur während des Aufrufs und wird danach überschrieben
+     * @param onCancel    "Beenden" bzw. Schließen des Fensters
+     */
+    public void init(boolean newDatabase, Consumer<char[]> onSubmit, Runnable onCancel) {
+        this.newDatabase = newDatabase;
+        this.onSubmit = onSubmit;
+        this.onCancel = onCancel;
+        titleLabel.setText(newDatabase ? "Masterpasswort festlegen" : "Masterpasswort eingeben");
+        show(repeatBox, newDatabase);
+    }
+
+    /** Während die Datenbank geöffnet wird: Eingaben sperren, Fortschritt zeigen. */
+    public void showBusy() {
+        show(errorLabel, false);
+        show(busyBox, true);
+        setInputDisabled(true);
+    }
+
+    /** Wird die Datenbank gerade geöffnet? Dann darf der Dialog nicht geschlossen werden. */
+    public boolean isBusy() {
+        return busyBox.isVisible();
+    }
+
+    /** Öffnen ist gescheitert: Meldung zeigen und erneute Eingabe ermöglichen. */
+    public void showError(String message) {
+        show(busyBox, false);
+        setInputDisabled(false);
+        clearFields();
+        errorLabel.setText(message);
+        show(errorLabel, true);
+        passwordField.requestFocus();
+    }
+
+    @FXML
+    private void onConfirm() {
+        String password = passwordField.getText();
+        if (password == null || password.isEmpty()) {
+            showValidationError("Bitte das Masterpasswort eingeben.");
+            return;
+        }
+        if (newDatabase) {
+            if (password.length() < MIN_LENGTH) {
+                showValidationError("Das Masterpasswort muss mindestens " + MIN_LENGTH + " Zeichen lang sein.");
+                return;
+            }
+            if (!password.equals(repeatField.getText())) {
+                showValidationError("Die beiden Eingaben stimmen nicht überein.");
+                return;
+            }
+        }
+        char[] result = password.toCharArray();
+        clearFields();
+        try {
+            onSubmit.accept(result);
+        } finally {
+            Arrays.fill(result, '\0');
+        }
+    }
+
+    @FXML
+    private void onCancel() {
+        clearFields();
+        onCancel.run();
+    }
+
+    private void showValidationError(String message) {
+        errorLabel.setText(message);
+        show(errorLabel, true);
+    }
+
+    private void setInputDisabled(boolean disabled) {
+        passwordField.setDisable(disabled);
+        repeatField.setDisable(disabled);
+        openButton.setDisable(disabled);
+        cancelButton.setDisable(disabled);
+    }
+
+    private void clearFields() {
+        passwordField.clear();
+        repeatField.clear();
+    }
+
+    /** Blendet ein und passt die Fenstergröße an, damit die Buttons sichtbar bleiben. */
+    private static void show(Node node, boolean visible) {
+        node.setVisible(visible);
+        node.setManaged(visible);
+        if (node.getScene() != null && node.getScene().getWindow() != null) {
+            node.getScene().getWindow().sizeToScene();
+        }
+    }
+}
