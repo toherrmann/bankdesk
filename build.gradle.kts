@@ -14,6 +14,9 @@ val javaFxVersion = "27.0.1.1"
 val testFxVersion = "4.0.18"
 val ibanCommonsVersion = "1.8.14"
 val ikonliVersion = "12.4.0"
+val nimbusVersion = "10.11"
+val jacksonVersion = "3.3.0"
+val bouncycastleVersion = "1.87"
 
 java {
     toolchain {
@@ -39,6 +42,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("com.github.hbci4j:hbci4j-core:$hbci4jVersion")
     implementation("de.speedbanking:iban-commons:$ibanCommonsVersion")
+    implementation("com.nimbusds:nimbus-jose-jwt:${nimbusVersion}")
+    implementation("tools.jackson.core:jackson-databind:${jacksonVersion}")
+    implementation("org.bouncycastle:bcpkix-jdk18on:${bouncycastleVersion}")
     implementation("org.kordamp.ikonli:ikonli-javafx:$ikonliVersion")
     implementation("org.kordamp.ikonli:ikonli-fontawesome5-pack:$ikonliVersion")
 
