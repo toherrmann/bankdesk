@@ -45,6 +45,11 @@ public class Account {
     private LocalDateTime balanceTimestamp;
     /** Zeitpunkt des letzten erfolgreichen Umsatzabrufs. */
     private LocalDateTime bookingsFetchedAt;
+    /**
+     * Die Umsätze wurden einmal so weit zurück abgerufen, wie die Bank sie liefert. Danach reicht
+     * jeder Abruf nur noch bis zum letzten bekannten Buchungstag zurück.
+     */
+    private boolean bookingHistoryComplete;
 
     @Override
     public boolean equals(Object o) {

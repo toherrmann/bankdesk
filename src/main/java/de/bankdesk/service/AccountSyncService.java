@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -41,9 +42,6 @@ import java.util.Set;
 @Slf4j
 @Service
 public class AccountSyncService {
-
-    /** So weit reicht der erste Umsatzabruf zurück (ohne TAN laut PSD2 meist möglich). */
-    static final int INITIAL_BOOKING_DAYS = 90;
 
     private final BankAccessRepository accessRepository;
     private final AccountRepository accountRepository;
@@ -72,8 +70,7 @@ public class AccountSyncService {
             BankAccess access = tx.execute(s -> accessRepository.findById(accessId)
                     .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden.")));
             SyncRequest request = withBookings
-                    ? SyncRequest.withBookings(tx.execute(s -> bookingsSince(accessId)),
-                    LocalDate.now(clock).minusDays(INITIAL_BOOKING_DAYS))
+                    ? SyncRequest.withBookings(tx.execute(s -> bookingsSince(accessId)))
                     : SyncRequest.accountsAndBalances();
 
             SyncResult result = connector.synchronize(
@@ -81,7 +78,7 @@ public class AccountSyncService {
                     new BankEndpoint(access.getFintsUrl()),
                     request);
 
-            SyncSummary summary = tx.execute(s -> store(accessId, result));
+            SyncSummary summary = tx.execute(s -> store(accessId, request, result));
             log.info("Abruf für Zugang {}: {} Konten ({} neu), {} neue Umsätze, {} Hinweise.", accessId,
                     summary.accounts(), summary.newAccounts(), summary.newBookings(), summary.warnings().size());
             summary.warnings().forEach(warning -> log.warn("Abruf für Zugang {}: {}", accessId, warning));
@@ -91,17 +88,27 @@ public class AccountSyncService {
         }
     }
 
-    /** Je Konto: ab dem letzten bekannten Buchungstag (inklusive, damit der Tag vollständig ist). */
+    /**
+     * Je Konto: ab dem letzten bekannten Buchungstag (inklusive, damit der Tag vollständig ist).
+     * Konten, deren Umsätze noch nie vollständig abgerufen wurden (neue Konten und solche aus der
+     * Zeit des 90-Tage-Abrufs), fehlen in der Map und bekommen alle Umsätze, die die Bank liefert.
+     * Die Duplikaterkennung bleibt dabei stabil, weil immer ganze Tage abgerufen werden.
+     */
     private Map<String, LocalDate> bookingsSince(long accessId) {
         Map<String, LocalDate> since = new HashMap<>();
         for (Account account : accountRepository.findByBankAccessIdOrderByNameAscIbanAsc(accessId)) {
+            if (!account.isBookingHistoryComplete()) {
+                continue;
+            }
             bookingRepository.findLatestBookingDate(account.getId())
+                    .or(() -> Optional.ofNullable(account.getBookingsFetchedAt())
+                            .map(LocalDateTime::toLocalDate))
                     .ifPresent(date -> since.put(account.getIban(), date));
         }
         return since;
     }
 
-    private SyncSummary store(long accessId, SyncResult result) {
+    private SyncSummary store(long accessId, SyncRequest request, SyncResult result) {
         BankAccess access = accessRepository.findById(accessId)
                 .orElseThrow(() -> new IllegalStateException("Zugang wurde während des Abrufs gelöscht."));
         if (result.tanMethod() != null) {
@@ -136,6 +143,9 @@ public class AccountSyncService {
             if (data.bookings() != null) {
                 newBookings += storeBookings(account, data.bookings(), warnings);
                 account.setBookingsFetchedAt(now);
+                if (request.sinceFor(iban) == null) {
+                    account.setBookingHistoryComplete(true);
+                }
             }
         }
         return new SyncSummary(result.accounts().size(), newAccounts, newBookings, warnings);

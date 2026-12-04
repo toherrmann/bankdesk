@@ -202,8 +202,53 @@ class AccountSyncServiceTest {
         SyncRequest first = request.getAllValues().get(0);
         SyncRequest second = request.getAllValues().get(1);
         assertThat(first.bookings()).isTrue();
-        assertThat(first.sinceFor(IBAN_GIRO)).isEqualTo(TODAY.minusDays(90));
+        assertThat(first.sinceFor(IBAN_GIRO)).isNull();
         assertThat(second.sinceFor(IBAN_GIRO)).isEqualTo(TODAY.minusDays(5));
+        assertThat(accountRepository.findByBankAccessIdAndIban(access.getId(), IBAN_GIRO).orElseThrow()
+                .isBookingHistoryComplete()).isTrue();
+    }
+
+    @Test
+    void holtBeiKontenAusDemNeunzigTageAbrufEinmalAlleUmsaetzeNach() {
+        bankReturns(giro(null, List.of(booking(TODAY.minusDays(5), "-1.00", "A", "B"))));
+        service.synchronize(access.getId(), "1234".toCharArray(), true);
+        Account account = accountRepository.findByBankAccessIdAndIban(access.getId(), IBAN_GIRO).orElseThrow();
+        account.setBookingHistoryComplete(false);
+        accountRepository.save(account);
+        bankReturns(giro(null, List.of(booking(TODAY.minusDays(200), "-2.00", "C", "D"),
+                booking(TODAY.minusDays(5), "-1.00", "A", "B"))));
+
+        SyncSummary summary = service.synchronize(access.getId(), "1234".toCharArray(), true);
+        service.synchronize(access.getId(), "1234".toCharArray(), true);
+
+        ArgumentCaptor<SyncRequest> request = ArgumentCaptor.forClass(SyncRequest.class);
+        verify(connector, org.mockito.Mockito.times(3)).synchronize(any(), any(), request.capture());
+        assertThat(request.getAllValues().get(1).sinceFor(IBAN_GIRO)).isNull();
+        assertThat(request.getAllValues().get(2).sinceFor(IBAN_GIRO)).isEqualTo(TODAY.minusDays(5));
+        assertThat(summary.newBookings()).isEqualTo(1);
+        assertThat(bookingRepository.findAll()).hasSize(2);
+    }
+
+    @Test
+    void kontoOhneUmsaetzeFragtNachVollstaendigemAbrufAbDemAbruftagAb() {
+        bankReturns(giro(null, List.of()));
+        service.synchronize(access.getId(), "1234".toCharArray(), true);
+
+        service.synchronize(access.getId(), "1234".toCharArray(), true);
+
+        ArgumentCaptor<SyncRequest> request = ArgumentCaptor.forClass(SyncRequest.class);
+        verify(connector, org.mockito.Mockito.times(2)).synchronize(any(), any(), request.capture());
+        assertThat(request.getAllValues().get(1).sinceFor(IBAN_GIRO)).isEqualTo(TODAY);
+    }
+
+    @Test
+    void fehlgeschlagenerUmsatzabrufGiltNichtAlsVollstaendig() {
+        bankReturns(giro(null, null));
+
+        service.synchronize(access.getId(), "1234".toCharArray(), true);
+
+        assertThat(accountRepository.findByBankAccessIdAndIban(access.getId(), IBAN_GIRO).orElseThrow()
+                .isBookingHistoryComplete()).isFalse();
     }
 
     @Test

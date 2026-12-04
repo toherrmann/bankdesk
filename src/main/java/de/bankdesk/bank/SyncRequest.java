@@ -9,7 +9,8 @@ import java.util.Map;
  * @param balances      Salden abrufen
  * @param bookings      Umsätze abrufen
  * @param bookingsSince Startdatum der Umsätze je IBAN (z. B. letzter bekannter Buchungstag)
- * @param defaultSince  Startdatum für Konten ohne Eintrag in {@code bookingsSince}
+ * @param defaultSince  Startdatum für Konten ohne Eintrag in {@code bookingsSince};
+ *                      {@code null} = alle Umsätze, die die Bank liefert
  */
 public record SyncRequest(boolean balances, boolean bookings, Map<String, LocalDate> bookingsSince,
                           LocalDate defaultSince) {
@@ -26,6 +27,12 @@ public record SyncRequest(boolean balances, boolean bookings, Map<String, LocalD
         return new SyncRequest(true, true, since, defaultSince);
     }
 
+    /** Konten in {@code since} ab dem angegebenen Tag, alle übrigen mit allen verfügbaren Umsätzen. */
+    public static SyncRequest withBookings(Map<String, LocalDate> since) {
+        return new SyncRequest(true, true, since, null);
+    }
+
+    /** Startdatum der Umsätze für das Konto; {@code null} heißt: alle, die die Bank liefert. */
     public LocalDate sinceFor(String iban) {
         return bookingsSince.getOrDefault(iban, defaultSince);
     }

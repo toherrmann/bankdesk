@@ -124,6 +124,15 @@ class MockBankConnectorTest {
     }
 
     @Test
+    void ohneStartdatumKommenAlleUmsaetzeMitTan() {
+        List<BookingData> bookings = connector.synchronize(login(), ENDPOINT, SyncRequest.withBookings(Map.of()))
+                .accounts().getFirst().bookings();
+
+        assertThat(bookings).anyMatch(b -> b.bookingDate().isBefore(TODAY.minusDays(365)));
+        assertThat(interaction.tanRequests).hasSize(1);
+    }
+
+    @Test
     void lehntPinFalschAb() {
         BankLogin wrong = new BankLogin("12345678", "kunde", "falsch".toCharArray(), null);
         assertThatThrownBy(() -> connector.synchronize(wrong, ENDPOINT, SyncRequest.accountsAndBalances()))
