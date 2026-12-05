@@ -17,6 +17,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Führt Bankaufrufe im Hintergrund aus – alle nacheinander in einem einzigen Thread, damit nie
@@ -61,6 +62,17 @@ public class BankTaskRunner {
      */
     public <T> void run(Window owner, String description, Callable<T> work, Consumer<T> onSuccess,
                         Runnable onFinished) {
+        run(owner, description, work, onSuccess, error -> false, onFinished);
+    }
+
+    /**
+     * Wie {@link #run(Window, String, Callable, Consumer, Runnable)}, mit {@code handleError} für Fehler,
+     * die der Aufrufer selbst behandelt (z. B. PIN fehlt oder wurde abgelehnt): Liefert er {@code true},
+     * erscheint kein Fehlerdialog. Er läuft im JavaFX-Thread, solange der Aufruf noch als laufend gilt;
+     * einen Dialog oder neuen Aufruf deshalb per {@code Platform.runLater} starten.
+     */
+    public <T> void run(Window owner, String description, Callable<T> work, Consumer<T> onSuccess,
+                        Predicate<Throwable> handleError, Runnable onFinished) {
         if (running.get()) {
             log.debug("Bankaufruf „{}“ nicht gestartet, es läuft bereits einer.", description);
             return;
@@ -82,13 +94,20 @@ public class BankTaskRunner {
             if (error instanceof UserCancelledException) {
                 log.info("Bankaufruf vom Benutzer abgebrochen: {}", description);
                 finish("Abgebrochen.");
+                onFinished.run();
+            } else if (error != null && handleError.test(error)) {
+                // Nur der Typ: der Aufrufer zeigt die Meldung selbst an.
+                log.info("Bankaufruf beendet ({}), wird vom Aufrufer behandelt: {}",
+                        error.getClass().getSimpleName(), description);
+                finish("");
+                onFinished.run();
             } else {
                 // Exceptions enthalten nie PIN oder TAN (siehe security.md), der Stacktrace darf ins Log.
                 log.error("Bankaufruf fehlgeschlagen: {}", description, error);
                 finish("Fehlgeschlagen.");
                 showError(owner, error);
+                onFinished.run();
             }
-            onFinished.run();
         });
 
         log.info("Bankaufruf gestartet: {}", description);
@@ -99,6 +118,13 @@ public class BankTaskRunner {
 
     public <T> void run(Window owner, String description, Callable<T> work, Consumer<T> onSuccess) {
         run(owner, description, work, onSuccess, () -> { });
+    }
+
+    /** Statusleiste: ein Aufruf wurde vor dem Start abgebrochen (z. B. PIN-Dialog). */
+    public void markCancelled() {
+        if (!running.get()) {
+            status.set("Abgebrochen.");
+        }
     }
 
     private void finish(String text) {

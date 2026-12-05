@@ -38,6 +38,7 @@ public class BankAccessController {
     @FXML private Button editButton;
     @FXML private Button deleteButton;
     @FXML private Button resetButton;
+    @FXML private Button forgetPinButton;
 
     @FXML private TableView<BankAccess> accessTable;
     @FXML private TableColumn<BankAccess, String> nameColumn;
@@ -94,6 +95,7 @@ public class BankAccessController {
         deleteButton.disableProperty().bind(noSelection.or(busy));
         // Nicht während eines Bankaufrufs: die Passport-Datei ist dann in Benutzung.
         resetButton.disableProperty().bind(noSelection.or(busy));
+        forgetPinButton.disableProperty().bind(noSelection);
 
         accessTable.getSelectionModel().selectedItemProperty()
                 .addListener((obs, oldValue, selected) -> showDetails(selected));
@@ -154,6 +156,14 @@ public class BankAccessController {
                         + "Konten, Umsätze und das Überweisungsprotokoll bleiben erhalten.");
         if (confirmed) {
             accessService.resetLocalData(selected.getId());
+        }
+    }
+
+    @FXML
+    private void onForgetPin() {
+        BankAccess selected = selectedAccess();
+        if (selected != null) {
+            actions.forgetPin(selected);
         }
     }
 

@@ -4,6 +4,7 @@ import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.PayeeCheck;
 import de.bankdesk.bank.UserCancelledException;
+import de.bankdesk.bank.WrongPinException;
 import lombok.extern.slf4j.Slf4j;
 import org.kapott.hbci.GV_Result.GVRVoP;
 import org.kapott.hbci.callback.AbstractHBCICallback;
@@ -32,6 +33,7 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     private final BankInteraction prompter;
     private final boolean transfer;
     private String chosenTanMethod;
+    private boolean pinRejected;
 
     /**
      * @param transfer {@code true}, wenn die Sitzung eine Überweisung ausführt. Nur dann darf der
@@ -43,6 +45,11 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
         this.transfer = transfer;
     }
 
+    /** Hat die Bank in dieser Sitzung die PIN abgelehnt ({@code WRONG_PIN})? */
+    boolean pinRejected() {
+        return pinRejected;
+    }
+
     /** Das in dieser Sitzung verwendete TAN-Verfahren (Code), falls eines abgefragt wurde. */
     String chosenTanMethod() {
         return chosenTanMethod;
@@ -52,7 +59,11 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     public void callback(HBCIPassport passport, int reason, String msg, int datatype, StringBuffer retData) {
         switch (reason) {
             // Die Passport-Datei wird (wie im Beispiel) mit der PIN geschützt.
-            case NEED_PASSPHRASE_LOAD, NEED_PASSPHRASE_SAVE, NEED_PT_PIN -> answer(retData, new String(login.pin()));
+            case NEED_PASSPHRASE_LOAD, NEED_PASSPHRASE_SAVE -> answer(retData, new String(login.pin()));
+            case NEED_PT_PIN -> answer(retData, pin());
+            // Die Bank hat die PIN abgelehnt (Rückmeldungen 9340/9930/9931/9942, siehe
+            // AbstractPinTanPassport.checkInvalidPIN). Die Meldung von hbci4j enthält keine Details.
+            case WRONG_PIN -> pinRejected = true;
             case NEED_BLZ -> answer(retData, login.bankCode());
             case NEED_USERID, NEED_CUSTOMERID -> answer(retData, login.userId());
             case NEED_PT_SECMECH -> answer(retData, chooseTanMethod(retData.toString()));
@@ -70,6 +81,19 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
                 // Übrige Rückfragen werden nicht beantwortet.
             }
         }
+    }
+
+    /**
+     * PIN für die Bank. Nach einer Ablehnung wird dieselbe PIN nie ein zweites Mal gesendet, weil
+     * jeder Fehlversuch bei der Bank zählt und die PIN nach wenigen Versuchen gesperrt wird.
+     * UNGEPRÜFT (gegen echte Bank): ob hbci4j nach WRONG_PIN in derselben Sitzung erneut nach der
+     * PIN fragt (AbstractPinTanPassport.clearPIN legt das nahe) oder die Sitzung mit einem Fehler endet.
+     */
+    private String pin() {
+        if (pinRejected) {
+            throw new WrongPinException(FinTsBankConnector.PIN_REJECTED);
+        }
+        return new String(login.pin());
     }
 
     /**

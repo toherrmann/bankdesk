@@ -1,5 +1,7 @@
 package de.bankdesk.service;
 
+import java.util.Optional;
+import de.bankdesk.bank.WrongPinException;
 import de.bankdesk.TestData;
 import de.bankdesk.bank.BankConnector;
 import de.bankdesk.bank.BankEndpoint;
@@ -30,6 +32,12 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static de.bankdesk.TestData.IBAN_GIRO;
 import static de.bankdesk.TestData.IBAN_TAGESGELD;
 import static de.bankdesk.service.FixedClockConfig.TODAY;
@@ -40,7 +48,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest
-@Import({AccountSyncService.class, AccountService.class, FixedClockConfig.class})
+@Import({AccountSyncService.class, AccountService.class, PinService.class, FixedClockConfig.class})
 class AccountSyncServiceTest {
 
     @Autowired private AccountSyncService service;
@@ -49,6 +57,7 @@ class AccountSyncServiceTest {
     @Autowired private AccountRepository accountRepository;
     @Autowired private BookingRepository bookingRepository;
     @MockitoBean private BankConnector connector;
+    @MockitoBean private PinStore pinStore;
 
     private BankAccess access;
 
@@ -67,6 +76,10 @@ class AccountSyncServiceTest {
         return new BookingData(date, date, new BigDecimal(amount), "EUR", counterparty, null, purpose, null);
     }
 
+    private static PinEntry entered(String pin) {
+        return new PinEntry(pin.toCharArray(), false);
+    }
+
     private void bankReturns(AccountData... accounts) {
         when(connector.synchronize(any(), any(), any()))
                 .thenReturn(new SyncResult(List.of(accounts), List.of(), null));
@@ -77,7 +90,7 @@ class AccountSyncServiceTest {
         bankReturns(giro(new BigDecimal("1234.56"), null),
                 new AccountData(IBAN_TAGESGELD, null, "Tagesgeld", null, "EUR", null, null, null));
 
-        SyncSummary summary = service.synchronize(access.getId(), "1234".toCharArray(), false);
+        SyncSummary summary = service.synchronize(access.getId(), entered("1234"), false);
 
         assertThat(summary.accounts()).isEqualTo(2);
         assertThat(summary.newAccounts()).isEqualTo(2);
@@ -94,10 +107,10 @@ class AccountSyncServiceTest {
     @Test
     void zweiterAbrufAktualisiertSaldoStattKontoDoppeltAnzulegen() {
         bankReturns(giro(new BigDecimal("100.00"), null));
-        service.synchronize(access.getId(), "1234".toCharArray(), false);
+        service.synchronize(access.getId(), entered("1234"), false);
 
         bankReturns(giro(new BigDecimal("80.00"), null));
-        SyncSummary summary = service.synchronize(access.getId(), "1234".toCharArray(), false);
+        SyncSummary summary = service.synchronize(access.getId(), entered("1234"), false);
 
         assertThat(summary.newAccounts()).isZero();
         assertThat(accountRepository.count()).isEqualTo(1);
@@ -107,10 +120,10 @@ class AccountSyncServiceTest {
     @Test
     void ohneSaldoBleibtDerBisherigeSaldoErhalten() {
         bankReturns(giro(new BigDecimal("100.00"), null));
-        service.synchronize(access.getId(), "1234".toCharArray(), false);
+        service.synchronize(access.getId(), entered("1234"), false);
 
         bankReturns(giro(null, null));
-        service.synchronize(access.getId(), "1234".toCharArray(), false);
+        service.synchronize(access.getId(), entered("1234"), false);
 
         assertThat(accountService.accounts(access.getId()).getFirst().balance()).isEqualByComparingTo("100.00");
     }
@@ -122,8 +135,8 @@ class AccountSyncServiceTest {
                 booking(TODAY.minusDays(1), "3200.00", "Arbeitgeber GmbH", "Gehalt"));
         bankReturns(giro(null, bookings));
 
-        SyncSummary first = service.synchronize(access.getId(), "1234".toCharArray(), true);
-        SyncSummary second = service.synchronize(access.getId(), "1234".toCharArray(), true);
+        SyncSummary first = service.synchronize(access.getId(), entered("1234"), true);
+        SyncSummary second = service.synchronize(access.getId(), entered("1234"), true);
 
         assertThat(first.newBookings()).isEqualTo(2);
         assertThat(second.newBookings()).isZero();
@@ -138,8 +151,8 @@ class AccountSyncServiceTest {
                 booking(day, "-3.50", "Café Bohne", "Kaffee"));
         bankReturns(giro(null, bookings));
 
-        assertThat(service.synchronize(access.getId(), "1234".toCharArray(), true).newBookings()).isEqualTo(2);
-        assertThat(service.synchronize(access.getId(), "1234".toCharArray(), true).newBookings()).isZero();
+        assertThat(service.synchronize(access.getId(), entered("1234"), true).newBookings()).isEqualTo(2);
+        assertThat(service.synchronize(access.getId(), entered("1234"), true).newBookings()).isZero();
         assertThat(bookingRepository.count()).isEqualTo(2);
     }
 
@@ -147,13 +160,13 @@ class AccountSyncServiceTest {
     void spaeterHinzugekommeneBuchungDesSelbenTagesWirdErgaenzt() {
         LocalDate day = TODAY.minusDays(2);
         bankReturns(giro(null, List.of(booking(day, "-3.50", "Café Bohne", "Kaffee"))));
-        service.synchronize(access.getId(), "1234".toCharArray(), true);
+        service.synchronize(access.getId(), entered("1234"), true);
 
         bankReturns(giro(null, List.of(
                 booking(day, "-3.50", "Café Bohne", "Kaffee"),
                 booking(day, "-3.50", "Café Bohne", "Kaffee"),
                 booking(day, "-12.00", "Kino", "Ticket"))));
-        SyncSummary summary = service.synchronize(access.getId(), "1234".toCharArray(), true);
+        SyncSummary summary = service.synchronize(access.getId(), entered("1234"), true);
 
         assertThat(summary.newBookings()).isEqualTo(2);
         assertThat(bookingRepository.count()).isEqualTo(3);
@@ -165,7 +178,7 @@ class AccountSyncServiceTest {
                 "Hausverwaltung", IBAN_TAGESGELD, "Miete November", "REF-1");
         bankReturns(giro(null, List.of(data)));
 
-        service.synchronize(access.getId(), "1234".toCharArray(), true);
+        service.synchronize(access.getId(), entered("1234"), true);
 
         BookingEntry stored = bookingRepository.findAll().getFirst();
         assertThat(stored.getBookingDate()).isEqualTo(TODAY.minusDays(1));
@@ -184,7 +197,7 @@ class AccountSyncServiceTest {
     void buchungOhneDatumWirdUebersprungenUndGemeldet() {
         bankReturns(giro(null, List.of(new BookingData(null, null, BigDecimal.ONE, "EUR", "X", null, "Y", null))));
 
-        SyncSummary summary = service.synchronize(access.getId(), "1234".toCharArray(), true);
+        SyncSummary summary = service.synchronize(access.getId(), entered("1234"), true);
 
         assertThat(summary.newBookings()).isZero();
         assertThat(summary.warnings()).anyMatch(w -> w.contains("ohne Buchungsdatum"));
@@ -193,9 +206,9 @@ class AccountSyncServiceTest {
     @Test
     void fragtUmsaetzeAbDemLetztenBekanntenBuchungstagAb() {
         bankReturns(giro(null, List.of(booking(TODAY.minusDays(5), "-1.00", "A", "B"))));
-        service.synchronize(access.getId(), "1234".toCharArray(), true);
+        service.synchronize(access.getId(), entered("1234"), true);
 
-        service.synchronize(access.getId(), "1234".toCharArray(), true);
+        service.synchronize(access.getId(), entered("1234"), true);
 
         ArgumentCaptor<SyncRequest> request = ArgumentCaptor.forClass(SyncRequest.class);
         verify(connector, org.mockito.Mockito.times(2)).synchronize(any(), any(), request.capture());
@@ -211,15 +224,15 @@ class AccountSyncServiceTest {
     @Test
     void holtBeiKontenAusDemNeunzigTageAbrufEinmalAlleUmsaetzeNach() {
         bankReturns(giro(null, List.of(booking(TODAY.minusDays(5), "-1.00", "A", "B"))));
-        service.synchronize(access.getId(), "1234".toCharArray(), true);
+        service.synchronize(access.getId(), entered("1234"), true);
         Account account = accountRepository.findByBankAccessIdAndIban(access.getId(), IBAN_GIRO).orElseThrow();
         account.setBookingHistoryComplete(false);
         accountRepository.save(account);
         bankReturns(giro(null, List.of(booking(TODAY.minusDays(200), "-2.00", "C", "D"),
                 booking(TODAY.minusDays(5), "-1.00", "A", "B"))));
 
-        SyncSummary summary = service.synchronize(access.getId(), "1234".toCharArray(), true);
-        service.synchronize(access.getId(), "1234".toCharArray(), true);
+        SyncSummary summary = service.synchronize(access.getId(), entered("1234"), true);
+        service.synchronize(access.getId(), entered("1234"), true);
 
         ArgumentCaptor<SyncRequest> request = ArgumentCaptor.forClass(SyncRequest.class);
         verify(connector, org.mockito.Mockito.times(3)).synchronize(any(), any(), request.capture());
@@ -232,9 +245,9 @@ class AccountSyncServiceTest {
     @Test
     void kontoOhneUmsaetzeFragtNachVollstaendigemAbrufAbDemAbruftagAb() {
         bankReturns(giro(null, List.of()));
-        service.synchronize(access.getId(), "1234".toCharArray(), true);
+        service.synchronize(access.getId(), entered("1234"), true);
 
-        service.synchronize(access.getId(), "1234".toCharArray(), true);
+        service.synchronize(access.getId(), entered("1234"), true);
 
         ArgumentCaptor<SyncRequest> request = ArgumentCaptor.forClass(SyncRequest.class);
         verify(connector, org.mockito.Mockito.times(2)).synchronize(any(), any(), request.capture());
@@ -245,7 +258,7 @@ class AccountSyncServiceTest {
     void fehlgeschlagenerUmsatzabrufGiltNichtAlsVollstaendig() {
         bankReturns(giro(null, null));
 
-        service.synchronize(access.getId(), "1234".toCharArray(), true);
+        service.synchronize(access.getId(), entered("1234"), true);
 
         assertThat(accountRepository.findByBankAccessIdAndIban(access.getId(), IBAN_GIRO).orElseThrow()
                 .isBookingHistoryComplete()).isFalse();
@@ -266,7 +279,7 @@ class AccountSyncServiceTest {
         });
         char[] pin = "geheim".toCharArray();
 
-        service.synchronize(access.getId(), pin, false);
+        service.synchronize(access.getId(), new PinEntry(pin, false), false);
 
         assertThat(pinAtCall.get()).isEqualTo("geheim");
         assertThat(pin).containsOnly('\0');
@@ -282,7 +295,7 @@ class AccountSyncServiceTest {
         when(connector.synchronize(any(), any(), any())).thenThrow(new UserCancelledException());
         char[] pin = "geheim".toCharArray();
 
-        assertThatThrownBy(() -> service.synchronize(access.getId(), pin, true))
+        assertThatThrownBy(() -> service.synchronize(access.getId(), new PinEntry(pin, false), true))
                 .isInstanceOf(UserCancelledException.class);
         assertThat(pin).containsOnly('\0');
         assertThat(accountRepository.count()).isZero();
@@ -293,7 +306,100 @@ class AccountSyncServiceTest {
         when(connector.synchronize(any(), any(), any()))
                 .thenReturn(new SyncResult(List.of(), List.of("Saldo nicht abrufbar"), null));
 
-        assertThat(service.synchronize(access.getId(), "1".toCharArray(), false).warnings())
+        assertThat(service.synchronize(access.getId(), entered("1"), false).warnings())
                 .containsExactly("Saldo nicht abrufbar");
+    }
+
+    // ---- gespeicherte PIN ----------------------------------------------------------------
+
+    @Test
+    void nimmtDieGespeichertePinUndUeberschreibtSie() {
+        char[] stored = "gespeichert".toCharArray();
+        when(pinStore.load(TestData.BLZ, "testuser")).thenReturn(Optional.of(stored));
+        AtomicReference<String> pinAtCall = new AtomicReference<>();
+        when(connector.synchronize(any(), any(), any())).thenAnswer(inv -> {
+            pinAtCall.set(new String(((BankLogin) inv.getArgument(0)).pin()));
+            return new SyncResult(List.of(), List.of(), null);
+        });
+
+        service.synchronize(access.getId(), PinEntry.stored(), false);
+
+        assertThat(pinAtCall.get()).isEqualTo("gespeichert");
+        assertThat(stored).containsOnly('\0');
+        verify(pinStore, never()).save(anyString(), anyString(), any());
+    }
+
+    @Test
+    void ohneGespeichertePinWirdDieBankNichtAngesprochen() {
+        when(pinStore.load(anyString(), anyString())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.synchronize(access.getId(), PinEntry.stored(), true))
+                .isInstanceOf(PinRequiredException.class);
+        verifyNoInteractions(connector);
+    }
+
+    @Test
+    void speichertEineEingegebenePinNachErfolgWennGewuenscht() {
+        when(connector.synchronize(any(), any(), any())).thenReturn(new SyncResult(List.of(), List.of(), null));
+        AtomicReference<String> saved = new AtomicReference<>();
+        doAnswer(inv -> {
+            saved.set(new String((char[]) inv.getArgument(2)));
+            return null;
+        }).when(pinStore).save(anyString(), anyString(), any());
+        char[] pin = "neu".toCharArray();
+
+        service.synchronize(access.getId(), new PinEntry(pin, true), false);
+
+        verify(pinStore).save(eq(TestData.BLZ), eq("testuser"), any());
+        assertThat(saved.get()).isEqualTo("neu");
+        assertThat(pin).containsOnly('\0');
+    }
+
+    @Test
+    void ohneHakenWirdDiePinNichtGespeichert() {
+        when(connector.synchronize(any(), any(), any())).thenReturn(new SyncResult(List.of(), List.of(), null));
+
+        service.synchronize(access.getId(), entered("neu"), false);
+
+        verify(pinStore, never()).save(anyString(), anyString(), any());
+    }
+
+    @Test
+    void abgelehnteGespeichertePinWirdGeloeschtUndGemeldet() {
+        char[] stored = "alt".toCharArray();
+        when(pinStore.load(anyString(), anyString())).thenReturn(Optional.of(stored));
+        when(connector.synchronize(any(), any(), any())).thenThrow(new WrongPinException("Bank: PIN falsch."));
+
+        assertThatThrownBy(() -> service.synchronize(access.getId(), PinEntry.stored(), true))
+                .isInstanceOf(WrongPinException.class)
+                .hasMessageContaining("gespeicherte PIN wurde abgelehnt")
+                .hasMessageContaining("Bank: PIN falsch.");
+        verify(pinStore).delete(TestData.BLZ, "testuser");
+        verify(pinStore, never()).save(anyString(), anyString(), any());
+        assertThat(stored).containsOnly('\0');
+    }
+
+    @Test
+    void abgelehnteEingegebenePinWirdNichtGespeichert() {
+        when(connector.synchronize(any(), any(), any())).thenThrow(new WrongPinException("Bank: PIN falsch."));
+        char[] pin = "falsch".toCharArray();
+
+        assertThatThrownBy(() -> service.synchronize(access.getId(), new PinEntry(pin, true), true))
+                .isInstanceOf(WrongPinException.class)
+                .hasMessage("Bank: PIN falsch.");
+        verify(pinStore, never()).save(anyString(), anyString(), any());
+        assertThat(pin).containsOnly('\0');
+    }
+
+    @Test
+    void fehlerBeimSpeichernWirdZumHinweis() {
+        when(connector.synchronize(any(), any(), any())).thenReturn(new SyncResult(List.of(), List.of(), null));
+        doThrow(new IllegalStateException("Die PIN ließ sich nicht im Schlüsselbund speichern."))
+                .when(pinStore).save(anyString(), anyString(), any());
+
+        SyncSummary summary = service.synchronize(access.getId(), new PinEntry("neu".toCharArray(), true), false);
+
+        assertThat(summary.warnings()).singleElement().asString()
+                .contains("nicht im Schlüsselbund speichern").contains("wieder abgefragt");
     }
 }

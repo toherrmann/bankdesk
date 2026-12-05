@@ -20,10 +20,12 @@ public class BankAccessService {
 
     private final BankAccessRepository repository;
     private final BankConnector connector;
+    private final PinService pins;
 
-    public BankAccessService(BankAccessRepository repository, BankConnector connector) {
+    public BankAccessService(BankAccessRepository repository, BankConnector connector, PinService pins) {
         this.repository = repository;
         this.connector = connector;
+        this.pins = pins;
     }
 
     @Transactional(readOnly = true)
@@ -66,6 +68,11 @@ public class BankAccessService {
         }
         BankAccess access = id == null ? new BankAccess()
                 : repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
+        if (id != null && (!bankCode(form).equals(access.getBankCode())
+                || !trim(form.userId()).equals(access.getUserId()))) {
+            // Die gespeicherte PIN gehört zu den alten Zugangsdaten.
+            pins.forgetLater(access.getBankCode(), access.getUserId());
+        }
         access.setName(trim(form.name()));
         access.setBankCode(bankCode(form));
         access.setUserId(trim(form.userId()));
@@ -75,7 +82,7 @@ public class BankAccessService {
         return saved;
     }
 
-    /** Löscht den Zugang samt Konten, Umsätzen, Überweisungsprotokoll und lokalen Bankdaten. */
+    /** Löscht den Zugang samt Konten, Umsätzen, Überweisungsprotokoll, lokalen Bankdaten und gespeicherter PIN. */
     @Transactional
     public void delete(long id) {
         repository.findById(id).ifPresent(access -> {
@@ -83,6 +90,7 @@ public class BankAccessService {
             String userId = access.getUserId();
             repository.deleteWithDependentsById(id);
             connector.deleteLocalData(bankCode, userId);
+            pins.forgetLater(bankCode, userId);
             log.info("Bank-Zugang {} gelöscht.", id);
         });
     }
@@ -98,6 +106,20 @@ public class BankAccessService {
                 .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
         connector.deleteLocalData(access.getBankCode(), access.getUserId());
         log.info("Lokale Bankdaten von Zugang {} zurückgesetzt.", id);
+    }
+
+    /** Kann eine PIN gespeichert werden (Schlüsselbund vorhanden)? */
+    public boolean canStorePin() {
+        return pins.isAvailable();
+    }
+
+    /** Löscht die gespeicherte PIN eines Zugangs (im Hintergrund); beim nächsten Abruf wird sie abgefragt. */
+    @Transactional(readOnly = true)
+    public void forgetPin(long id) {
+        BankAccess access = repository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
+        pins.forgetLater(access.getBankCode(), access.getUserId());
+        log.info("Gespeicherte PIN von Zugang {} wird gelöscht.", id);
     }
 
     private static String bankCode(BankAccessForm form) {

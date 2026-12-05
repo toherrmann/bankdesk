@@ -6,6 +6,7 @@ import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.TransferOrder;
 import de.bankdesk.bank.TransferResult;
 import de.bankdesk.bank.UserCancelledException;
+import de.bankdesk.bank.WrongPinException;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.BankAccess;
@@ -24,7 +25,6 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -49,14 +49,17 @@ public class TransferService {
     private final AccountRepository accountRepository;
     private final TransferRepository transferRepository;
     private final BankConnector connector;
+    private final PinService pins;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     public TransferService(AccountRepository accountRepository, TransferRepository transferRepository,
-                           BankConnector connector, PlatformTransactionManager transactionManager, Clock clock) {
+                           BankConnector connector, PinService pins, PlatformTransactionManager transactionManager,
+                           Clock clock) {
         this.accountRepository = accountRepository;
         this.transferRepository = transferRepository;
         this.connector = connector;
+        this.pins = pins;
         this.tx = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -129,11 +132,14 @@ public class TransferService {
      * aufrufen. Die PIN wird danach überschrieben. Bei Abbruch oder Fehler wird das Protokoll
      * entsprechend gesetzt und die Exception weitergereicht.
      */
-    public TransferOutcome execute(TransferPreview preview, char[] pin) {
+    public TransferOutcome execute(TransferPreview preview, PinEntry entry) {
+        char[] pin = null;
         try {
             Account account = tx.execute(s -> accountRepository.findWithBankAccessById(preview.accountId())
                     .orElseThrow(() -> new IllegalArgumentException("Konto nicht gefunden.")));
             BankAccess access = account.getBankAccess();
+            // Vor dem Protokolleintrag: ohne PIN wird nichts versucht.
+            pin = pins.resolve(access, entry);
             long transferId = tx.execute(s -> createDraft(account, preview));
 
             TransferResult result;
@@ -147,14 +153,18 @@ public class TransferService {
             } catch (UserCancelledException e) {
                 finish(transferId, TransferStatus.ABGEBROCHEN, "Vom Benutzer abgebrochen.");
                 throw e;
+            } catch (WrongPinException e) {
+                finish(transferId, TransferStatus.FEHLGESCHLAGEN, "PIN abgelehnt.");
+                throw pins.rejected(access, entry, e);
             } catch (RuntimeException e) {
                 finish(transferId, TransferStatus.FEHLGESCHLAGEN, e.getMessage());
                 throw e;
             }
             finish(transferId, TransferStatus.GESENDET, result.message());
-            return new TransferOutcome(transferId, TransferStatus.GESENDET, result.message());
+            String pinWarning = pins.accepted(access, entry, pin);
+            return new TransferOutcome(transferId, TransferStatus.GESENDET, result.message(), pinWarning);
         } finally {
-            Arrays.fill(pin, '\0');
+            PinService.wipe(entry, pin);
         }
     }
 

@@ -1,6 +1,8 @@
 package de.bankdesk.ui;
 
+import de.bankdesk.service.PinEntry;
 import javafx.fxml.FXML;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
@@ -15,8 +17,8 @@ import org.springframework.stereotype.Component;
 import java.util.Optional;
 
 /**
- * Controller für {@code fxml/pin-dialog.fxml}. Die PIN wird nur als char[] an den Aufrufer
- * gegeben und nirgends gespeichert. Hinweis: Das {@link PasswordField} hält den Text intern
+ * Controller für {@code fxml/pin-dialog.fxml}. Die PIN geht als char[] an den Aufrufer, zusammen mit
+ * der Wahl „PIN speichern“ (gespeichert wird erst, wenn die Bank sie angenommen hat). Hinweis: Das {@link PasswordField} hält den Text intern
  * als String, ein vollständiges Überschreiben im Speicher ist damit nicht garantiert. Das gilt
  * ebenso für das sichtbare {@link TextField}, das sich per "Auge" einblenden lässt; beide Felder
  * teilen sich denselben Text und werden beim Schließen geleert. Vorgabe ist immer verdeckt.
@@ -32,8 +34,10 @@ public class PinDialogController {
     @FXML private FontIcon showPinIcon;
     @FXML private Tooltip showPinTooltip;
     @FXML private Label errorLabel;
+    @FXML private CheckBox savePinBox;
+    @FXML private Label storageHint;
 
-    private char[] pin;
+    private PinEntry entry;
 
     @FXML
     private void initialize() {
@@ -43,23 +47,39 @@ public class PinDialogController {
 
     /** @param accessLabel Bezeichnung des Zugangs, z. B. "Hausbank · BLZ 100 000 00" */
     void init(String accessLabel) {
-        this.accessLabel.setText(accessLabel);
+        init(accessLabel, null, false);
     }
 
-    Optional<char[]> getPin() {
-        return Optional.ofNullable(pin);
+    /**
+     * @param hint    Hinweis über der Eingabe, z. B. dass die gespeicherte PIN abgelehnt wurde, oder {@code null}
+     * @param canSave Schlüsselbund vorhanden: Auswahl „PIN speichern“ zeigen (Vorgabe an)
+     */
+    void init(String accessLabel, String hint, boolean canSave) {
+        this.accessLabel.setText(accessLabel);
+        if (hint != null && !hint.isBlank()) {
+            showError(hint);
+        }
+        savePinBox.setSelected(canSave);
+        savePinBox.setVisible(canSave);
+        savePinBox.setManaged(canSave);
+        storageHint.setText(canSave
+                ? "Gespeichert wird die PIN nur im Schlüsselbund des Systems und erst, wenn die Bank sie "
+                        + "angenommen hat. Die TAN wird nie gespeichert."
+                : "Die PIN bleibt nur im Arbeitsspeicher und wird nicht gespeichert.");
+    }
+
+    Optional<PinEntry> getEntry() {
+        return Optional.ofNullable(entry);
     }
 
     @FXML
     private void onConfirm() {
         String text = pinField.getText();
         if (text == null || text.isEmpty()) {
-            errorLabel.setText("Bitte die PIN eingeben.");
-            errorLabel.setVisible(true);
-            errorLabel.setManaged(true);
+            showError("Bitte die PIN eingeben.");
             return;
         }
-        pin = text.toCharArray();
+        entry = new PinEntry(text.toCharArray(), savePinBox.isSelected());
         pinField.clear();
         close();
     }
@@ -82,6 +102,12 @@ public class PinDialogController {
         showPinTooltip.setText(show ? "PIN verbergen" : "PIN anzeigen");
         active.requestFocus();
         active.positionCaret(active.getText() == null ? 0 : active.getText().length());
+    }
+
+    private void showError(String text) {
+        errorLabel.setText(text);
+        errorLabel.setVisible(true);
+        errorLabel.setManaged(true);
     }
 
     private void close() {

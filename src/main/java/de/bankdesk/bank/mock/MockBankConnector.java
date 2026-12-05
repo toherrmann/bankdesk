@@ -13,6 +13,7 @@ import de.bankdesk.bank.SyncResult.BookingData;
 import de.bankdesk.bank.TransferOrder;
 import de.bankdesk.bank.TransferResult;
 import de.bankdesk.bank.UserCancelledException;
+import de.bankdesk.bank.WrongPinException;
 import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.Ibans;
 import de.speedbanking.iban.IbanBuilder;
@@ -43,7 +44,7 @@ import java.util.Locale;
  *       Daten (zum Testen der Duplikaterkennung), inklusive identischer Buchungen am selben Tag.</li>
  *   <li>Umsätze reichen 400 Tage zurück; ohne Startdatum kommen alle.</li>
  *   <li>Umsätze älter als 90 Tage verlangen eine TAN (wie bei PSD2).</li>
- *   <li>PIN "falsch" wird abgelehnt.</li>
+ *   <li>PIN "falsch" wird abgelehnt ({@link WrongPinException}).</li>
  *   <li>Überweisungen: Empfängerprüfung für {@link #KNOWN_PAYEE_IBAN}, danach immer eine TAN.</li>
  * </ul>
  */
@@ -208,7 +209,7 @@ public class MockBankConnector implements BankConnector {
 
     private static void checkPin(BankLogin login) {
         if (login.pin() == null || login.pin().length == 0 || Arrays.equals(login.pin(), "falsch".toCharArray())) {
-            throw new IllegalStateException("Mock-Bank: PIN abgelehnt.");
+            throw new WrongPinException("Mock-Bank: Die PIN wurde abgelehnt.");
         }
     }
 

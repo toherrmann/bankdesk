@@ -15,3 +15,6 @@ spring:
 bankdesk:
   mock:
     delay-ms: 0
+  # Kein Test spricht den echten Schlüsselbund an.
+  pin-store:
+    enabled: false

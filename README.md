@@ -39,7 +39,10 @@ de.bankdesk
 
 ## Sicherheit
 
-- Zugangsdaten (PIN, TAN) werden nicht gespeichert und nicht geloggt.
+- Die PIN wird nach der ersten korrekten Eingabe im Schlüsselbund des Systems gespeichert (Linux Secret Service,
+  macOS Keychain, Windows Credential Manager), nie in der Datenbank; abwählbar im PIN-Dialog, löschbar unter
+  „Bank-Zugänge“. Lehnt die Bank sie ab, wird sie gelöscht und neu abgefragt. Die TAN wird nie gespeichert.
+  PIN und TAN werden nie geloggt.
 - `data/`, Passport-Dateien und `application-local.properties` stehen in `.gitignore`.
 - Log-Dateien liegen unter `log/` (rotierend, 30 Tage); PIN und TAN werden nie geloggt.
 - Das H2-Passwort kommt aus der Umgebungsvariable `BANKDESK_DB_PASSWORD`. Ist sie nicht gesetzt, fragt BankDesk beim

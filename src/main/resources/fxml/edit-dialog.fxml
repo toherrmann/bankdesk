@@ -54,7 +54,7 @@
             <HBox styleClass="info-box" alignment="TOP_LEFT">
                 <FontIcon iconLiteral="fas-lock"/>
                 <Label styleClass="info-text" wrapText="true" HBox.hgrow="ALWAYS"
-                       text="PIN und TAN werden hier nicht abgefragt und nicht gespeichert."/>
+                       text="PIN und TAN werden hier nicht abgefragt. Die PIN fragt BankDesk beim ersten Abruf ab und speichert sie auf Wunsch im Schlüsselbund des Systems; die TAN nie."/>
             </HBox>
         </VBox>
     </center>

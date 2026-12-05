@@ -85,7 +85,7 @@
 
                         <HBox alignment="TOP_LEFT" styleClass="info-box">
                             <FontIcon iconLiteral="fas-lock" />
-                            <Label styleClass="info-text" text="PIN und TAN werden nie gespeichert. BankDesk fragt sie bei jedem Abruf neu ab." wrapText="true" HBox.hgrow="ALWAYS" />
+                            <Label styleClass="info-text" text="Die PIN wird nach der ersten korrekten Eingabe im Schlüsselbund des Systems gespeichert (abwählbar im PIN-Dialog), nie in der Datenbank. Die TAN wird nie gespeichert." wrapText="true" HBox.hgrow="ALWAYS" />
                         </HBox>
                     </VBox>
 
@@ -104,6 +104,9 @@
             </Button>
             <Button fx:id="editButton" minWidth="-Infinity" onAction="#onEdit" text="Bearbeiten …">
                 <graphic><FontIcon iconLiteral="fas-pen" /></graphic>
+            </Button>
+            <Button fx:id="forgetPinButton" minWidth="-Infinity" onAction="#onForgetPin" text="Gespeicherte PIN löschen">
+                <graphic><FontIcon iconLiteral="fas-key" /></graphic>
             </Button>
             <Button fx:id="resetButton" minWidth="-Infinity" onAction="#onResetLocalData" text="Lokale Daten zurücksetzen …">
                 <graphic><FontIcon iconLiteral="fas-undo" /></graphic>

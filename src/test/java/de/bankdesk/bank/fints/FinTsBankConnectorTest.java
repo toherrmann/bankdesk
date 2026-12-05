@@ -4,6 +4,7 @@ import de.bankdesk.bank.BankEndpoint;
 import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.SyncRequest;
+import de.bankdesk.bank.WrongPinException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.kapott.hbci.status.HBCIRetVal;
@@ -52,7 +53,7 @@ class FinTsBankConnectorTest {
         BankLogin login = new BankLogin("12345678", "kunde", "falsch".toCharArray(), null);
         assertThatThrownBy(() -> connector.synchronize(login, new BankEndpoint("https://fints.example.invalid/fints"),
                 SyncRequest.accountsAndBalances()))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(WrongPinException.class)
                 .hasMessage(FinTsBankConnector.PASSPORT_UNREADABLE)
                 .hasNoCause();
         assertThat(passport).exists();

@@ -7,6 +7,7 @@ import de.bankdesk.bank.SyncRequest;
 import de.bankdesk.bank.SyncResult;
 import de.bankdesk.bank.SyncResult.AccountData;
 import de.bankdesk.bank.SyncResult.BookingData;
+import de.bankdesk.bank.WrongPinException;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.BookingEntry;
@@ -23,7 +24,6 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -47,16 +47,18 @@ public class AccountSyncService {
     private final AccountRepository accountRepository;
     private final BookingRepository bookingRepository;
     private final BankConnector connector;
+    private final PinService pins;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     public AccountSyncService(BankAccessRepository accessRepository, AccountRepository accountRepository,
-                              BookingRepository bookingRepository, BankConnector connector,
+                              BookingRepository bookingRepository, BankConnector connector, PinService pins,
                               PlatformTransactionManager transactionManager, Clock clock) {
         this.accessRepository = accessRepository;
         this.accountRepository = accountRepository;
         this.bookingRepository = bookingRepository;
         this.connector = connector;
+        this.pins = pins;
         this.tx = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -64,27 +66,43 @@ public class AccountSyncService {
     /**
      * Ruft Konten und Salden ab, mit {@code withBookings} zusätzlich die Umsätze aller Konten.
      * Blockiert; nicht im JavaFX-Thread aufrufen. Die PIN wird danach überschrieben.
+     *
+     * @throws PinRequiredException      keine PIN eingegeben und keine gespeichert
+     * @throws de.bankdesk.bank.WrongPinException PIN abgelehnt (eine gespeicherte ist dann gelöscht)
      */
-    public SyncSummary synchronize(long accessId, char[] pin, boolean withBookings) {
+    public SyncSummary synchronize(long accessId, PinEntry entry, boolean withBookings) {
+        char[] pin = null;
         try {
             BankAccess access = tx.execute(s -> accessRepository.findById(accessId)
                     .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden.")));
+            pin = pins.resolve(access, entry);
             SyncRequest request = withBookings
                     ? SyncRequest.withBookings(tx.execute(s -> bookingsSince(accessId)))
                     : SyncRequest.accountsAndBalances();
 
-            SyncResult result = connector.synchronize(
-                    new BankLogin(access.getBankCode(), access.getUserId(), pin, access.getTanMethod()),
-                    new BankEndpoint(access.getFintsUrl()),
-                    request);
+            SyncResult result;
+            try {
+                result = connector.synchronize(
+                        new BankLogin(access.getBankCode(), access.getUserId(), pin, access.getTanMethod()),
+                        new BankEndpoint(access.getFintsUrl()),
+                        request);
+            } catch (WrongPinException e) {
+                throw pins.rejected(access, entry, e);
+            }
+            String pinWarning = pins.accepted(access, entry, pin);
 
             SyncSummary summary = tx.execute(s -> store(accessId, request, result));
+            if (pinWarning != null) {
+                List<String> warnings = new ArrayList<>(summary.warnings());
+                warnings.add(pinWarning);
+                summary = new SyncSummary(summary.accounts(), summary.newAccounts(), summary.newBookings(), warnings);
+            }
             log.info("Abruf für Zugang {}: {} Konten ({} neu), {} neue Umsätze, {} Hinweise.", accessId,
                     summary.accounts(), summary.newAccounts(), summary.newBookings(), summary.warnings().size());
             summary.warnings().forEach(warning -> log.warn("Abruf für Zugang {}: {}", accessId, warning));
             return summary;
         } finally {
-            Arrays.fill(pin, '\0');
+            PinService.wipe(entry, pin);
         }
     }
 

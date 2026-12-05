@@ -43,9 +43,11 @@
                         <tooltip><Tooltip fx:id="showPinTooltip" text="PIN anzeigen"/></tooltip>
                     </ToggleButton>
                 </HBox>
+                <CheckBox fx:id="savePinBox" text="PIN speichern" selected="true"/>
                 <HBox spacing="6" alignment="CENTER_LEFT">
                     <FontIcon iconLiteral="fas-lock" styleClass="info-icon"/>
-                    <Label styleClass="hint" text="Die PIN bleibt nur im Arbeitsspeicher und wird nie gespeichert."/>
+                    <Label fx:id="storageHint" styleClass="hint" wrapText="true"
+                           text="Die PIN bleibt nur im Arbeitsspeicher und wird nicht gespeichert."/>
                 </HBox>
             </VBox>
 
