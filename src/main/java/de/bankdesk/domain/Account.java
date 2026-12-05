@@ -51,6 +51,14 @@ public class Account {
      */
     private boolean bookingHistoryComplete;
 
+    /**
+     * Kontenplan, aus dem die Bezeichnungen der Sachkonten an den Umsätzen kommen; optional.
+     * Löschen des Plans setzt den Bezug zurück (ON DELETE SET NULL in der Datenbank).
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @ToString.Exclude
+    private ChartOfAccounts chartOfAccounts;
+
     @Override
     public boolean equals(Object o) {
         return this == o || (o instanceof Account other && id != null && id.equals(other.getId()));

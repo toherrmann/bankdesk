@@ -3,8 +3,10 @@
 Die Entitäten heißen im Code englisch. Lombok `@Getter`/`@Setter`/`@ToString` (Beziehungen mit `@ToString.Exclude`), `equals`/`hashCode` nur über die ID – **kein `@Data`** auf Entitäten.
 
 - `BankAccess` (Bank-Zugang): Name, BLZ, Benutzerkennung, FinTS-URL, zuletzt genutztes TAN-Verfahren.
-- `Account` (Konto): gehört zu einem `BankAccess`; IBAN (eindeutig je Zugang), BIC, Bezeichnung, Kontoart, Währung, Inhaber, Saldo, Saldo-Stand, letzter Umsatzabruf, Umsatzhistorie vollständig.
-- `BookingEntry` (Umsatz): gehört zu einem `Account`; Buchungsdatum, Valuta, Betrag, Währung, Gegenpartei (Name, IBAN), Verwendungszweck, Kategorie, Bankreferenz, `fingerprint`.
+- `Account` (Konto): gehört zu einem `BankAccess`; IBAN (eindeutig je Zugang), BIC, Bezeichnung, Kontoart, Währung, Inhaber, Saldo, Saldo-Stand, letzter Umsatzabruf, Umsatzhistorie vollständig, Kontenplan (optional; Löschen des Plans setzt ihn per `ON DELETE SET NULL` zurück).
+- `BookingEntry` (Umsatz): gehört zu einem `Account`; Buchungsdatum, Valuta, Betrag, Währung, Gegenpartei (Name, IBAN), Verwendungszweck, Kategorie, Bankreferenz, `fingerprint`, zugeordnetes Sachkonto (`ledgerAccountNumber`, in der Umsatztabelle editierbar, nicht Teil des Fingerprints, bleibt bei erneutem Abruf erhalten).
+- `ChartOfAccounts` (Kontenplan, z. B. SKR03/SKR04/eigener Plan): Name (eindeutig). Mehrere Pläne möglich; welcher gilt, bestimmt das Bankkonto. Löschen über `ChartOfAccountsRepository.deleteWithDependentsById` (Sachkonten per `ON DELETE CASCADE`).
+- `LedgerAccount` (Sachkonto): gehört zu einem `ChartOfAccounts`; Nummer (nur Ziffern, max. 10, eindeutig je Plan), Bezeichnung. Umsätze verweisen per Nummer ohne Fremdschlüssel darauf; die Bezeichnung wird im Plan des Bankkontos nachgeschlagen. Ohne Plan oder bei unbekannter Nummer bleibt sie leer, die Nummer bleibt gespeichert. Eine Pflegeoberfläche gibt es noch nicht; Einträge per SQL.
 - `Transfer` (Überweisungsprotokoll): Status `ENTWURF` → `GESENDET` / `FEHLGESCHLAGEN` / `ABGEBROCHEN`.
 - Wertobjekte/Helfer: IBAN-Prüfung über `de.speedbanking.iban.Iban` (iban-commons), dazu `Ibans` (Eingabe normalisieren, für die Anzeige formatieren), `Amounts` (deutsche Schreibweise lesen/anzeigen). `BookingFilter` (Service-Paket) ist der Umsatzfilter als Record/`Predicate`, angewendet über eine `FilteredList`.
 

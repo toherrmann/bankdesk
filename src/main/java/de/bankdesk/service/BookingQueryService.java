@@ -1,10 +1,18 @@
 package de.bankdesk.service;
 
+import de.bankdesk.domain.Account;
+import de.bankdesk.domain.ChartOfAccounts;
+import de.bankdesk.domain.LedgerAccount;
+import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BookingRepository;
+import de.bankdesk.repo.LedgerAccountRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Liefert die Umsätze eines Kontos. Gefiltert wird in der Oberfläche über {@link BookingFilter}
@@ -15,13 +23,28 @@ import java.util.List;
 public class BookingQueryService {
 
     private final BookingRepository repository;
+    private final AccountRepository accounts;
+    private final LedgerAccountRepository ledgerAccounts;
 
-    public BookingQueryService(BookingRepository repository) {
+    public BookingQueryService(BookingRepository repository, AccountRepository accounts,
+                               LedgerAccountRepository ledgerAccounts) {
         this.repository = repository;
+        this.accounts = accounts;
+        this.ledgerAccounts = ledgerAccounts;
     }
 
-    /** Neueste zuerst. */
+    /**
+     * Neueste zuerst, mit der Bezeichnung des zugeordneten Sachkontos aus dem Kontenplan des Kontos.
+     * Ohne Kontenplan bleiben die Bezeichnungen leer.
+     */
     public List<BookingRow> bookings(long accountId) {
-        return repository.findByAccountIdOrderByBookingDateDescIdDesc(accountId).stream().map(BookingRow::of).toList();
+        Long chartId = accounts.findById(accountId).map(Account::getChartOfAccounts).map(ChartOfAccounts::getId)
+                .orElse(null);
+        Map<String, String> names = chartId == null ? new HashMap<>()
+                : ledgerAccounts.findByChartOfAccountsIdOrderByNumberAsc(chartId).stream()
+                        .collect(Collectors.toMap(LedgerAccount::getNumber, LedgerAccount::getName));
+        return repository.findByAccountIdOrderByBookingDateDescIdDesc(accountId).stream()
+                .map(entry -> BookingRow.of(entry, names.get(entry.getLedgerAccountNumber())))
+                .toList();
     }
 }

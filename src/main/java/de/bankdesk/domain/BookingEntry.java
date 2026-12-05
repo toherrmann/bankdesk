@@ -43,6 +43,9 @@ public class BookingEntry {
     private String bankReference;
     /** Merkmal zur Duplikaterkennung, eindeutig je Konto (siehe {@code BookingFingerprint}). */
     private String fingerprint;
+    /** Zugeordnetes Sachkonto (Nummer aus dem Kontenplan, ohne Fremdschlüssel); nicht Teil des Fingerprints. */
+    @Column(length = 10)
+    private String ledgerAccountNumber;
 
     @Override
     public boolean equals(Object o) {

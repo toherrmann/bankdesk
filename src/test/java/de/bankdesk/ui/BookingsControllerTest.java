@@ -6,10 +6,14 @@ import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessService;
 import de.bankdesk.service.BookingQueryService;
 import de.bankdesk.service.BookingRow;
+import de.bankdesk.service.LedgerAccountService;
+import de.bankdesk.service.ValidationException;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TablePosition;
 import javafx.scene.control.TableView;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
@@ -25,7 +29,10 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(ApplicationExtension.class)
@@ -37,10 +44,11 @@ class BookingsControllerTest {
     private final AccountService accountService = mock(AccountService.class);
     private final BookingQueryService bookingQueryService = mock(BookingQueryService.class);
     private final BankAccessService accessService = mock(BankAccessService.class);
+    private final LedgerAccountService ledgerAccountService = mock(LedgerAccountService.class);
 
     private static BookingRow row(long id, String date, String amount, String counterparty, String purpose) {
         LocalDate day = LocalDate.parse(date);
-        return new BookingRow(id, day, day, new BigDecimal(amount), "EUR", counterparty, null, purpose, null);
+        return new BookingRow(id, day, day, new BigDecimal(amount), "EUR", counterparty, null, purpose, null, null, null);
     }
 
     @Start
@@ -59,7 +67,7 @@ class BookingsControllerTest {
         BankActions actions = mock(BankActions.class);
         when(actions.runningProperty()).thenReturn(new ReadOnlyBooleanWrapper(false).getReadOnlyProperty());
         BookingsController controller = new BookingsController(accessService, accountService, bookingQueryService,
-                actions);
+                ledgerAccountService, actions);
         FxTestSupport.show(stage, "/fxml/bookings.fxml", controller);
         controller.showAccount(7L);
     }
@@ -112,5 +120,58 @@ class BookingsControllerTest {
         robot.clickOn(field).write("100");
         assertThat(robot.lookup("#minAmountField").query().getStyleClass()).doesNotContain("invalid");
         assertThat(table(robot).getItems()).extracting(BookingRow::id).containsExactly(2L, 1L);
+    }
+
+    @Test
+    void spaltenStimmen(FxRobot robot) {
+        assertThat(table(robot).getColumns()).extracting(TableColumn::getText).containsExactly(
+                "Buchung", "Empfänger/ Auftraggeber", "Verwendungszweck", "Betrag", "Konto", "Kontobezeichnung");
+        assertThat(table(robot).isEditable()).isTrue();
+        assertThat(table(robot).getColumns()).filteredOn(TableColumn::isEditable)
+                .extracting(TableColumn::getText).containsExactly("Konto");
+    }
+
+    @Test
+    void sachkontoEingebenSpeichertUndZeigtBezeichnung(FxRobot robot) {
+        BookingRow miete = row(2, "2026-11-03", "-950.00", "Hausverwaltung Schmidt", "Miete");
+        BookingRow updated = new BookingRow(2, miete.bookingDate(), miete.valueDate(), miete.amount(), "EUR",
+                miete.counterparty(), null, miete.purpose(), null, "4210", "Miete (Raumkosten)");
+        when(ledgerAccountService.assign(2L, "4210")).thenReturn(updated);
+
+        commit(robot, 2L, "4210");
+
+        verify(ledgerAccountService).assign(2L, "4210");
+        assertThat(table(robot).getItems()).filteredOn(r -> r.id() == 2L)
+                .extracting(BookingRow::ledgerAccountNumber, BookingRow::ledgerAccountName)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("4210", "Miete (Raumkosten)"));
+        assertThat(table(robot).getItems()).hasSize(3);
+    }
+
+    @Test
+    void ungueltigeKontonummerLaesstZeileUnveraendert(FxRobot robot) {
+        when(ledgerAccountService.assign(anyLong(), anyString()))
+                .thenThrow(new ValidationException(List.of("Die Kontonummer darf nur aus Ziffern bestehen.")));
+
+        commit(robot, 2L, "abc");
+
+        assertThat(table(robot).getItems()).filteredOn(r -> r.id() == 2L)
+                .extracting(BookingRow::ledgerAccountNumber).containsOnlyNulls();
+        robot.interact(() -> robot.lookup(".dialog-pane").tryQuery().ifPresent(
+                pane -> pane.getScene().getWindow().hide()));
+    }
+
+    /** Simuliert das Bestätigen einer Eingabe in der Konto-Zelle. */
+    @SuppressWarnings("unchecked")
+    private void commit(FxRobot robot, long id, String value) {
+        TableView<BookingRow> table = table(robot);
+        TableColumn<BookingRow, String> column = (TableColumn<BookingRow, String>) table.getColumns().get(4);
+        robot.interact(() -> {
+            int index = 0;
+            while (table.getItems().get(index).id() != id) {
+                index++;
+            }
+            column.getOnEditCommit().handle(new TableColumn.CellEditEvent<>(table,
+                    new TablePosition<>(table, index, column), TableColumn.editCommitEvent(), value));
+        });
     }
 }
