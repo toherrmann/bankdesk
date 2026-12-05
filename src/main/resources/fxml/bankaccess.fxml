@@ -85,7 +85,7 @@
 
                         <HBox alignment="TOP_LEFT" styleClass="info-box">
                             <FontIcon iconLiteral="fas-lock" />
-                            <Label styleClass="info-text" text="Die PIN wird nach der ersten korrekten Eingabe im Schlüsselbund des Systems gespeichert (abwählbar im PIN-Dialog), nie in der Datenbank. Die TAN wird nie gespeichert." wrapText="true" HBox.hgrow="ALWAYS" />
+                            <Label styleClass="info-text" text="Die PIN wird nach der ersten korrekten Eingabe im Schlüsselbund des Systems gespeichert (abwählbar im PIN-Dialog), nie in der Datenbank. Die TAN wird nie gespeichert." wrapText="true" HBox.hgrow="ALWAYS" minHeight="-Infinity" />
                         </HBox>
                     </VBox>
 

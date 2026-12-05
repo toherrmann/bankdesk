@@ -5,6 +5,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,6 +14,8 @@ import org.testfx.api.FxRobot;
 import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 import org.testfx.util.WaitForAsyncUtils;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -114,5 +117,19 @@ class PinDialogControllerTest {
         Label error = robot.lookup("#errorLabel").queryAs(Label.class);
         assertThat(error.isVisible()).isTrue();
         assertThat(error.getText()).contains("abgelehnt");
+    }
+
+    /**
+     * Mehrzeilige Hinweise brauchen minHeight = USE_PREF_SIZE, sonst schneidet JavaFX sie im Dialog
+     * nach einer Zeile mit „…“ ab. Headless fällt das nicht auf (andere Schriftmetriken), deshalb wird
+     * die Einstellung selbst geprüft.
+     */
+    @Test
+    void mehrzeiligeHinweiseWerdenNichtAbgeschnitten(FxRobot robot) {
+        for (String id : List.of("#storageHint", "#errorLabel")) {
+            Label label = robot.lookup(id).queryAs(Label.class);
+            assertThat(label.isWrapText()).as(id).isTrue();
+            assertThat(label.getMinHeight()).as(id).isEqualTo(Region.USE_PREF_SIZE);
+        }
     }
 }
