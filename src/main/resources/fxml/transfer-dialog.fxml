@@ -16,6 +16,7 @@
         <URL value="@/css/bankdesk.css"/>
     </stylesheets>
 
+    <!-- Umbrechende Labels: minHeight = USE_PREF_SIZE, sonst bleibt eine Zeile und der Rest wird abgeschnitten. -->
     <center>
         <StackPane>
             <!-- Schritt 1: Eingabe -->
@@ -63,7 +64,7 @@
                     <Label fx:id="purposeHint" styleClass="hint" text="0 / 140 Zeichen"/>
                 </VBox>
 
-                <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" visible="false" managed="false"/>
+                <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" minHeight="-Infinity" visible="false" managed="false"/>
             </VBox>
 
             <!-- Schritt 2: Bestätigungsansicht -->
@@ -82,7 +83,7 @@
                     <Label fx:id="confirmAmount" styleClass="confirm-amount" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
 
                     <Label text="Empfänger" styleClass="field-label" GridPane.rowIndex="1"/>
-                    <Label fx:id="confirmRecipient" styleClass="confirm-value" wrapText="true" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+                    <Label fx:id="confirmRecipient" styleClass="confirm-value" wrapText="true" minHeight="-Infinity" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
 
                     <Label text="IBAN" styleClass="field-label" GridPane.rowIndex="2"/>
                     <Label fx:id="confirmIban" styleClass="confirm-value" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
@@ -91,18 +92,18 @@
                     <Label fx:id="confirmBic" styleClass="confirm-value" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
 
                     <Label text="Verwendungszweck" styleClass="field-label" GridPane.rowIndex="4"/>
-                    <Label fx:id="confirmPurpose" styleClass="confirm-value" wrapText="true" GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+                    <Label fx:id="confirmPurpose" styleClass="confirm-value" wrapText="true" minHeight="-Infinity" GridPane.columnIndex="1" GridPane.rowIndex="4"/>
 
                     <Label text="Ausführung" styleClass="field-label" GridPane.rowIndex="5"/>
                     <Label fx:id="confirmDate" styleClass="confirm-value" GridPane.columnIndex="1" GridPane.rowIndex="5"/>
 
                     <Label text="Von Konto" styleClass="field-label" GridPane.rowIndex="6"/>
-                    <Label fx:id="confirmSource" styleClass="confirm-value" wrapText="true" GridPane.columnIndex="1" GridPane.rowIndex="6"/>
+                    <Label fx:id="confirmSource" styleClass="confirm-value" wrapText="true" minHeight="-Infinity" GridPane.columnIndex="1" GridPane.rowIndex="6"/>
                 </GridPane>
 
                 <HBox styleClass="info-box" alignment="TOP_LEFT">
                     <FontIcon iconLiteral="fas-lock"/>
-                    <Label styleClass="info-text" wrapText="true" HBox.hgrow="ALWAYS"
+                    <Label styleClass="info-text" wrapText="true" minHeight="-Infinity" HBox.hgrow="ALWAYS"
                            text="Bitte alle Angaben prüfen. Danach fragt BankDesk die PIN ab; die Bank prüft den Empfängernamen und verlangt eine TAN."/>
                 </HBox>
             </VBox>
