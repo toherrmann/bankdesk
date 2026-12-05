@@ -21,6 +21,7 @@
         </HBox>
     </top>
 
+    <!-- Umbrechende Labels: minHeight = USE_PREF_SIZE, sonst bleibt eine Zeile und der Rest wird abgeschnitten. -->
     <center>
         <VBox spacing="16">
             <padding>
@@ -28,14 +29,14 @@
             </padding>
 
             <!-- Hinweistext der Bank (Challenge) -->
-            <Label fx:id="challengeLabel" wrapText="true" styleClass="info-text"/>
+            <Label fx:id="challengeLabel" wrapText="true" minHeight="-Infinity" styleClass="info-text"/>
 
             <VBox spacing="6">
                 <Label text="TAN" styleClass="field-label-strong"/>
                 <TextField fx:id="tanField"/>
             </VBox>
 
-            <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" visible="false" managed="false"/>
+            <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" minHeight="-Infinity" visible="false" managed="false"/>
         </VBox>
     </center>
 

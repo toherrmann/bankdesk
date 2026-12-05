@@ -12,6 +12,7 @@ import de.bankdesk.bank.SyncResult.BookingData;
 import de.bankdesk.bank.TransferOrder;
 import de.bankdesk.bank.TransferResult;
 import de.bankdesk.bank.UserCancelledException;
+import de.bankdesk.bank.WrongPinException;
 import org.kapott.hbci.GV.HBCIJob;
 import org.kapott.hbci.GV_Result.GVRKUms;
 import org.kapott.hbci.GV_Result.GVRSaldoReq;
@@ -251,6 +252,13 @@ public class FinTsBankConnector implements BankConnector {
                 log.info("FinTS-Sitzung mit BLZ {} ({}).", login.bankCode(), transfer ? "Überweisung" : "Abruf");
                 handle = new HBCIHandler(HBCIVersion.HBCI_300.getId(), passport);
                 return work.run(handle, passport, callback);
+            } catch (RuntimeException e) {
+                // UNGEPRÜFT (gegen echte Bank): ob WRONG_PIN nur beim Dialogaufbau kommt (dann ist bei
+                // einer Überweisung noch nichts ausgeführt) und die Sitzung danach mit einer Exception endet.
+                if (callback.pinRejected() && !containsWrongPin(e)) {
+                    throw new WrongPinException(PIN_REJECTED);
+                }
+                throw e;
             } finally {
                 if (handle != null) {
                     handle.close(); // schließt auch den Passport
@@ -292,7 +300,7 @@ public class FinTsBankConnector implements BankConnector {
             }
             // Nur der Typ, die Meldungen könnten Dateiinhalte enthalten.
             log.warn("Passport-Datei {} ließ sich nicht öffnen ({}).", file.getName(), e.getClass().getSimpleName());
-            throw new IllegalStateException(PASSPORT_UNREADABLE);
+            throw new WrongPinException(PASSPORT_UNREADABLE);
         }
     }
 
@@ -301,6 +309,19 @@ public class FinTsBankConnector implements BankConnector {
             + "Meist ist die PIN falsch. Bitte die PIN prüfen und es erneut versuchen; bei der Bank wurde "
             + "dabei noch nichts gesendet. Stimmt die PIN sicher (z. B. nach einer PIN-Änderung bei der Bank), "
             + "unter „Bank-Zugänge“ mit „Lokale Daten zurücksetzen“ neu anlegen lassen.";
+
+    /** Meldung, wenn die Bank die PIN abgelehnt hat (für die Oberfläche). */
+    static final String PIN_REJECTED = "Die Bank hat die PIN abgelehnt. Bitte die PIN prüfen; nach mehreren "
+            + "Fehlversuchen sperrt die Bank den Zugang.";
+
+    private static boolean containsWrongPin(Throwable error) {
+        for (Throwable c = error; c != null; c = c.getCause()) {
+            if (c instanceof WrongPinException) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     private static boolean containsCancel(Throwable error) {
         for (Throwable c = error; c != null; c = c.getCause()) {
@@ -348,6 +369,9 @@ public class FinTsBankConnector implements BankConnector {
         for (Throwable c = error; c != null; c = c.getCause()) {
             if (c instanceof UserCancelledException cancelled) {
                 return cancelled;
+            }
+            if (c instanceof WrongPinException wrongPin) {
+                return wrongPin;
             }
         }
         if (error instanceof IllegalStateException state && error.getCause() == null) {

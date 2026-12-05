@@ -1,5 +1,6 @@
 package de.bankdesk.ui;
 
+import de.bankdesk.bank.WrongPinException;
 import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.Ibans;
@@ -7,19 +8,24 @@ import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountSyncService;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessService;
+import de.bankdesk.service.PinEntry;
+import de.bankdesk.service.PinRequiredException;
+import de.bankdesk.service.PinService;
 import de.bankdesk.service.SyncSummary;
 import de.bankdesk.service.TransferOutcome;
 import de.bankdesk.service.TransferPreview;
 import de.bankdesk.service.TransferService;
+import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.stage.Window;
 import org.springframework.stereotype.Component;
 
-import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
- * Bankaufrufe aus der Oberfläche (von mehreren Ansichten genutzt): PIN abfragen, Aufruf über den
+ * Bankaufrufe aus der Oberfläche (von mehreren Ansichten genutzt): gespeicherte PIN nehmen oder abfragen, Aufruf über den
  * {@link BankTaskRunner} im Hintergrund starten, Ergebnis in der Statusleiste melden ({@link StatusInfo}). Läuft im JavaFX-Thread.
  */
 @Component
@@ -63,15 +69,13 @@ public class BankActions {
         if (access == null) {
             return;
         }
-        dialogs.askPin(owner, access).ifPresent(pin -> {
-            String description = withBookings
-                    ? "Umsätze von „" + access.getName() + "“ werden abgerufen …"
-                    : "Konten und Salden von „" + access.getName() + "“ werden abgerufen …";
-            startOrWipe(pin, () -> runner.run(owner, description,
-                    () -> syncService.synchronize(accessId, pin, withBookings),
-                    summary -> report(summary, withBookings),
-                    onFinished));
-        });
+        String description = withBookings
+                ? "Umsätze von „" + access.getName() + "“ werden abgerufen …"
+                : "Konten und Salden von „" + access.getName() + "“ werden abgerufen …";
+        runWithPin(owner, access, description, PinEntry.stored(),
+                pin -> syncService.synchronize(accessId, pin, withBookings),
+                summary -> report(summary, withBookings),
+                onFinished);
     }
 
     /**
@@ -91,12 +95,42 @@ public class BankActions {
         dialogs.transfer(owner, accounts, preselectedAccountId).ifPresent(preview -> {
             AccountView account = accounts.stream().filter(a -> a.id() == preview.accountId()).findFirst()
                     .orElseThrow();
-            accessService.find(account.accessId()).flatMap(access -> dialogs.askPin(owner, access)).ifPresent(pin ->
-                    startOrWipe(pin, () -> runner.run(owner, "Überweisung wird gesendet …",
-                            () -> transferService.execute(preview, pin),
+            accessService.find(account.accessId()).ifPresent(access ->
+                    runWithPin(owner, access, "Überweisung wird gesendet …", PinEntry.stored(),
+                            pin -> transferService.execute(preview, pin),
                             outcome -> statusInfo.show("Überweisung gesendet", describe(preview, outcome)),
-                            onFinished)));
+                            onFinished));
         });
+    }
+
+    /** Löscht die gespeicherte PIN eines Zugangs; beim nächsten Bankaufruf wird sie abgefragt. */
+    public void forgetPin(BankAccess access) {
+        accessService.forgetPin(access.getId());
+        statusInfo.show("PIN gelöscht", "Die gespeicherte PIN von „" + access.getName()
+                + "“ wird gelöscht. Beim nächsten Abruf fragt BankDesk sie wieder ab.");
+    }
+
+    /**
+     * Startet einen Bankaufruf, zuerst mit der gespeicherten PIN. Fehlt sie oder lehnt die Bank die
+     * PIN ab, erscheint der PIN-Dialog (mit Hinweis auf die Ablehnung), danach startet derselbe Aufruf
+     * mit der eingegebenen PIN. Eine abgelehnte PIN wird nie ohne neue Eingabe erneut gesendet.
+     */
+    private <T> void runWithPin(Window owner, BankAccess access, String description, PinEntry pin,
+                                Function<PinEntry, T> work, Consumer<T> onSuccess, Runnable onFinished) {
+        if (runner.isRunning()) {
+            PinService.wipe(pin);
+            return;
+        }
+        runner.run(owner, description, () -> work.apply(pin), onSuccess, error -> {
+            if (!(error instanceof PinRequiredException) && !(error instanceof WrongPinException)) {
+                return false;
+            }
+            String hint = error instanceof WrongPinException ? error.getMessage() : null;
+            Platform.runLater(() -> dialogs.askPin(owner, access, hint, accessService.canStorePin()).ifPresentOrElse(
+                    entered -> runWithPin(owner, access, description, entered, work, onSuccess, onFinished),
+                    runner::markCancelled));
+            return true;
+        }, onFinished);
     }
 
     /** Ergebnis eines Abrufs in der Statusleiste; mit Warnungen hervorgehoben. */
@@ -107,15 +141,6 @@ public class BankActions {
         } else {
             statusInfo.warn("Abruf abgeschlossen", text);
         }
-    }
-
-    /** Startet den Aufruf; läuft schon einer, wird die PIN sofort überschrieben. */
-    private void startOrWipe(char[] pin, Runnable start) {
-        if (runner.isRunning()) {
-            Arrays.fill(pin, '\0');
-            return;
-        }
-        start.run();
     }
 
     static String describe(SyncSummary summary, boolean withBookings) {
@@ -138,6 +163,7 @@ public class BankActions {
     private static String describe(TransferPreview preview, TransferOutcome outcome) {
         return Amounts.format(preview.amount(), preview.currency()) + " an " + preview.recipientName()
                 + " (" + Ibans.format(preview.recipientIban()) + ")."
-                + (outcome.message() == null || outcome.message().isBlank() ? "" : "\n\nBank: " + outcome.message());
+                + (outcome.message() == null || outcome.message().isBlank() ? "" : "\n\nBank: " + outcome.message())
+                + (outcome.pinWarning() == null ? "" : "\n\n" + outcome.pinWarning());
     }
 }

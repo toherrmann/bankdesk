@@ -25,7 +25,8 @@ import static org.mockito.Mockito.when;
 
 /** Abruf über die Mock-Bank bis in die Datenbank: weitere Abrufe dürfen nichts doppelt speichern. */
 @DataJpaTest
-@Import({AccountSyncService.class, AccountService.class, MockBankConnector.class, FixedClockConfig.class})
+@Import({AccountSyncService.class, AccountService.class, PinService.class, MockBankConnector.class,
+        FixedClockConfig.class})
 class MockSyncIntegrationTest {
 
     @Autowired private AccountSyncService service;
@@ -34,15 +35,16 @@ class MockSyncIntegrationTest {
     @Autowired private AccountRepository accountRepository;
     @Autowired private BookingRepository bookingRepository;
     @MockitoBean private BankInteraction interaction;
+    @MockitoBean private PinStore pinStore;
 
     @Test
     void zweiterAbrufSpeichertKeineDuplikate() {
         BankAccess access = accessRepository.save(TestData.access("Mockbank"));
         when(interaction.askTan(anyString())).thenReturn(Optional.of("123456"));
 
-        SyncSummary first = service.synchronize(access.getId(), "1234".toCharArray(), true);
+        SyncSummary first = service.synchronize(access.getId(), new PinEntry("1234".toCharArray(), false), true);
         long stored = bookingRepository.count();
-        SyncSummary second = service.synchronize(access.getId(), "1234".toCharArray(), true);
+        SyncSummary second = service.synchronize(access.getId(), new PinEntry("1234".toCharArray(), false), true);
 
         assertThat(first.accounts()).isEqualTo(2);
         assertThat(first.newBookings()).isPositive().isEqualTo((int) stored);
@@ -59,7 +61,7 @@ class MockSyncIntegrationTest {
     void nachholabrufFuerAlteKontenSpeichertKeineDuplikate() {
         BankAccess access = accessRepository.save(TestData.access("Mockbank"));
         when(interaction.askTan(anyString())).thenReturn(Optional.of("123456"));
-        service.synchronize(access.getId(), "1234".toCharArray(), true);
+        service.synchronize(access.getId(), new PinEntry("1234".toCharArray(), false), true);
         long all = bookingRepository.count();
         // Zustand wie nach dem früheren 90-Tage-Abruf: ältere Umsätze fehlen, Historie unvollständig.
         bookingRepository.deleteAll(bookingRepository.findAll().stream()
@@ -70,7 +72,7 @@ class MockSyncIntegrationTest {
         }
         long recent = bookingRepository.count();
 
-        SyncSummary backfill = service.synchronize(access.getId(), "1234".toCharArray(), true);
+        SyncSummary backfill = service.synchronize(access.getId(), new PinEntry("1234".toCharArray(), false), true);
 
         assertThat(recent).isLessThan(all);
         assertThat(backfill.newBookings()).isEqualTo((int) (all - recent));

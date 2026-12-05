@@ -10,6 +10,7 @@ import de.bankdesk.bank.SyncResult.AccountData;
 import de.bankdesk.bank.SyncResult.BookingData;
 import de.bankdesk.bank.TransferOrder;
 import de.bankdesk.bank.UserCancelledException;
+import de.bankdesk.bank.WrongPinException;
 import de.bankdesk.domain.Ibans;
 import org.junit.jupiter.api.Test;
 
@@ -136,8 +137,11 @@ class MockBankConnectorTest {
     void lehntPinFalschAb() {
         BankLogin wrong = new BankLogin("12345678", "kunde", "falsch".toCharArray(), null);
         assertThatThrownBy(() -> connector.synchronize(wrong, ENDPOINT, SyncRequest.accountsAndBalances()))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(WrongPinException.class)
                 .hasMessageContaining("PIN");
+        assertThatThrownBy(() -> connector.transfer(wrong, ENDPOINT, order("Max", "DE89370400440532013000")))
+                .isInstanceOf(WrongPinException.class);
+        assertThat(interaction.tanRequests).isEmpty();
     }
 
     private static TransferOrder order(String name, String iban) {

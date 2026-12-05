@@ -6,6 +6,7 @@ import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessForm;
+import de.bankdesk.service.PinEntry;
 import de.bankdesk.service.TransferPreview;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -49,15 +50,20 @@ public class DialogService {
         return controller.getResult();
     }
 
-    /** Fragt die PIN ab. Leer = abgebrochen. Der Aufrufer muss das Array nach Gebrauch überschreiben. */
-    public Optional<char[]> askPin(Window owner, BankAccess access) {
+    /**
+     * Fragt die PIN ab. Leer = abgebrochen. Der Aufrufer muss das Array nach Gebrauch überschreiben.
+     *
+     * @param hint    Hinweis im Dialog (z. B. „PIN abgelehnt“) oder {@code null}
+     * @param canSave Auswahl „PIN speichern“ anbieten
+     */
+    public Optional<PinEntry> askPin(Window owner, BankAccess access, String hint, boolean canSave) {
         FXMLLoader loader = loader("/fxml/pin-dialog.fxml");
         Parent root = load(loader);
         PinDialogController controller = loader.getController();
-        controller.init(access.getName() + " · BLZ " + access.getFormattedBankCode());
+        controller.init(access.getName() + " · BLZ " + access.getFormattedBankCode(), hint, canSave);
 
         showAndWait(owner, root, "PIN-Abfrage");
-        return controller.getPin();
+        return controller.getEntry();
     }
 
     /** Fragt eine TAN ab. Leer = abgebrochen. */

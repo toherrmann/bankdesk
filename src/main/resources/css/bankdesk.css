@@ -180,6 +180,9 @@
 .text-field.readonly { -fx-background-color: -bd-sand-light; -fx-border-color: -bd-line; }
 .text-field.invalid, .text-field.invalid:focused { -fx-border-color: -bd-red; -fx-border-width: 2; }
 .combo-box, .date-picker { -fx-background-radius: 4; }
+/* Kalender: Monat und Jahr weiß auf dunklem Blau (Modena: Grau, zu wenig Kontrast) */
+.date-picker-popup > .month-year-pane { -fx-background-color: -bd-blue-dark; }
+.date-picker-popup > * > .spinner > .spinner-label { -fx-text-fill: white; -fx-font-weight: bold; }
 .filter-pane .text-field.invalid { -fx-border-color: #FFB4AB; -fx-border-width: 3; }
 
 /* ---------- Hinweisbox ---------- */

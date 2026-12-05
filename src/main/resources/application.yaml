@@ -41,6 +41,11 @@ logging:
   level:
     root: INFO
     de.bankdesk: INFO
+    # Schlüsselbund (java-keyring, Secret Service über D-Bus): Meldungen können Eintragsnamen mit der
+    # Benutzerkennung enthalten; nur Warnungen und Fehler.
+    com.github.javakeyring: WARN
+    de.swiesend: WARN
+    org.freedesktop: WARN
 
 # Bankanbindung: ohne Profil "fints" läuft die Mock-Bank (Testdaten).
 bankdesk:

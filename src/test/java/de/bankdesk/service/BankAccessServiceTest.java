@@ -13,6 +13,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 @DataJpaTest
@@ -23,6 +25,7 @@ class BankAccessServiceTest {
     @Autowired private BankAccessRepository accessRepository;
     @Autowired private AccountRepository accountRepository;
     @MockitoBean private BankConnector connector;
+    @MockitoBean private PinService pins;
 
     private static BankAccessForm validForm() {
         return new BankAccessForm(" Testbank ", "123 456 78", " kunde1 ", " https://fints.example.invalid/fints ");
@@ -71,6 +74,27 @@ class BankAccessServiceTest {
         assertThat(loaded.getName()).isEqualTo("Neu");
         assertThat(loaded.getBankCode()).isEqualTo("87654321");
         assertThat(accessRepository.count()).isEqualTo(1);
+        // Die gespeicherte PIN gehörte zu den alten Zugangsdaten.
+        verify(pins).forgetLater("12345678", "kunde1");
+    }
+
+    @Test
+    void behaeltDieGespeichertePinWennNurDerNameSichAendert() {
+        BankAccess saved = service.save(null, validForm());
+
+        service.save(saved.getId(), new BankAccessForm("Neu", "12345678", "kunde1", "https://neu.example.invalid"));
+
+        verify(pins, never()).forgetLater(anyString(), anyString());
+    }
+
+    @Test
+    void loeschtDieGespeichertePinAufWunsch() {
+        BankAccess saved = service.save(null, validForm());
+
+        service.forgetPin(saved.getId());
+
+        verify(pins).forgetLater("12345678", "kunde1");
+        assertThat(accessRepository.count()).isEqualTo(1);
     }
 
     @Test
@@ -84,6 +108,7 @@ class BankAccessServiceTest {
         assertThat(accessRepository.count()).isZero();
         assertThat(accountRepository.count()).isZero();
         verify(connector).deleteLocalData("12345678", "kunde1");
+        verify(pins).forgetLater("12345678", "kunde1");
     }
 
     @Test

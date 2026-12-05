@@ -1,5 +1,7 @@
 package de.bankdesk.service;
 
+import java.util.Optional;
+import de.bankdesk.bank.WrongPinException;
 import de.bankdesk.TestData;
 import de.bankdesk.bank.BankConnector;
 import de.bankdesk.bank.TransferOrder;
@@ -21,6 +23,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static de.bankdesk.TestData.IBAN_GIRO;
 import static de.bankdesk.service.FixedClockConfig.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,7 +35,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest
-@Import({TransferService.class, FixedClockConfig.class})
+@Import({TransferService.class, PinService.class, FixedClockConfig.class})
 class TransferServiceTest {
 
     private static final String RECIPIENT_IBAN = "DE89 3704 0044 0532 0130 00";
@@ -40,6 +45,7 @@ class TransferServiceTest {
     @Autowired private AccountRepository accountRepository;
     @Autowired private TransferRepository transferRepository;
     @MockitoBean private BankConnector connector;
+    @MockitoBean private PinStore pinStore;
 
     private Account account;
 
@@ -142,7 +148,7 @@ class TransferServiceTest {
         });
         char[] pin = "geheim".toCharArray();
 
-        TransferOutcome outcome = service.execute(service.prepare(validForm()), pin);
+        TransferOutcome outcome = service.execute(service.prepare(validForm()), new PinEntry(pin, false));
 
         assertThat(outcome.status()).isEqualTo(TransferStatus.GESENDET);
         assertThat(outcome.message()).isEqualTo("Auftrag ausgeführt.");
@@ -163,7 +169,7 @@ class TransferServiceTest {
         char[] pin = "geheim".toCharArray();
         TransferPreview preview = service.prepare(validForm());
 
-        assertThatThrownBy(() -> service.execute(preview, pin)).isInstanceOf(UserCancelledException.class);
+        assertThatThrownBy(() -> service.execute(preview, new PinEntry(pin, false))).isInstanceOf(UserCancelledException.class);
 
         assertThat(pin).containsOnly('\0');
         assertThat(transferRepository.findAll()).singleElement()
@@ -175,7 +181,7 @@ class TransferServiceTest {
         when(connector.transfer(any(), any(), any())).thenThrow(new IllegalStateException("Deckung fehlt"));
         TransferPreview preview = service.prepare(validForm());
 
-        assertThatThrownBy(() -> service.execute(preview, "1".toCharArray()))
+        assertThatThrownBy(() -> service.execute(preview, new PinEntry("1".toCharArray(), false)))
                 .hasMessageContaining("Deckung fehlt");
 
         Transfer stored = transferRepository.findAll().getFirst();
@@ -189,5 +195,46 @@ class TransferServiceTest {
 
         assertThat(transferRepository.count()).isZero();
         verifyNoInteractions(connector);
+    }
+
+    // ---- gespeicherte PIN ----------------------------------------------------------------
+
+    @Test
+    void ohneGespeichertePinWirdNichtsProtokolliert() {
+        when(pinStore.load(anyString(), anyString())).thenReturn(Optional.empty());
+        TransferPreview preview = service.prepare(validForm());
+
+        assertThatThrownBy(() -> service.execute(preview, PinEntry.stored()))
+                .isInstanceOf(PinRequiredException.class);
+
+        verifyNoInteractions(connector);
+        assertThat(transferRepository.count()).isZero();
+    }
+
+    @Test
+    void abgelehntePinWirdProtokolliertUndGeloescht() {
+        when(pinStore.load(anyString(), anyString())).thenReturn(Optional.of("alt".toCharArray()));
+        when(connector.transfer(any(), any(), any())).thenThrow(new WrongPinException("Bank: PIN falsch."));
+        TransferPreview preview = service.prepare(validForm());
+
+        assertThatThrownBy(() -> service.execute(preview, PinEntry.stored()))
+                .isInstanceOf(WrongPinException.class)
+                .hasMessageContaining("gespeicherte PIN wurde abgelehnt");
+
+        verify(pinStore).delete(TestData.BLZ, "testuser");
+        Transfer stored = transferRepository.findAll().getFirst();
+        assertThat(stored.getStatus()).isEqualTo(TransferStatus.FEHLGESCHLAGEN);
+        assertThat(stored.getBankMessage()).isEqualTo("PIN abgelehnt.");
+    }
+
+    @Test
+    void speichertDiePinNachGesendeterUeberweisung() {
+        when(connector.transfer(any(), any(), any())).thenReturn(new TransferResult("Auftrag ausgeführt.", null));
+
+        TransferOutcome outcome = service.execute(service.prepare(validForm()),
+                new PinEntry("neu".toCharArray(), true));
+
+        verify(pinStore).save(eq(TestData.BLZ), eq("testuser"), any());
+        assertThat(outcome.pinWarning()).isNull();
     }
 }

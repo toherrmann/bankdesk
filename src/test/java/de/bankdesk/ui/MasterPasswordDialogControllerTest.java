@@ -3,6 +3,7 @@ package de.bankdesk.ui;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
+import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -121,5 +122,19 @@ class MasterPasswordDialogControllerTest {
         assertThat(cancelled).isTrue();
         assertThat(submitted).isEmpty();
         assertThat(stage.isShowing()).isTrue(); // Schließen übernimmt der Aufrufer (FxApplication)
+    }
+
+    /**
+     * Mehrzeilige Hinweise brauchen minHeight = USE_PREF_SIZE, sonst schneidet JavaFX sie im Dialog
+     * nach einer Zeile mit „…“ ab. Headless fällt das nicht auf (andere Schriftmetriken), deshalb wird
+     * die Einstellung selbst geprüft.
+     */
+    @Test
+    void mehrzeiligeHinweiseWerdenNichtAbgeschnitten(FxRobot robot) {
+        for (String id : List.of("#repeatHint", "#storageHint", "#errorLabel")) {
+            Label label = robot.lookup(id).queryAs(Label.class);
+            assertThat(label.isWrapText()).as(id).isTrue();
+            assertThat(label.getMinHeight()).as(id).isEqualTo(Region.USE_PREF_SIZE);
+        }
     }
 }

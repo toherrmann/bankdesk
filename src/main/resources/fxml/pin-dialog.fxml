@@ -43,13 +43,18 @@
                         <tooltip><Tooltip fx:id="showPinTooltip" text="PIN anzeigen"/></tooltip>
                     </ToggleButton>
                 </HBox>
-                <HBox spacing="6" alignment="CENTER_LEFT">
+                <CheckBox fx:id="savePinBox" text="PIN speichern" selected="true"/>
+                <!-- Mehrzeilige Texte: minHeight = USE_PREF_SIZE, sonst bleibt eine Zeile und der Rest wird abgeschnitten. -->
+                <HBox spacing="6" alignment="TOP_LEFT">
                     <FontIcon iconLiteral="fas-lock" styleClass="info-icon"/>
-                    <Label styleClass="hint" text="Die PIN bleibt nur im Arbeitsspeicher und wird nie gespeichert."/>
+                    <Label fx:id="storageHint" styleClass="hint" wrapText="true" HBox.hgrow="ALWAYS"
+                           maxWidth="Infinity" minHeight="-Infinity"
+                           text="Die PIN bleibt nur im Arbeitsspeicher und wird nicht gespeichert."/>
                 </HBox>
             </VBox>
 
-            <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" visible="false" managed="false"/>
+            <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"
+                   visible="false" managed="false"/>
         </VBox>
     </center>
 

@@ -4,6 +4,7 @@ import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.PayeeCheck;
 import de.bankdesk.bank.UserCancelledException;
+import de.bankdesk.bank.WrongPinException;
 import org.junit.jupiter.api.Test;
 import org.kapott.hbci.callback.HBCICallback;
 
@@ -107,5 +108,18 @@ class BankDeskHbciCallbackTest {
         assertThat(BankDeskHbciCallback.shouldLog("could not insert the following user-defined data into message: "
                 + "DialogInitSCA.ProcPrep.prodName=TESTPRODUKT", 2)).isFalse();
         assertThat(BankDeskHbciCallback.shouldLog(null, 2)).isFalse();
+    }
+
+    @Test
+    void sendetEineAbgelehntePinNieEinZweitesMal() {
+        BankDeskHbciCallback callback = callback(null, false);
+        assertThat(call(callback, HBCICallback.NEED_PT_PIN, "")).isEqualTo("pin");
+
+        call(callback, HBCICallback.WRONG_PIN, "");
+
+        assertThat(callback.pinRejected()).isTrue();
+        assertThatThrownBy(() -> call(callback, HBCICallback.NEED_PT_PIN, ""))
+                .isInstanceOf(WrongPinException.class)
+                .hasMessage(FinTsBankConnector.PIN_REJECTED);
     }
 }

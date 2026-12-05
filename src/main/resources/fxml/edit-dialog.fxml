@@ -21,6 +21,7 @@
         </HBox>
     </top>
 
+    <!-- Umbrechende Labels: minHeight = USE_PREF_SIZE, sonst bleibt eine Zeile und der Rest wird abgeschnitten. -->
     <center>
         <VBox spacing="16">
             <padding>
@@ -35,7 +36,7 @@
             <VBox spacing="6">
                 <Label text="BLZ" styleClass="field-label-strong"/>
                 <TextField fx:id="bankCodeField" promptText="8 Ziffern oder IBAN, z. B. 100 500 00"/>
-                <Label fx:id="bankHint" styleClass="hint" wrapText="true" visible="false" managed="false"/>
+                <Label fx:id="bankHint" styleClass="hint" wrapText="true" minHeight="-Infinity" visible="false" managed="false"/>
             </VBox>
 
             <VBox spacing="6">
@@ -46,15 +47,15 @@
             <VBox spacing="6">
                 <Label text="FinTS-URL" styleClass="field-label-strong"/>
                 <TextField fx:id="fintsUrlField" promptText="https://…"/>
-                <Label text="Adresse des FinTS-Servers deiner Bank (PIN/TAN). Wird anhand der BLZ aus der Bankliste von hbci4j vorgeschlagen – bitte prüfen." styleClass="hint" wrapText="true"/>
+                <Label text="Adresse des FinTS-Servers deiner Bank (PIN/TAN). Wird anhand der BLZ aus der Bankliste von hbci4j vorgeschlagen – bitte prüfen." styleClass="hint" wrapText="true" minHeight="-Infinity"/>
             </VBox>
 
-            <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" visible="false" managed="false"/>
+            <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" minHeight="-Infinity" visible="false" managed="false"/>
 
             <HBox styleClass="info-box" alignment="TOP_LEFT">
                 <FontIcon iconLiteral="fas-lock"/>
-                <Label styleClass="info-text" wrapText="true" HBox.hgrow="ALWAYS"
-                       text="PIN und TAN werden hier nicht abgefragt und nicht gespeichert."/>
+                <Label styleClass="info-text" wrapText="true" HBox.hgrow="ALWAYS" minHeight="-Infinity"
+                       text="PIN und TAN werden hier nicht abgefragt. Die PIN fragt BankDesk beim ersten Abruf ab und speichert sie auf Wunsch im Schlüsselbund des Systems; die TAN nie."/>
             </HBox>
         </VBox>
     </center>

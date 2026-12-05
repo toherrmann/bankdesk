@@ -9,8 +9,8 @@ import lombok.Setter;
 import lombok.ToString;
 
 /**
- * Ein Bank-Zugang (FinTS). Gespeichert werden nur nicht geheime Daten.
- * PIN und TAN werden bewusst nie persistiert.
+ * Ein Bank-Zugang (FinTS). In der Datenbank stehen nur nicht geheime Daten. Die PIN liegt, wenn
+ * überhaupt, im Schlüsselbund des Systems ({@code service.PinStore}); die TAN wird nie gespeichert.
  */
 @Entity
 @Getter
