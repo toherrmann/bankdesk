@@ -62,9 +62,9 @@
     </top>
 
     <center>
-        <SplitPane dividerPositions="0.24">
+        <SplitPane dividerPositions="0.16">
 
-            <TreeView fx:id="accountTree" minWidth="220" />
+            <TreeView fx:id="accountTree" minWidth="150" />
 
             <BorderPane minWidth="600">
                 <top>
@@ -77,11 +77,12 @@
                 <center>
                     <TableView fx:id="bookingTable">
                         <columns>
-                            <TableColumn fx:id="dateColumn" prefWidth="105.0" text="Buchung" />
-                            <TableColumn fx:id="valueDateColumn" prefWidth="105.0" text="Valuta" />
-                            <TableColumn fx:id="counterpartyColumn" prefWidth="220.0" text="Gegenpartei" />
+                            <TableColumn fx:id="dateColumn" prefWidth="110.0" text="Buchung" />
+                            <TableColumn fx:id="counterpartyColumn" prefWidth="220.0" text="Empfänger/ Auftraggeber" />
                             <TableColumn fx:id="purposeColumn" prefWidth="360.0" text="Verwendungszweck" />
                             <TableColumn fx:id="amountColumn" prefWidth="130.0" styleClass="amount-column" text="Betrag" />
+                            <TableColumn fx:id="ledgerNumberColumn" prefWidth="80.0" text="Konto" />
+                            <TableColumn fx:id="ledgerNameColumn" prefWidth="200.0" text="Kontobezeichnung" />
                         </columns>
                         <placeholder>
                             <Label styleClass="muted" text="Keine Umsätze" />

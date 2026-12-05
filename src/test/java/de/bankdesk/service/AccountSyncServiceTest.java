@@ -144,6 +144,20 @@ class AccountSyncServiceTest {
     }
 
     @Test
+    void erneuterAbrufBehaeltZugeordnetesSachkonto() {
+        bankReturns(giro(null, List.of(booking(TODAY.minusDays(1), "-950.00", "Hausverwaltung", "Miete"))));
+        service.synchronize(access.getId(), entered("1234"), true);
+        var entry = bookingRepository.findAll().getFirst();
+        entry.setLedgerAccountNumber("4210");
+        bookingRepository.saveAndFlush(entry);
+
+        service.synchronize(access.getId(), entered("1234"), true);
+
+        assertThat(bookingRepository.findAll()).singleElement()
+                .extracting(de.bankdesk.domain.BookingEntry::getLedgerAccountNumber).isEqualTo("4210");
+    }
+
+    @Test
     void gleicheBuchungenAmSelbenTagWerdenBeideGespeichert() {
         LocalDate day = TODAY.minusDays(2);
         List<BookingData> bookings = List.of(

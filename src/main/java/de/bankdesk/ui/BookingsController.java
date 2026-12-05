@@ -11,6 +11,8 @@ import de.bankdesk.service.BookingFilter.Direction;
 import de.bankdesk.service.BookingQueryService;
 import de.bankdesk.service.BookingRow;
 import de.bankdesk.service.BookingTotals;
+import de.bankdesk.service.LedgerAccountService;
+import de.bankdesk.service.ValidationException;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -18,7 +20,9 @@ import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
 import javafx.fxml.FXML;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
@@ -28,6 +32,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.control.cell.TextFieldTableCell;
 import javafx.stage.Window;
 import javafx.util.converter.LocalDateStringConverter;
 import org.springframework.stereotype.Component;
@@ -50,6 +55,7 @@ public class BookingsController {
     private final BankAccessService accessService;
     private final AccountService accountService;
     private final BookingQueryService bookingQueryService;
+    private final LedgerAccountService ledgerAccountService;
     private final BankActions actions;
 
     private final ObservableList<BookingRow> bookings = FXCollections.observableArrayList();
@@ -74,17 +80,20 @@ public class BookingsController {
 
     @FXML private TableView<BookingRow> bookingTable;
     @FXML private TableColumn<BookingRow, LocalDate> dateColumn;
-    @FXML private TableColumn<BookingRow, LocalDate> valueDateColumn;
     @FXML private TableColumn<BookingRow, String> counterpartyColumn;
     @FXML private TableColumn<BookingRow, String> purposeColumn;
     @FXML private TableColumn<BookingRow, BigDecimal> amountColumn;
+    @FXML private TableColumn<BookingRow, String> ledgerNumberColumn;
+    @FXML private TableColumn<BookingRow, String> ledgerNameColumn;
     @FXML private Label totalsLabel;
 
     public BookingsController(BankAccessService accessService, AccountService accountService,
-                              BookingQueryService bookingQueryService, BankActions actions) {
+                              BookingQueryService bookingQueryService, LedgerAccountService ledgerAccountService,
+                              BankActions actions) {
         this.accessService = accessService;
         this.accountService = accountService;
         this.bookingQueryService = bookingQueryService;
+        this.ledgerAccountService = ledgerAccountService;
         this.actions = actions;
     }
 
@@ -121,12 +130,18 @@ public class BookingsController {
 
         dateColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().bookingDate()));
         dateColumn.setCellFactory(c -> dateCell());
-        valueDateColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().valueDate()));
-        valueDateColumn.setCellFactory(c -> dateCell());
         counterpartyColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().counterparty()));
         purposeColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().purpose()));
         amountColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().amount()));
         amountColumn.setCellFactory(c -> new AmountCell<>(BookingRow::currency));
+        ledgerNumberColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().ledgerAccountNumber()));
+        ledgerNumberColumn.setCellFactory(TextFieldTableCell.forTableColumn());
+        ledgerNumberColumn.setOnEditCommit(e -> assignLedgerAccount(e.getRowValue(), e.getNewValue()));
+        ledgerNameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().ledgerAccountName()));
+
+        // Nur die Sachkonto-Spalte ist editierbar.
+        bookingTable.setEditable(true);
+        bookingTable.getColumns().forEach(column -> column.setEditable(column == ledgerNumberColumn));
 
         SortedList<BookingRow> sorted = new SortedList<>(filtered);
         sorted.comparatorProperty().bind(bookingTable.comparatorProperty());
@@ -207,6 +222,24 @@ public class BookingsController {
         searchField.clear();
         directionBox.getSelectionModel().select(Direction.ALL);
         applyFilter();
+    }
+
+    /** Speichert das eingegebene Sachkonto und ersetzt die Zeile; ungültige Eingaben werden gemeldet. */
+    private void assignLedgerAccount(BookingRow row, String input) {
+        try {
+            BookingRow updated = ledgerAccountService.assign(row.id(), input);
+            int index = bookings.indexOf(row);
+            if (index >= 0) {
+                bookings.set(index, updated);
+            }
+        } catch (ValidationException e) {
+            bookingTable.refresh();
+            Alert alert = new Alert(Alert.AlertType.ERROR, e.getMessage(), ButtonType.OK);
+            alert.initOwner(window());
+            alert.setTitle("BankDesk");
+            alert.setHeaderText("Ungültige Kontonummer");
+            alert.show();
+        }
     }
 
     private void afterBankCall() {

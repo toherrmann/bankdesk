@@ -18,7 +18,7 @@ class BookingFilterTest {
 
     private static BookingRow row(long id, String date, String amount, String counterparty, String purpose) {
         LocalDate day = LocalDate.parse(date);
-        return new BookingRow(id, day, day, new BigDecimal(amount), "EUR", counterparty, null, purpose, null);
+        return new BookingRow(id, day, day, new BigDecimal(amount), "EUR", counterparty, null, purpose, null, null, null);
     }
 
     private static List<BookingRow> apply(BookingFilter filter) {

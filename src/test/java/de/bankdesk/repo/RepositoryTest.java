@@ -4,6 +4,8 @@ import de.bankdesk.TestData;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.BookingEntry;
+import de.bankdesk.domain.ChartOfAccounts;
+import de.bankdesk.domain.LedgerAccount;
 import de.bankdesk.domain.Transfer;
 import de.bankdesk.domain.TransferStatus;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,8 @@ class RepositoryTest {
     @Autowired private AccountRepository accountRepository;
     @Autowired private BookingRepository bookingRepository;
     @Autowired private TransferRepository transferRepository;
+    @Autowired private LedgerAccountRepository ledgerAccountRepository;
+    @Autowired private ChartOfAccountsRepository chartRepository;
 
     @Test
     void zugaengeWerdenNachNameSortiert() {
@@ -64,6 +68,55 @@ class RepositoryTest {
 
         assertThatThrownBy(() -> accountRepository.saveAndFlush(TestData.account(access, IBAN_GIRO, "Doppelt")))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void sachkontoNummerIstJeKontenplanEindeutig() {
+        ChartOfAccounts skr03 = em.persist(new ChartOfAccounts("SKR03"));
+        ChartOfAccounts skr04 = em.persist(new ChartOfAccounts("SKR04"));
+        ledgerAccountRepository.saveAndFlush(new LedgerAccount(skr03, "4210", "Miete"));
+        ledgerAccountRepository.saveAndFlush(new LedgerAccount(skr04, "4210", "Grundstücksaufwendungen"));
+
+        assertThat(ledgerAccountRepository.findByChartOfAccountsIdAndNumber(skr03.getId(), "4210"))
+                .map(LedgerAccount::getName).contains("Miete");
+        assertThat(ledgerAccountRepository.findByChartOfAccountsIdAndNumber(skr04.getId(), "4210"))
+                .map(LedgerAccount::getName).contains("Grundstücksaufwendungen");
+        assertThatThrownBy(() -> ledgerAccountRepository.saveAndFlush(new LedgerAccount(skr03, "4210", "Doppelt")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void kontenplanNameIstEindeutig() {
+        chartRepository.saveAndFlush(new ChartOfAccounts("SKR03"));
+
+        assertThat(chartRepository.findByName("SKR03")).isPresent();
+        assertThatThrownBy(() -> chartRepository.saveAndFlush(new ChartOfAccounts("SKR03")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void loeschenEinesKontenplansEntferntSachkontenUndLoestDieKontozuordnung() {
+        ChartOfAccounts skr03 = em.persist(new ChartOfAccounts("SKR03"));
+        ChartOfAccounts other = em.persist(new ChartOfAccounts("Privat"));
+        em.persist(new LedgerAccount(skr03, "4210", "Miete"));
+        em.persist(new LedgerAccount(other, "100", "Haushalt"));
+        BankAccess access = em.persist(TestData.access("Bank"));
+        Account account = TestData.account(access, IBAN_GIRO, "Giro");
+        account.setChartOfAccounts(skr03);
+        em.persist(account);
+        BookingEntry booking = TestData.booking(account, LocalDate.of(2026, 11, 3), "-950.00", "a");
+        booking.setLedgerAccountNumber("4210");
+        em.persist(booking);
+        em.flush();
+
+        assertThat(chartRepository.deleteWithDependentsById(skr03.getId())).isEqualTo(1);
+
+        assertThat(chartRepository.findAllByOrderByNameAsc()).extracting(ChartOfAccounts::getName)
+                .containsExactly("Privat");
+        assertThat(ledgerAccountRepository.findAll()).extracting(LedgerAccount::getNumber).containsExactly("100");
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getChartOfAccounts()).isNull();
+        assertThat(bookingRepository.findById(booking.getId()).orElseThrow().getLedgerAccountNumber())
+                .isEqualTo("4210");
     }
 
     @Test
