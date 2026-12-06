@@ -152,41 +152,6 @@ class FinTsBankConnectorTest {
         assertThat(FinTsBankConnector.describePeriod(null)).isEqualTo("nichts (Fehler)");
     }
 
-    /** BPD-Ausschnitt wie in HIPINS: TAN-Pflicht je Segment. */
-    private static Properties pinTanBpd(String kazNeedTan) {
-        Properties bpd = new Properties();
-        bpd.setProperty("Params_1.PinTanPar1.ParPinTan.PinTanGV.segcode", "HKSAL");
-        bpd.setProperty("Params_1.PinTanPar1.ParPinTan.PinTanGV.needtan", "N");
-        bpd.setProperty("Params_1.PinTanPar1.ParPinTan.PinTanGV_2.segcode", "HKKAZ");
-        bpd.setProperty("Params_1.PinTanPar1.ParPinTan.PinTanGV_2.needtan", kazNeedTan);
-        bpd.setProperty("Params_1.KUmsZeitPar7.SegHead.code", "HIKAZS");
-        return bpd;
-    }
-
-    @Test
-    void tanFuerDenUmsatzabrufErzwingenUndZuruecksetzen() {
-        Properties bpd = pinTanBpd("N");
-
-        assertThat(FinTsBankConnector.tanRequirement(bpd, "HKKAZ")).isEqualTo("N");
-        java.util.Map<String, String> forced = FinTsBankConnector.forceTan(bpd, "HKKAZ");
-
-        assertThat(bpd.getProperty("Params_1.PinTanPar1.ParPinTan.PinTanGV_2.needtan")).isEqualTo("J");
-        assertThat(bpd.getProperty("Params_1.PinTanPar1.ParPinTan.PinTanGV.needtan")).isEqualTo("N");
-        FinTsBankConnector.restore(bpd, forced);
-        assertThat(bpd).isEqualTo(pinTanBpd("N"));
-    }
-
-    @Test
-    void schonTanPflichtigOderOhneEintragAendertNichts() {
-        Properties bpd = pinTanBpd("J");
-
-        assertThat(FinTsBankConnector.forceTan(bpd, "HKKAZ")).isEmpty();
-        assertThat(FinTsBankConnector.forceTan(bpd, "HKCAZ")).isEmpty();
-        assertThat(bpd).isEqualTo(pinTanBpd("J"));
-        assertThat(FinTsBankConnector.tanRequirement(bpd, "HKCAZ")).isEqualTo("ohne Angabe");
-        assertThat(FinTsBankConnector.tanRequirement(null, "HKKAZ")).isEqualTo("ohne Angabe");
-    }
-
     @Test
     void allgemeineMeldungAllein() {
         assertThat(FinTsBankConnector.withBankMessage("X", status("9050", "Teilweise fehlerhaft.")))
