@@ -1,0 +1,135 @@
+package de.bankdesk.service;
+
+import de.bankdesk.TestData;
+import de.bankdesk.domain.Account;
+import de.bankdesk.domain.BankAccess;
+import de.bankdesk.domain.BookingEntry;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.context.annotation.Import;
+
+import java.time.LocalDate;
+
+import static de.bankdesk.TestData.IBAN_GIRO;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+@DataJpaTest
+@Import({ChartOfAccountsService.class, AccountService.class, BookingQueryService.class})
+class ChartOfAccountsServiceTest {
+
+    @Autowired private TestEntityManager em;
+    @Autowired private ChartOfAccountsService service;
+    @Autowired private AccountService accountService;
+    @Autowired private BookingQueryService bookingQueryService;
+
+    @Test
+    void legtPlaeneAnUndBenenntSieUm() {
+        long skr04 = service.saveChart(null, " SKR04 ");
+        long skr03 = service.saveChart(null, "SKR03");
+
+        service.saveChart(skr04, "SKR 04");
+        service.saveChart(skr03, "SKR03"); // eigener Name bleibt erlaubt
+
+        assertThat(service.charts()).extracting(ChartOfAccountsView::name).containsExactly("SKR 04", "SKR03");
+    }
+
+    @Test
+    void nameIstPflichtUndEindeutigOhneGrossKlein() {
+        service.saveChart(null, "SKR03");
+
+        assertThatThrownBy(() -> service.saveChart(null, "  ")).isInstanceOf(ValidationException.class);
+        ValidationException duplicate = catchThrowableOfType(ValidationException.class,
+                () -> service.saveChart(null, "skr03"));
+        assertThat(duplicate.errors()).containsExactly("Es gibt schon einen Kontenplan „SKR03“.");
+    }
+
+    @Test
+    void pflegtSachkontenJePlan() {
+        long skr03 = service.saveChart(null, "SKR03");
+        long skr04 = service.saveChart(null, "SKR04");
+
+        long miete = service.saveLedgerAccount(skr03, null, " 4210 ", " Miete ");
+        service.saveLedgerAccount(skr03, null, "1200", "Bank");
+        service.saveLedgerAccount(skr04, null, "4210", "Grundstücksaufwendungen");
+        service.saveLedgerAccount(skr03, miete, "4210", "Miete (Raumkosten)");
+
+        assertThat(service.ledgerAccounts(skr03))
+                .extracting(LedgerAccountView::number, LedgerAccountView::name)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("1200", "Bank"),
+                        org.assertj.core.groups.Tuple.tuple("4210", "Miete (Raumkosten)"));
+        assertThat(service.charts()).extracting(ChartOfAccountsView::ledgerAccountCount).containsExactly(2L, 1L);
+    }
+
+    @Test
+    void sachkontoWirdGeprueft() {
+        long skr03 = service.saveChart(null, "SKR03");
+        service.saveLedgerAccount(skr03, null, "4210", "Miete");
+
+        ValidationException empty = catchThrowableOfType(ValidationException.class,
+                () -> service.saveLedgerAccount(skr03, null, "", ""));
+        assertThat(empty.errors()).containsExactly("Bitte eine Kontonummer eingeben.", "Bitte eine Bezeichnung eingeben.");
+        assertThatThrownBy(() -> service.saveLedgerAccount(skr03, null, "42a", "X"))
+                .isInstanceOf(ValidationException.class);
+        ValidationException duplicate = catchThrowableOfType(ValidationException.class,
+                () -> service.saveLedgerAccount(skr03, null, "4210", "Doppelt"));
+        assertThat(duplicate.errors()).singleElement().asString().contains("4210", "Miete");
+    }
+
+    @Test
+    void loeschenEntferntPlanMitSachkontenUndZuordnung() {
+        long skr03 = service.saveChart(null, "SKR03");
+        long ledger = service.saveLedgerAccount(skr03, null, "4210", "Miete");
+        long other = service.saveChart(null, "Privat");
+        long kept = service.saveLedgerAccount(other, null, "100", "Haushalt");
+        Account giro = giro();
+        service.assignChart(giro.getId(), skr03);
+        em.flush();
+
+        service.deleteLedgerAccount(kept);
+        service.deleteChart(skr03);
+
+        assertThat(service.charts()).extracting(ChartOfAccountsView::name).containsExactly("Privat");
+        assertThat(service.ledgerAccounts(skr03)).isEmpty();
+        assertThat(service.ledgerAccounts(other)).isEmpty();
+        assertThat(accountService.account(giro.getId()).orElseThrow().chartOfAccountsId()).isNull();
+        assertThat(ledger).isPositive();
+    }
+
+    @Test
+    void zuordnungLiefertBezeichnungenInDerUmsatzansicht() {
+        long skr03 = service.saveChart(null, "SKR03");
+        service.saveLedgerAccount(skr03, null, "4210", "Miete");
+        Account giro = giro();
+        BookingEntry booking = TestData.booking(giro, LocalDate.of(2026, 11, 3), "-950.00", "a");
+        booking.setLedgerAccountNumber("4210");
+        em.persist(booking);
+        em.flush();
+
+        assertThat(bookingQueryService.bookings(giro.getId())).extracting(BookingRow::ledgerAccountName)
+                .containsOnlyNulls();
+
+        service.assignChart(giro.getId(), skr03);
+        em.flush();
+        em.clear();
+
+        AccountView view = accountService.account(giro.getId()).orElseThrow();
+        assertThat(view.chartOfAccountsId()).isEqualTo(skr03);
+        assertThat(view.chartOfAccountsName()).isEqualTo("SKR03");
+        assertThat(bookingQueryService.bookings(giro.getId())).extracting(BookingRow::ledgerAccountName)
+                .containsExactly("Miete");
+
+        service.assignChart(giro.getId(), null);
+        em.flush();
+        em.clear();
+        assertThat(accountService.account(giro.getId()).orElseThrow().chartOfAccountsName()).isNull();
+    }
+
+    private Account giro() {
+        BankAccess access = em.persist(TestData.access("Testbank"));
+        return em.persist(TestData.account(access, IBAN_GIRO, "Giro"));
+    }
+}

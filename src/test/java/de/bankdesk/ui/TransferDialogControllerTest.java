@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 class TransferDialogControllerTest {
 
     private static final AccountView GIRO = new AccountView(7L, 1L, "Testbank", "Girokonto", "Girokonto",
-            "DE40123456780000123456", null, "EUR", "Erika Mustermann", new BigDecimal("100.00"), null, null);
+            "DE40123456780000123456", null, "EUR", "Erika Mustermann", new BigDecimal("100.00"), null, null, null, null);
 
     private static final TransferPreview PREVIEW = new TransferPreview(7L, "Girokonto", "DE40123456780000123456",
             "Erika Mustermann", "Max Mustermann", "DE89370400440532013000", null, new BigDecimal("1234.50"), "EUR",

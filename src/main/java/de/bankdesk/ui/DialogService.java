@@ -6,6 +6,8 @@ import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessForm;
+import de.bankdesk.service.ChartOfAccountsView;
+import de.bankdesk.service.LedgerAccountView;
 import de.bankdesk.service.PinEntry;
 import de.bankdesk.service.TransferPreview;
 import javafx.fxml.FXMLLoader;
@@ -86,6 +88,28 @@ public class DialogService {
 
         showAndWait(owner, root, "TAN-Abfrage");
         return controller.getTan();
+    }
+
+    /** Neuer Kontenplan ({@code existing == null}) oder umbenennen. Ergebnis ist die ID; leer = abgebrochen. */
+    public Optional<Long> editChart(Window owner, ChartOfAccountsView existing) {
+        FXMLLoader loader = loader("/fxml/chart-dialog.fxml");
+        Parent root = load(loader);
+        ChartDialogController controller = loader.getController();
+        controller.init(existing);
+
+        showAndWait(owner, root, existing == null ? "Neuer Kontenplan" : "Kontenplan umbenennen");
+        return controller.getResult();
+    }
+
+    /** Neues Sachkonto ({@code existing == null}) oder bearbeiten. Ergebnis ist die ID; leer = abgebrochen. */
+    public Optional<Long> editLedgerAccount(Window owner, ChartOfAccountsView chart, LedgerAccountView existing) {
+        FXMLLoader loader = loader("/fxml/ledger-account-dialog.fxml");
+        Parent root = load(loader);
+        LedgerAccountDialogController controller = loader.getController();
+        controller.init(chart, existing);
+
+        showAndWait(owner, root, existing == null ? "Neues Sachkonto" : "Sachkonto bearbeiten");
+        return controller.getResult();
     }
 
     /** Überweisung erfassen und bestätigen. Leer = abgebrochen. */

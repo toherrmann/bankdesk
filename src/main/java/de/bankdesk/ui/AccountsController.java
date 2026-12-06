@@ -5,6 +5,8 @@ import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessService;
+import de.bankdesk.service.ChartOfAccountsService;
+import de.bankdesk.service.ChartOfAccountsView;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.SimpleObjectProperty;
@@ -12,12 +14,15 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
+import javafx.scene.control.cell.ComboBoxTableCell;
 import javafx.stage.Window;
 import org.springframework.stereotype.Component;
 
@@ -51,11 +56,23 @@ public class AccountsController {
         }
     }
 
+    /** Eintrag der Kontenplan-Auswahl in der Tabelle; {@code id == null} steht für "kein Kontenplan". */
+    record ChartChoice(Long id, String name) {
+        static final ChartChoice NONE = new ChartChoice(null, null);
+
+        @Override
+        public String toString() {
+            return id == null ? "(kein)" : name;
+        }
+    }
+
     private final BankAccessService accessService;
     private final AccountService accountService;
+    private final ChartOfAccountsService chartService;
     private final BankActions actions;
 
     private final ObservableList<AccountView> accounts = FXCollections.observableArrayList();
+    private final ObservableList<ChartChoice> chartChoices = FXCollections.observableArrayList();
     private LongConsumer onOpenAccount = id -> { };
     private Runnable onDataChanged = () -> { };
     /** Unterdrückt das Neuladen der Konten, während die Selectbox neu befüllt wird. */
@@ -76,10 +93,13 @@ public class AccountsController {
     @FXML private TableColumn<AccountView, String> ibanColumn;
     @FXML private TableColumn<AccountView, BigDecimal> balanceColumn;
     @FXML private TableColumn<AccountView, String> timestampColumn;
+    @FXML private TableColumn<AccountView, ChartChoice> chartColumn;
 
-    public AccountsController(BankAccessService accessService, AccountService accountService, BankActions actions) {
+    public AccountsController(BankAccessService accessService, AccountService accountService,
+                              ChartOfAccountsService chartService, BankActions actions) {
         this.accessService = accessService;
         this.accountService = accountService;
+        this.chartService = chartService;
         this.actions = actions;
     }
 
@@ -102,11 +122,18 @@ public class AccountsController {
         balanceColumn.setCellFactory(c -> new AmountCell<>(AccountView::currency));
         timestampColumn.setCellValueFactory(c -> new SimpleStringProperty(
                 c.getValue().balanceTimestamp() == null ? "" : TIMESTAMP.format(c.getValue().balanceTimestamp())));
+        chartColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().chartOfAccountsId() == null
+                ? ChartChoice.NONE : new ChartChoice(c.getValue().chartOfAccountsId(), c.getValue().chartOfAccountsName())));
+        chartColumn.setCellFactory(ComboBoxTableCell.forTableColumn(chartChoices));
+        chartColumn.setOnEditCommit(e -> assignChart(e.getRowValue(), e.getNewValue()));
+        // Nur die Kontenplan-Spalte ist editierbar (Doppelklick öffnet sonst die Umsätze).
+        accountTable.setEditable(true);
+        accountTable.getColumns().forEach(column -> column.setEditable(column == chartColumn));
         accountTable.setItems(accounts);
         accountTable.setRowFactory(t -> {
             TableRow<AccountView> row = new TableRow<>();
             row.setOnMouseClicked(e -> {
-                if (e.getClickCount() == 2 && !row.isEmpty()) {
+                if (e.getClickCount() == 2 && !row.isEmpty() && !inChartColumn(e.getPickResult().getIntersectedNode())) {
                     onOpenAccount.accept(row.getItem().id());
                 }
             });
@@ -133,7 +160,7 @@ public class AccountsController {
 
     // ---- Öffentliche Steuerung (MainController) -------------------------------------------
 
-    /** Lädt Zugänge und Konten neu; der Filter bleibt, solange der Zugang existiert. */
+    /** Lädt Zugänge, Kontenpläne und Konten neu; der Filter bleibt, solange der Zugang existiert. */
     void reload() {
         loadChoices(filterAccessId());
         refreshAccounts();
@@ -184,6 +211,13 @@ public class AccountsController {
         }
     }
 
+    /** Ordnet dem Konto den gewählten Kontenplan zu und lädt neu (andere Bezeichnungen in den Umsätzen). */
+    private void assignChart(AccountView account, ChartChoice choice) {
+        chartService.assignChart(account.id(), choice == null ? null : choice.id());
+        refreshAccounts();
+        onDataChanged.run();
+    }
+
     private void afterBankCall() {
         refreshAccounts();
         onDataChanged.run();
@@ -191,7 +225,7 @@ public class AccountsController {
 
     // ---- Hilfsmethoden --------------------------------------------------------------------
 
-    /** Füllt die Selectbox neu und wählt den Zugang mit der ID aus, sonst "Alle". */
+    /** Füllt die Selectbox und die Kontenplan-Auswahl neu und wählt den Zugang mit der ID aus, sonst "Alle". */
     private void loadChoices(Long selectAccessId) {
         List<AccessChoice> choices = new ArrayList<>();
         choices.add(AccessChoice.ALL);
@@ -203,6 +237,12 @@ public class AccountsController {
                 selected = choice;
             }
         }
+        List<ChartChoice> charts = new ArrayList<>();
+        charts.add(ChartChoice.NONE);
+        for (ChartOfAccountsView chart : chartService.charts()) {
+            charts.add(new ChartChoice(chart.id(), chart.name()));
+        }
+        chartChoices.setAll(charts);
         updatingChoices = true;
         try {
             accessBox.getItems().setAll(choices);
@@ -249,6 +289,16 @@ public class AccountsController {
         }
         AccountView account = selectedAccount();
         return account == null ? null : account.accessId();
+    }
+
+    /** Liegt der Knoten in einer Zelle der Kontenplan-Spalte? Dort startet der Doppelklick die Auswahl. */
+    private boolean inChartColumn(Node node) {
+        for (Node n = node; n != null; n = n.getParent()) {
+            if (n instanceof TableCell<?, ?> cell) {
+                return cell.getTableColumn() == chartColumn;
+            }
+        }
+        return false;
     }
 
     private AccountView selectedAccount() {

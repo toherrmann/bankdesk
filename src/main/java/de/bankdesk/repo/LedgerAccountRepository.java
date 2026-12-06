@@ -10,5 +10,7 @@ public interface LedgerAccountRepository extends JpaRepository<LedgerAccount, Lo
 
     List<LedgerAccount> findByChartOfAccountsIdOrderByNumberAsc(Long chartOfAccountsId);
 
+    long countByChartOfAccountsId(Long chartOfAccountsId);
+
     Optional<LedgerAccount> findByChartOfAccountsIdAndNumber(Long chartOfAccountsId, String number);
 }

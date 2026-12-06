@@ -27,6 +27,19 @@ public class LedgerAccountService {
     }
 
     /**
+     * Prüft eine eingegebene Sachkontonummer: getrimmt, leer wird {@code null}, sonst nur Ziffern (höchstens 10).
+     *
+     * @throws ValidationException wenn die Eingabe keine Kontonummer ist
+     */
+    public static String normalizeNumber(String input) {
+        String number = input == null || input.isBlank() ? null : input.strip();
+        if (number != null && !NUMBER.matcher(number).matches()) {
+            throw new ValidationException(List.of("Die Kontonummer darf nur aus Ziffern bestehen (höchstens 10)."));
+        }
+        return number;
+    }
+
+    /**
      * Setzt die Sachkontonummer eines Umsatzes. Leere Eingabe entfernt die Zuordnung. Nummern, die im
      * Kontenplan des Bankkontos fehlen (oder das Konto hat keinen), werden trotzdem gespeichert; die
      * Bezeichnung bleibt dann leer.
@@ -35,10 +48,7 @@ public class LedgerAccountService {
      * @throws ValidationException wenn die Eingabe keine Kontonummer ist
      */
     public BookingRow assign(long bookingId, String input) {
-        String number = input == null || input.isBlank() ? null : input.strip();
-        if (number != null && !NUMBER.matcher(number).matches()) {
-            throw new ValidationException(List.of("Die Kontonummer darf nur aus Ziffern bestehen (höchstens 10)."));
-        }
+        String number = normalizeNumber(input);
         BookingEntry entry = bookings.findById(bookingId)
                 .orElseThrow(() -> new IllegalArgumentException("Umsatz nicht gefunden: " + bookingId));
         entry.setLedgerAccountNumber(number);
