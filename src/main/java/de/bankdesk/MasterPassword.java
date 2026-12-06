@@ -22,9 +22,8 @@ public class MasterPassword {
 
     static final String ENV_VARIABLE = "BANKDESK_DB_PASSWORD";
 
-    /** Ordner und Datei der Datenbank; muss zu {@code spring.datasource.url} in application.yaml passen. */
+    /** Ordner der Datenbank; muss zu {@code spring.datasource.url} in application.yaml passen. */
     static final Path DATA_DIR = Path.of("data");
-    private static final String DATABASE_FILE = "bankdesk.mv.db";
 
     /** SQLState für "ungültige Anmeldedaten"; H2 meldet so ein falsches Passwort (Fehlercode 28000). */
     private static final String SQLSTATE_INVALID_AUTHORIZATION = "28000";
@@ -34,9 +33,9 @@ public class MasterPassword {
         return Optional.ofNullable(env.get(ENV_VARIABLE)).filter(value -> !value.isBlank());
     }
 
-    /** Gibt es die Datenbank schon? Sonst wird das Masterpasswort neu festgelegt. */
-    static boolean databaseExists(Path dataDir) {
-        return Files.exists(dataDir.resolve(DATABASE_FILE));
+    /** Gibt es die Datenbank des Modus schon? Sonst wird das Masterpasswort neu festgelegt. */
+    static boolean databaseExists(Path dataDir, DatabaseMode mode) {
+        return Files.exists(dataDir.resolve(mode.fileName()));
     }
 
     /** Ist der Start an einem falschen Passwort gescheitert? Hikari, Flyway und Spring verpacken den H2-Fehler. */

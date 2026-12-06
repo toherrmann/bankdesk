@@ -19,8 +19,8 @@ Beim Anlegen eines Bank-Zugangs schlägt BankDesk Bankname und FinTS-URL anhand 
 ## Starten
 
 ```
-./gradlew bootRun                                          # mit Mock-Bank (Testdaten)
-./gradlew bootRun --args='--spring.profiles.active=fints'  # mit echter FinTS-Anbindung
+./gradlew bootRun                                          # mit Mock-Bank (Testdaten, Datenbank data/bankdesk-test)
+./gradlew bootRun --args='--spring.profiles.active=fints'  # mit echter FinTS-Anbindung (Datenbank data/bankdesk)
 ./gradlew test                                             # Tests (TestFX-Tests laufen headless)
 ```
 

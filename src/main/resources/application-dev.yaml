@@ -2,7 +2,7 @@ spring:
 # H2 als Datei-Datenbank im Ordner ./data (lokal, nicht im Repository);
 # AUTO_SERVER erlaubt externen Werkzeugen den Zugriff, während die App läuft.
   datasource:
-    url: jdbc:h2:file:./data/bankdesk;AUTO_SERVER=TRUE
+    url: jdbc:h2:file:./data/${bankdesk.db.name};AUTO_SERVER=TRUE
 
 # Im Dev-Profil ausführlicheres Logging der eigenen Klassen
 logging:
