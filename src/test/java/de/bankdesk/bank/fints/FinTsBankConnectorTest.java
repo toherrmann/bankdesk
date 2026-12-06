@@ -70,6 +70,18 @@ class FinTsBankConnectorTest {
     }
 
     @Test
+    void erlaubteGeschaeftsvorfaelleLautUpd() {
+        Konto konto = new Konto();
+
+        assertThat(FinTsBankConnector.allows(konto, FinTsBankConnector.BALANCE_SEGMENT)).isTrue();
+        konto.allowedGVs = List.of("HKKAZ", "HKCCS");
+        assertThat(FinTsBankConnector.allows(konto, FinTsBankConnector.BALANCE_SEGMENT)).isFalse();
+        assertThat(FinTsBankConnector.allows(konto, FinTsBankConnector.BOOKINGS_SEGMENT)).isTrue();
+        konto.allowedGVs = List.of("HKWPD");
+        assertThat(FinTsBankConnector.allows(konto, FinTsBankConnector.BOOKINGS_SEGMENT)).isFalse();
+    }
+
+    @Test
     void ergaenztFehlendeBicAusDerBlzDerIban() {
         Konto konto = konto("DE02120300000000202051", null, null);
 
