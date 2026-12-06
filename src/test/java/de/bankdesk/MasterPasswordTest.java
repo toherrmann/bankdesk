@@ -37,12 +37,17 @@ class MasterPasswordTest {
     }
 
     @Test
-    void erkenntVorhandeneDatenbankdatei(@TempDir Path dir) throws IOException {
-        assertThat(MasterPassword.databaseExists(dir)).isFalse();
+    void erkenntVorhandeneDatenbankdateiJeModus(@TempDir Path dir) throws IOException {
+        assertThat(MasterPassword.databaseExists(dir, DatabaseMode.PRODUCTION)).isFalse();
 
         Files.createFile(dir.resolve("bankdesk.mv.db"));
 
-        assertThat(MasterPassword.databaseExists(dir)).isTrue();
+        assertThat(MasterPassword.databaseExists(dir, DatabaseMode.PRODUCTION)).isTrue();
+        assertThat(MasterPassword.databaseExists(dir, DatabaseMode.TEST)).isFalse();
+
+        Files.createFile(dir.resolve("bankdesk-test.mv.db"));
+
+        assertThat(MasterPassword.databaseExists(dir, DatabaseMode.TEST)).isTrue();
     }
 
     @Test

@@ -8,9 +8,10 @@ spring:
     web-application-type: none
     headless: false
 
-# H2 als Datei-Datenbank im Ordner ./data (lokal, nicht im Repository)
+# H2 als Datei-Datenbank im Ordner ./data (lokal, nicht im Repository). Der Name hängt vom Modus ab:
+# bankdesk-test mit der Mock-Bank, bankdesk mit Profil "fints" (bankdesk.db.name, DatabaseMode).
   datasource:
-    url: jdbc:h2:file:./data/bankdesk;AUTO_SERVER=FALSE
+    url: jdbc:h2:file:./data/${bankdesk.db.name};AUTO_SERVER=FALSE
     username: bankdesk
     # Aus BANKDESK_DB_PASSWORD; fehlt die Variable, fragt der Masterpasswort-Dialog beim Start (FxApplication)
     password: ${BANKDESK_DB_PASSWORD:}
@@ -49,6 +50,9 @@ logging:
 
 # Bankanbindung: ohne Profil "fints" läuft die Mock-Bank (Testdaten).
 bankdesk:
+  db:
+    # Wird beim Start von FxApplication passend zu den Profilen gesetzt (DatabaseMode); Vorgabe = Testmodus.
+    name: bankdesk-test
   mock:
     delay-ms: 600
   fints:

@@ -15,6 +15,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.List;
 
 /**
  * Startet Spring und das Hauptfenster. Ist {@code BANKDESK_DB_PASSWORD} gesetzt, startet Spring wie
@@ -57,7 +58,8 @@ public class FxApplication extends Application {
 
     /** @param password Masterpasswort aus dem Dialog; {@code null} = aus BANKDESK_DB_PASSWORD */
     private ConfigurableApplicationContext startSpring(String password) {
-        SpringApplicationBuilder builder = new SpringApplicationBuilder(BankDeskApplication.class).headless(false);
+        SpringApplicationBuilder builder = new SpringApplicationBuilder(BankDeskApplication.class).headless(false)
+                .initializers(DatabaseMode.asDatabaseName());
         if (password != null) {
             builder.initializers(MasterPassword.asDatasourcePassword(password));
         }
@@ -70,7 +72,8 @@ public class FxApplication extends Application {
         loader.setControllerFactory(context::getBean);
         Parent root = loader.load();
 
-        stage.setTitle("BankDesk");
+        stage.setTitle(DatabaseMode.of(context.getEnvironment()) == DatabaseMode.TEST
+                ? "BankDesk – Testmodus (Mock-Bank)" : "BankDesk");
         stage.setScene(new Scene(root));
         stage.show();
         log.info("Hauptfenster geöffnet.");
@@ -82,9 +85,11 @@ public class FxApplication extends Application {
         Parent root = loader.load();
         MasterPasswordDialogController controller = loader.getController();
 
+        DatabaseMode mode = DatabaseMode.detect(List.copyOf(getParameters().getRaw()), System.getenv(),
+                System.getProperties());
         Stage dialog = new Stage();
         dialog.initModality(Modality.APPLICATION_MODAL);
-        dialog.setTitle("BankDesk – Masterpasswort");
+        dialog.setTitle(mode == DatabaseMode.TEST ? "BankDesk – Masterpasswort (Testmodus)" : "BankDesk – Masterpasswort");
         dialog.setResizable(false);
         dialog.setScene(new Scene(root));
         dialog.setOnCloseRequest(event -> {
@@ -95,7 +100,7 @@ public class FxApplication extends Application {
             }
         });
 
-        boolean newDatabase = !MasterPassword.databaseExists(MasterPassword.DATA_DIR);
+        boolean newDatabase = !MasterPassword.databaseExists(MasterPassword.DATA_DIR, mode);
         // Das char[] gilt nur während des Aufrufs; als String braucht es Hikari ohnehin.
         controller.init(newDatabase,
                 password -> openDatabase(new String(password), controller, dialog, mainStage),
