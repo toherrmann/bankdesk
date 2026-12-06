@@ -18,6 +18,7 @@ val nimbusVersion = "10.11"
 val jacksonVersion = "3.3.0"
 val bouncycastleVersion = "1.87"
 val javaKeyringVersion = "1.0.4"
+val commonsCsvVersion = "1.14.1"
 
 java {
     toolchain {
@@ -47,6 +48,7 @@ dependencies {
     implementation("tools.jackson.core:jackson-databind:${jacksonVersion}")
     implementation("org.bouncycastle:bcpkix-jdk18on:${bouncycastleVersion}")
     implementation("com.github.javakeyring:java-keyring:$javaKeyringVersion")
+    implementation("org.apache.commons:commons-csv:$commonsCsvVersion")
     implementation("org.kordamp.ikonli:ikonli-javafx:$ikonliVersion")
     implementation("org.kordamp.ikonli:ikonli-fontawesome5-pack:$ikonliVersion")
 

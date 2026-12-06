@@ -7,6 +7,8 @@ import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessForm;
 import de.bankdesk.service.BookingRow;
+import de.bankdesk.service.ChartImportResult;
+import de.bankdesk.service.ChartOfAccountsCsv;
 import de.bankdesk.service.ChartOfAccountsView;
 import de.bankdesk.service.LedgerAccountView;
 import de.bankdesk.service.PinEntry;
@@ -109,6 +111,21 @@ public class DialogService {
         controller.init(existing);
 
         showAndWait(owner, root, existing == null ? "Neuer Kontenplan" : "Kontenplan umbenennen");
+        return controller.getResult();
+    }
+
+    /**
+     * Import einer gelesenen CSV-Datei in einen neuen oder vorhandenen Kontenplan. Leer = abgebrochen oder
+     * Datei fehlerhaft (die Fehler zeigt der Dialog).
+     */
+    public Optional<ChartImportResult> importChart(Window owner, String fileName, ChartOfAccountsCsv.ParseResult parsed,
+                                                   List<ChartOfAccountsView> charts, ChartOfAccountsView selected) {
+        FXMLLoader loader = loader("/fxml/chart-import-dialog.fxml");
+        Parent root = load(loader);
+        ChartImportDialogController controller = loader.getController();
+        controller.init(fileName, parsed, charts, selected);
+
+        showAndWait(owner, root, "Kontenplan importieren");
         return controller.getResult();
     }
 
