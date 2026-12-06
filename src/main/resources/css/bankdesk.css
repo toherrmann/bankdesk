@@ -262,3 +262,10 @@
 /* ---------- Überweisung ---------- */
 .confirm-amount { -fx-font-size: 22px; -fx-font-weight: bold; }
 .confirm-value { -fx-font-size: 14.5px; }
+
+/* ---------- Drag & Drop: Bereich hervorheben, solange eine passende Datei darüber gezogen wird ---------- */
+.drop-target {
+    -fx-border-color: -bd-orange;
+    -fx-border-width: 3;
+    -fx-border-style: dashed;
+}

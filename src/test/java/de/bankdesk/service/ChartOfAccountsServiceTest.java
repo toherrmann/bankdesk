@@ -11,6 +11,7 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import static de.bankdesk.TestData.IBAN_GIRO;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -126,6 +127,46 @@ class ChartOfAccountsServiceTest {
         em.flush();
         em.clear();
         assertThat(accountService.account(giro.getId()).orElseThrow().chartOfAccountsName()).isNull();
+    }
+
+    @Test
+    void importInNeuenPlan() {
+        ChartImportResult result = service.importLedgerAccounts(null, " SKR03 ", List.of(
+                new ChartOfAccountsCsv.Entry("1200", "Bank"), new ChartOfAccountsCsv.Entry("4210", "Miete")));
+
+        assertThat(result.created()).isEqualTo(2);
+        assertThat(result.updated()).isZero();
+        assertThat(result.chartName()).isEqualTo("SKR03");
+        assertThat(service.ledgerAccounts(result.chartId())).extracting(LedgerAccountView::number)
+                .containsExactly("1200", "4210");
+    }
+
+    @Test
+    void importInVorhandenenPlanUeberschreibtBezeichnungen() {
+        long skr03 = service.saveChart(null, "SKR03");
+        service.saveLedgerAccount(skr03, null, "4210", "Miete alt");
+        service.saveLedgerAccount(skr03, null, "1000", "Kasse");
+        service.saveLedgerAccount(skr03, null, "1200", "Bank");
+
+        ChartImportResult result = service.importLedgerAccounts(skr03, null, List.of(
+                new ChartOfAccountsCsv.Entry("4210", "Miete"), new ChartOfAccountsCsv.Entry("1200", "Bank"),
+                new ChartOfAccountsCsv.Entry("4530", "Kfz-Kosten")));
+
+        assertThat(result).isEqualTo(new ChartImportResult(skr03, "SKR03", 1, 1));
+        assertThat(service.ledgerAccounts(skr03)).extracting(LedgerAccountView::number, LedgerAccountView::name)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("1000", "Kasse"),
+                        org.assertj.core.groups.Tuple.tuple("1200", "Bank"),
+                        org.assertj.core.groups.Tuple.tuple("4210", "Miete"),
+                        org.assertj.core.groups.Tuple.tuple("4530", "Kfz-Kosten"));
+    }
+
+    @Test
+    void importMitVergebenemPlannamenSpeichertNichts() {
+        service.saveChart(null, "SKR03");
+
+        assertThatThrownBy(() -> service.importLedgerAccounts(null, "skr03",
+                List.of(new ChartOfAccountsCsv.Entry("1200", "Bank")))).isInstanceOf(ValidationException.class);
+        assertThat(service.charts()).hasSize(1);
     }
 
     private Account giro() {

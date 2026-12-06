@@ -1,5 +1,7 @@
 package de.bankdesk.ui;
 
+import de.bankdesk.service.ChartImportResult;
+import de.bankdesk.service.ChartOfAccountsCsv;
 import de.bankdesk.service.ChartOfAccountsService;
 import de.bankdesk.service.ChartOfAccountsView;
 import de.bankdesk.service.LedgerAccountView;
@@ -37,6 +39,7 @@ class ChartsOfAccountsControllerTest {
 
     private final ChartOfAccountsService service = mock(ChartOfAccountsService.class);
     private final DialogService dialogs = mock(DialogService.class);
+    private final StatusInfo statusInfo = new StatusInfo();
     private final AtomicInteger dataChanged = new AtomicInteger();
     private ChartsOfAccountsController controller;
 
@@ -45,7 +48,7 @@ class ChartsOfAccountsControllerTest {
         when(service.charts()).thenReturn(List.of(PRIVAT, SKR03));
         when(service.ledgerAccounts(5L)).thenReturn(List.of(BANK, MIETE));
         controller = FxTestSupport.show(stage, "/fxml/chartsofaccounts.fxml",
-                new ChartsOfAccountsController(service, dialogs));
+                new ChartsOfAccountsController(service, dialogs, statusInfo));
         controller.setOnDataChanged(dataChanged::incrementAndGet);
     }
 
@@ -140,5 +143,36 @@ class ChartsOfAccountsControllerTest {
 
         verify(service).deleteLedgerAccount(50L);
         assertThat(charts(robot).getSelectionModel().getSelectedItem()).isEqualTo(SKR03);
+    }
+
+    @Test
+    void importOeffnetDenDialogUndWaehltDenImportiertenPlan(FxRobot robot) {
+        java.nio.file.Path file = java.nio.file.Path.of("skr04.csv");
+        ChartOfAccountsCsv.ParseResult parsed = new ChartOfAccountsCsv.ParseResult(
+                List.of(new ChartOfAccountsCsv.Entry("1800", "Bank")), List.of());
+        ChartOfAccountsView skr04 = new ChartOfAccountsView(7L, "skr04", 1);
+        when(service.readCsv(file)).thenReturn(parsed);
+        selectSkr03(robot);
+        when(dialogs.importChart(any(), eq("skr04.csv"), eq(parsed), eq(List.of(PRIVAT, SKR03)), eq(SKR03)))
+                .thenReturn(Optional.of(new ChartImportResult(7L, "skr04", 1, 0)));
+        when(service.charts()).thenReturn(List.of(PRIVAT, SKR03, skr04));
+
+        robot.interact(() -> controller.importFile(file));
+
+        assertThat(charts(robot).getSelectionModel().getSelectedItem()).isEqualTo(skr04);
+        assertThat(dataChanged.get()).isEqualTo(1);
+        assertThat(statusInfo.getMessage().text()).contains("Import abgeschlossen", "„skr04“", "1 Sachkonten neu");
+    }
+
+    @Test
+    void abgebrochenerImportAendertNichts(FxRobot robot) {
+        java.nio.file.Path file = java.nio.file.Path.of("fehler.csv");
+        when(service.readCsv(file)).thenReturn(new ChartOfAccountsCsv.ParseResult(List.of(), List.of("Zeile 2: …")));
+        when(dialogs.importChart(any(), any(), any(), any(), any())).thenReturn(Optional.empty());
+
+        robot.interact(() -> controller.importFile(file));
+
+        verify(dialogs).importChart(any(), eq("fehler.csv"), any(), any(), isNull());
+        assertThat(dataChanged.get()).isZero();
     }
 }

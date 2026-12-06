@@ -8,8 +8,10 @@ import de.bankdesk.repo.ChartOfAccountsRepository;
 import de.bankdesk.repo.LedgerAccountRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -112,6 +114,40 @@ public class ChartOfAccountsService {
         ledgerAccount.setNumber(normalized);
         ledgerAccount.setName(trimmedName);
         return ledgerAccounts.save(ledgerAccount).getId();
+    }
+
+    /** Liest eine CSV-Datei mit Sachkonten (siehe {@link ChartOfAccountsCsv}); speichert nichts. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public ChartOfAccountsCsv.ParseResult readCsv(Path file) {
+        return ChartOfAccountsCsv.read(file);
+    }
+
+    /**
+     * Importiert Sachkonten in einer Transaktion: in einen neuen Plan ({@code chartId == null}, Name wie bei
+     * {@link #saveChart} geprüft) oder in einen vorhandenen. Vorhandene Nummern bekommen die Bezeichnung aus
+     * der Datei, neue werden angelegt, andere Sachkonten des Plans bleiben unverändert.
+     *
+     * @throws ValidationException wenn der Name des neuen Plans fehlt oder vergeben ist
+     */
+    public ChartImportResult importLedgerAccounts(Long chartId, String newChartName,
+                                                  List<ChartOfAccountsCsv.Entry> entries) {
+        long id = chartId != null ? chartId : saveChart(null, newChartName);
+        ChartOfAccounts chart = chart(id);
+        int created = 0;
+        int updated = 0;
+        for (ChartOfAccountsCsv.Entry entry : entries) {
+            LedgerAccount ledgerAccount = ledgerAccounts.findByChartOfAccountsIdAndNumber(id, entry.number())
+                    .orElse(null);
+            if (ledgerAccount == null) {
+                ledgerAccounts.save(new LedgerAccount(chart, entry.number(), entry.name()));
+                created++;
+            } else if (!ledgerAccount.getName().equals(entry.name())) {
+                ledgerAccount.setName(entry.name());
+                updated++;
+            }
+        }
+        log.info("Kontenplan {} importiert: {} neu, {} aktualisiert.", id, created, updated);
+        return new ChartImportResult(id, chart.getName(), created, updated);
     }
 
     public void deleteLedgerAccount(long id) {
