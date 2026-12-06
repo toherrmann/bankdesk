@@ -20,6 +20,7 @@ import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.stage.Window;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -75,7 +76,26 @@ public class BankActions {
         runWithPin(owner, access, description, PinEntry.stored(),
                 pin -> syncService.synchronize(accessId, pin, withBookings),
                 summary -> report(summary, withBookings),
-                onFinished);
+                result -> onFinished.run());
+    }
+
+    /**
+     * Kontenrundruf: ruft für alle Bank-Zugänge nacheinander Konten, Salden und Umsätze ab. Jeder Zugang
+     * startet erst, wenn der vorige endgültig fertig ist (auch nach PIN-Abfrage); Fehler oder Abbruch bei
+     * einem Zugang brechen den Rundruf nicht ab. Am Ende steht eine Zusammenfassung in der Statusleiste.
+     *
+     * @param onFinished läuft einmal nach dem letzten Zugang, z. B. Ansicht neu laden
+     */
+    public void synchronizeAll(Window owner, Runnable onFinished) {
+        if (runner.isRunning()) {
+            return;
+        }
+        List<BankAccess> accesses = accessService.findAll();
+        if (accesses.isEmpty()) {
+            statusInfo.warn("Keine Bank-Zugänge", "Bitte zuerst unter „Bank-Zugänge“ einen Zugang anlegen.");
+            return;
+        }
+        new RoundCall(owner, accesses, onFinished).next();
     }
 
     /**
@@ -99,7 +119,7 @@ public class BankActions {
                     runWithPin(owner, access, "Überweisung wird gesendet …", PinEntry.stored(),
                             pin -> transferService.execute(preview, pin),
                             outcome -> statusInfo.show("Überweisung gesendet", describe(preview, outcome)),
-                            onFinished));
+                            result -> onFinished.run()));
         });
     }
 
@@ -110,27 +130,110 @@ public class BankActions {
                 + "“ wird gelöscht. Beim nächsten Abruf fragt BankDesk sie wieder ab.");
     }
 
+    /** Endgültiges Ergebnis eines Bankaufrufs (nach einer eventuellen PIN-Abfrage). */
+    enum Result { SUCCESS, FAILED, CANCELLED }
+
     /**
      * Startet einen Bankaufruf, zuerst mit der gespeicherten PIN. Fehlt sie oder lehnt die Bank die
      * PIN ab, erscheint der PIN-Dialog (mit Hinweis auf die Ablehnung), danach startet derselbe Aufruf
      * mit der eingegebenen PIN. Eine abgelehnte PIN wird nie ohne neue Eingabe erneut gesendet.
+     *
+     * @param onDone läuft genau einmal am endgültigen Ende: nach Erfolg, Fehler oder Abbruch (auch im
+     *               PIN-Dialog), nie schon vor der PIN-Abfrage. So lassen sich Aufrufe verketten.
      */
     private <T> void runWithPin(Window owner, BankAccess access, String description, PinEntry pin,
-                                Function<PinEntry, T> work, Consumer<T> onSuccess, Runnable onFinished) {
+                                Function<PinEntry, T> work, Consumer<T> onSuccess, Consumer<Result> onDone) {
         if (runner.isRunning()) {
             PinService.wipe(pin);
             return;
         }
-        runner.run(owner, description, () -> work.apply(pin), onSuccess, error -> {
+        // Ohne Erfolg und ohne gemeldeten Fehler war es ein Abbruch (UserCancelledException).
+        Result[] result = {Result.CANCELLED};
+        boolean[] pinRetry = {false};
+        runner.run(owner, description, () -> work.apply(pin), value -> {
+            result[0] = Result.SUCCESS;
+            onSuccess.accept(value);
+        }, error -> {
             if (!(error instanceof PinRequiredException) && !(error instanceof WrongPinException)) {
+                result[0] = Result.FAILED;
                 return false;
             }
+            pinRetry[0] = true;
             String hint = error instanceof WrongPinException ? error.getMessage() : null;
             Platform.runLater(() -> dialogs.askPin(owner, access, hint, accessService.canStorePin()).ifPresentOrElse(
-                    entered -> runWithPin(owner, access, description, entered, work, onSuccess, onFinished),
-                    runner::markCancelled));
+                    entered -> runWithPin(owner, access, description, entered, work, onSuccess, onDone),
+                    () -> {
+                        runner.markCancelled();
+                        onDone.accept(Result.CANCELLED);
+                    }));
             return true;
-        }, onFinished);
+        }, () -> {
+            if (!pinRetry[0]) {
+                onDone.accept(result[0]);
+            }
+        });
+    }
+
+    /** Ablauf eines Kontenrundrufs: Zugänge nacheinander, Ergebnisse sammeln, am Ende zusammenfassen. */
+    private final class RoundCall {
+
+        private final Window owner;
+        private final List<BankAccess> accesses;
+        private final Runnable onFinished;
+        private final List<String> problems = new ArrayList<>();
+        private final List<String> warnings = new ArrayList<>();
+        private int index;
+        private int succeeded;
+        private int accounts;
+        private int newBookings;
+
+        RoundCall(Window owner, List<BankAccess> accesses, Runnable onFinished) {
+            this.owner = owner;
+            this.accesses = accesses;
+            this.onFinished = onFinished;
+        }
+
+        void next() {
+            if (index == accesses.size()) {
+                report();
+                onFinished.run();
+                return;
+            }
+            BankAccess access = accesses.get(index++);
+            String description = "Kontenrundruf (" + index + "/" + accesses.size() + "): Umsätze von „"
+                    + access.getName() + "“ werden abgerufen …";
+            runWithPin(owner, access, description, PinEntry.stored(),
+                    pin -> syncService.synchronize(access.getId(), pin, true),
+                    summary -> {
+                        succeeded++;
+                        accounts += summary.accounts();
+                        newBookings += summary.newBookings();
+                        summary.warnings().forEach(w -> warnings.add("„" + access.getName() + "“: " + w));
+                    },
+                    result -> {
+                        if (result == Result.FAILED) {
+                            problems.add("„" + access.getName() + "“: fehlgeschlagen");
+                        } else if (result == Result.CANCELLED) {
+                            problems.add("„" + access.getName() + "“: abgebrochen");
+                        }
+                        next();
+                    });
+        }
+
+        private void report() {
+            StringBuilder text = new StringBuilder()
+                    .append(succeeded).append(" von ").append(accesses.size())
+                    .append(accesses.size() == 1 ? " Bank-Zugang abgerufen: " : " Bank-Zugängen abgerufen: ")
+                    .append(accounts == 1 ? "1 Konto, " : accounts + " Konten, ")
+                    .append(newBookings == 1 ? "1 neuer Umsatz." : newBookings + " neue Umsätze.");
+            problems.forEach(p -> text.append("\n• ").append(p));
+            warnings.forEach(w -> text.append("\n• ").append(w));
+            if (problems.isEmpty() && warnings.isEmpty()) {
+                statusInfo.show("Kontenrundruf abgeschlossen", text.toString());
+            } else {
+                statusInfo.warn("Kontenrundruf abgeschlossen", text.toString());
+            }
+        }
     }
 
     /** Ergebnis eines Abrufs in der Statusleiste; mit Warnungen hervorgehoben. */

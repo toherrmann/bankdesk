@@ -298,4 +298,22 @@ class AccountsControllerTest {
 
         assertThat(robot.lookup("SKR03").tryQuery()).isPresent();
     }
+
+    @Test
+    void kontenrundrufRuftAlleZugaengeAbUndLaedtDanachNeu(FxRobot robot) {
+        robot.clickOn("#roundCallButton");
+
+        ArgumentCaptor<Runnable> onFinished = ArgumentCaptor.forClass(Runnable.class);
+        verify(actions).synchronizeAll(any(), onFinished.capture());
+        int before = dataChanged.get();
+        robot.interact(onFinished.getValue());
+        assertThat(dataChanged.get()).isEqualTo(before + 1);
+    }
+
+    @Test
+    void kontenrundrufGesperrtWaehrendEinesBankaufrufs(FxRobot robot) {
+        robot.interact(() -> running.set(true));
+
+        assertThat(button(robot, "#roundCallButton").isDisabled()).isTrue();
+    }
 }

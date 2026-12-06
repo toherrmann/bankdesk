@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -121,5 +122,112 @@ class BankActionsTest {
 
         verify(syncService, times(1)).synchronize(anyLong(), any(), anyBoolean());
         assertThat(runner.statusProperty().get()).isEqualTo("Abgebrochen.");
+    }
+
+    // ---- Kontenrundruf ----------------------------------------------------------------------
+
+    private BankAccess access(long id, String name) {
+        BankAccess other = TestData.access(name);
+        other.setId(id);
+        when(accessService.find(id)).thenReturn(Optional.of(other));
+        return other;
+    }
+
+    private java.util.concurrent.atomic.AtomicInteger roundCall(FxRobot robot) throws Exception {
+        java.util.concurrent.atomic.AtomicInteger finished = new java.util.concurrent.atomic.AtomicInteger();
+        robot.interact(() -> actions.synchronizeAll(stage, finished::incrementAndGet));
+        WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, () -> finished.get() > 0);
+        WaitForAsyncUtils.waitForFxEvents();
+        return finished;
+    }
+
+    @Test
+    void kontenrundrufRuftAlleZugaengeNacheinanderAbUndFasstZusammen(FxRobot robot) throws Exception {
+        BankAccess second = access(8L, "Zweitbank");
+        BankAccess third = access(9L, "Drittbank");
+        when(accessService.findAll()).thenReturn(List.of(access, second, third));
+        when(syncService.synchronize(anyLong(), any(), anyBoolean())).thenReturn(new SyncSummary(2, 0, 3, List.of()));
+
+        java.util.concurrent.atomic.AtomicInteger finished = roundCall(robot);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(syncService);
+        order.verify(syncService).synchronize(eq(7L), any(), eq(true));
+        order.verify(syncService).synchronize(eq(8L), any(), eq(true));
+        order.verify(syncService).synchronize(eq(9L), any(), eq(true));
+        assertThat(finished.get()).isEqualTo(1);
+        assertThat(statusInfo.getMessage().warning()).isFalse();
+        assertThat(statusInfo.getMessage().text())
+                .contains("Kontenrundruf abgeschlossen", "3 von 3 Bank-Zugängen", "6 Konten", "9 neue Umsätze");
+    }
+
+    @Test
+    void fehlerBeiEinemZugangBrichtDenRundrufNichtAb(FxRobot robot) throws Exception {
+        BankAccess second = access(8L, "Zweitbank");
+        BankAccess third = access(9L, "Drittbank");
+        when(accessService.findAll()).thenReturn(List.of(access, second, third));
+        when(syncService.synchronize(anyLong(), any(), anyBoolean())).thenReturn(OK);
+        when(syncService.synchronize(eq(8L), any(), anyBoolean())).thenThrow(new IllegalStateException("Bank nicht erreichbar"));
+
+        java.util.concurrent.atomic.AtomicInteger finished = roundCall(robot);
+
+        verify(syncService).synchronize(eq(9L), any(), eq(true));
+        assertThat(finished.get()).isEqualTo(1);
+        assertThat(statusInfo.getMessage().warning()).isTrue();
+        assertThat(statusInfo.getMessage().text()).contains("2 von 3", "„Zweitbank“: fehlgeschlagen");
+        // Fehlerdialog des Runners schließen
+        robot.interact(() -> javafx.stage.Window.getWindows().stream()
+                .filter(w -> w != stage && w.isShowing()).toList().forEach(javafx.stage.Window::hide));
+    }
+
+    @Test
+    void pinAbfrageImRundrufWartetUndAbbruchUeberspringtDenZugang(FxRobot robot) throws Exception {
+        BankAccess second = access(8L, "Zweitbank");
+        when(accessService.findAll()).thenReturn(List.of(access, second));
+        when(syncService.synchronize(eq(7L), any(), anyBoolean()))
+                .thenThrow(new PinRequiredException())
+                .thenReturn(OK);
+        when(syncService.synchronize(eq(8L), any(), anyBoolean())).thenThrow(new PinRequiredException());
+        PinEntry entered = new PinEntry("1234".toCharArray(), false);
+        when(dialogs.askPin(any(), eq(access), isNull(), anyBoolean())).thenReturn(Optional.of(entered));
+        when(dialogs.askPin(any(), eq(second), isNull(), anyBoolean())).thenReturn(Optional.empty());
+
+        java.util.concurrent.atomic.AtomicInteger finished = roundCall(robot);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(syncService, dialogs);
+        order.verify(syncService).synchronize(eq(7L), any(), eq(true));
+        order.verify(dialogs).askPin(any(), eq(access), isNull(), anyBoolean());
+        order.verify(syncService).synchronize(eq(7L), same(entered), eq(true));
+        order.verify(syncService).synchronize(eq(8L), any(), eq(true));
+        order.verify(dialogs).askPin(any(), eq(second), isNull(), anyBoolean());
+        verify(syncService, times(1)).synchronize(eq(8L), any(), anyBoolean());
+        assertThat(finished.get()).isEqualTo(1);
+        assertThat(statusInfo.getMessage().text()).contains("1 von 2", "„Zweitbank“: abgebrochen");
+    }
+
+    @Test
+    void ohneZugaengeKeinRundruf(FxRobot robot) {
+        when(accessService.findAll()).thenReturn(List.of());
+
+        robot.interact(() -> actions.synchronizeAll(stage, () -> { }));
+
+        verify(syncService, never()).synchronize(anyLong(), any(), anyBoolean());
+        assertThat(statusInfo.getMessage().text()).contains("Keine Bank-Zugänge");
+    }
+
+    @Test
+    void onFinishedLaeuftNachPinAbfrageNurEinmal(FxRobot robot) throws Exception {
+        when(syncService.synchronize(anyLong(), any(), anyBoolean()))
+                .thenThrow(new PinRequiredException())
+                .thenReturn(OK);
+        when(dialogs.askPin(any(), eq(access), isNull(), anyBoolean()))
+                .thenReturn(Optional.of(new PinEntry("1234".toCharArray(), false)));
+        java.util.concurrent.atomic.AtomicInteger finished = new java.util.concurrent.atomic.AtomicInteger();
+
+        robot.interact(() -> actions.synchronize(stage, 7L, false, finished::incrementAndGet));
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> finished.get() > 0);
+        waitUntilIdle(runner);
+
+        assertThat(finished.get()).isEqualTo(1);
+        verify(syncService, times(2)).synchronize(anyLong(), any(), anyBoolean());
     }
 }

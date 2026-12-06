@@ -9,6 +9,7 @@
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.control.TreeView?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.FlowPane?>
@@ -104,6 +105,10 @@
 
     <bottom>
         <HBox alignment="CENTER_RIGHT" styleClass="action-bar">
+            <Button fx:id="roundCallButton" minWidth="-Infinity" onAction="#onRoundCall" styleClass="primary" text="Kontenrundruf">
+                <graphic><FontIcon iconLiteral="fas-sync-alt" /></graphic>
+                <tooltip><Tooltip text="Konten, Salden und Umsätze aller Bank-Zugänge nacheinander abrufen" /></tooltip>
+            </Button>
             <Button fx:id="fetchButton" minWidth="-Infinity" onAction="#onFetch" styleClass="primary" text="Umsätze abrufen">
                 <graphic><FontIcon iconLiteral="fas-download" /></graphic>
             </Button>

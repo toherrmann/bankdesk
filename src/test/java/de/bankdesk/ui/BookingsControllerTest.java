@@ -46,6 +46,7 @@ class BookingsControllerTest {
     private final BankAccessService accessService = mock(BankAccessService.class);
     private final LedgerAccountService ledgerAccountService = mock(LedgerAccountService.class);
     private final DialogService dialogs = mock(DialogService.class);
+    private BankActions actions;
 
     private static BookingRow row(long id, String date, String amount, String counterparty, String purpose) {
         LocalDate day = LocalDate.parse(date);
@@ -65,7 +66,7 @@ class BookingsControllerTest {
                 row(2, "2026-11-03", "-950.00", "Hausverwaltung Schmidt", "Miete"),
                 row(1, "2026-11-01", "3200.00", "Arbeitgeber GmbH", "Gehalt")));
 
-        BankActions actions = mock(BankActions.class);
+        actions = mock(BankActions.class);
         when(actions.runningProperty()).thenReturn(new ReadOnlyBooleanWrapper(false).getReadOnlyProperty());
         BookingsController controller = new BookingsController(accessService, accountService, bookingQueryService,
                 ledgerAccountService, actions, dialogs);
@@ -215,5 +216,12 @@ class BookingsControllerTest {
 
         org.mockito.Mockito.verifyNoInteractions(dialogs);
         robot.interact(() -> table.edit(-1, null));
+    }
+
+    @Test
+    void kontenrundrufButton(FxRobot robot) {
+        robot.clickOn("#roundCallButton");
+
+        verify(actions).synchronizeAll(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 }

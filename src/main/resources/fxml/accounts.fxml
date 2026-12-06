@@ -6,6 +6,7 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
@@ -58,6 +59,10 @@
         <HBox alignment="CENTER_LEFT" styleClass="action-bar">
             <Label fx:id="countLabel" minWidth="-Infinity" styleClass="muted-small" text="0 Konten" />
             <Region HBox.hgrow="ALWAYS" />
+            <Button fx:id="roundCallButton" minWidth="-Infinity" onAction="#onRoundCall" styleClass="primary" text="Kontenrundruf">
+                <graphic><FontIcon iconLiteral="fas-sync-alt" /></graphic>
+                <tooltip><Tooltip text="Konten, Salden und Umsätze aller Bank-Zugänge nacheinander abrufen" /></tooltip>
+            </Button>
             <Button fx:id="refreshButton" minWidth="-Infinity" onAction="#onRefreshBalances" styleClass="primary" text="Salden aktualisieren">
                 <graphic><FontIcon iconLiteral="fas-sync-alt" /></graphic>
             </Button>

@@ -78,6 +78,7 @@ public class AccountsController {
     /** Unterdrückt das Neuladen der Konten, während die Selectbox neu befüllt wird. */
     private boolean updatingChoices;
 
+    @FXML private Button roundCallButton;
     @FXML private Button refreshButton;
     @FXML private Button fetchBookingsButton;
     @FXML private Button showBookingsButton;
@@ -150,6 +151,7 @@ public class AccountsController {
         var noAccount = accountTable.getSelectionModel().selectedItemProperty().isNull();
         BooleanBinding noTargetAccess = Bindings.createBooleanBinding(() -> targetAccessId() == null,
                 accessBox.valueProperty(), accountTable.getSelectionModel().selectedItemProperty());
+        roundCallButton.disableProperty().bind(busy);
         refreshButton.disableProperty().bind(noTargetAccess.or(busy));
         fetchBookingsButton.disableProperty().bind(noTargetAccess.or(busy));
         showBookingsButton.disableProperty().bind(noAccount);
@@ -179,6 +181,11 @@ public class AccountsController {
     }
 
     // ---- Aktionen -------------------------------------------------------------------------
+
+    @FXML
+    private void onRoundCall() {
+        actions.synchronizeAll(window(), this::afterBankCall);
+    }
 
     @FXML
     private void onRefreshBalances() {

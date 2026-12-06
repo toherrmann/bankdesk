@@ -74,6 +74,7 @@ public class BookingsController {
     private final Runnable placeDivider = this::placeDivider;
 
     @FXML private SplitPane splitPane;
+    @FXML private Button roundCallButton;
     @FXML private Button fetchButton;
     @FXML private Button transferButton;
     @FXML private TreeView<Object> accountTree;
@@ -197,6 +198,7 @@ public class BookingsController {
         searchField.textProperty().addListener((o, a, b) -> applyFilter());
         directionBox.valueProperty().addListener((o, a, b) -> applyFilter());
 
+        roundCallButton.disableProperty().bind(actions.runningProperty());
         fetchButton.disableProperty().bind(actions.runningProperty());
         transferButton.disableProperty().bind(actions.runningProperty());
 
@@ -235,6 +237,11 @@ public class BookingsController {
     }
 
     // ---- Aktionen -------------------------------------------------------------------------
+
+    @FXML
+    private void onRoundCall() {
+        actions.synchronizeAll(window(), this::afterBankCall);
+    }
 
     @FXML
     private void onFetch() {
