@@ -1,0 +1,216 @@
+package de.bankdesk.ui;
+
+import de.bankdesk.service.ChartOfAccountsService;
+import de.bankdesk.service.ChartOfAccountsView;
+import de.bankdesk.service.LedgerAccountView;
+import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.fxml.FXML;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
+import javafx.scene.control.TableView;
+import javafx.stage.Window;
+import org.springframework.stereotype.Component;
+
+/**
+ * Controller für {@code fxml/chartsofaccounts.fxml} (Bereich "Kontenpläne"): Kontenpläne und ihre Sachkonten
+ * pflegen. Anlegen und Bearbeiten über Dialoge ({@link DialogService}), die selbst speichern. Enthält keine
+ * Fachlogik.
+ */
+@Component
+public class ChartsOfAccountsController {
+
+    private final ChartOfAccountsService service;
+    private final DialogService dialogs;
+
+    private final ObservableList<ChartOfAccountsView> charts = FXCollections.observableArrayList();
+    private final ObservableList<LedgerAccountView> ledgerAccounts = FXCollections.observableArrayList();
+    private Runnable onDataChanged = () -> { };
+
+    @FXML private TableView<ChartOfAccountsView> chartTable;
+    @FXML private TableColumn<ChartOfAccountsView, String> chartNameColumn;
+    @FXML private TableColumn<ChartOfAccountsView, Long> chartCountColumn;
+    @FXML private Label chartTitle;
+    @FXML private Label chartSubtitle;
+    @FXML private TableView<LedgerAccountView> ledgerTable;
+    @FXML private TableColumn<LedgerAccountView, String> numberColumn;
+    @FXML private TableColumn<LedgerAccountView, String> ledgerNameColumn;
+    @FXML private Label ledgerPlaceholder;
+    @FXML private Label countLabel;
+    @FXML private Button renameChartButton;
+    @FXML private Button deleteChartButton;
+    @FXML private Button newLedgerButton;
+    @FXML private Button editLedgerButton;
+    @FXML private Button deleteLedgerButton;
+
+    public ChartsOfAccountsController(ChartOfAccountsService service, DialogService dialogs) {
+        this.service = service;
+        this.dialogs = dialogs;
+    }
+
+    /** Pläne oder Sachkonten haben sich geändert (Konten und Umsätze neu laden). */
+    void setOnDataChanged(Runnable onDataChanged) {
+        this.onDataChanged = onDataChanged;
+    }
+
+    @FXML
+    private void initialize() {
+        chartNameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().name()));
+        chartCountColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().ledgerAccountCount()));
+        chartCountColumn.setCellFactory(c -> new TableCell<>() {
+            @Override
+            protected void updateItem(Long count, boolean empty) {
+                super.updateItem(count, empty);
+                setText(empty || count == null ? null : count.toString());
+                getStyleClass().remove("amount");
+                if (!empty) {
+                    getStyleClass().add("amount");
+                }
+            }
+        });
+        chartTable.setItems(charts);
+        chartTable.getSelectionModel().selectedItemProperty().addListener((o, old, chart) -> showChart(chart));
+
+        numberColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().number()));
+        ledgerNameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().name()));
+        ledgerTable.setItems(ledgerAccounts);
+        ledgerTable.setRowFactory(t -> {
+            TableRow<LedgerAccountView> row = new TableRow<>();
+            row.setOnMouseClicked(e -> {
+                if (e.getClickCount() == 2 && !row.isEmpty()) {
+                    onEditLedgerAccount();
+                }
+            });
+            return row;
+        });
+
+        var noChart = chartTable.getSelectionModel().selectedItemProperty().isNull();
+        var noLedger = ledgerTable.getSelectionModel().selectedItemProperty().isNull();
+        renameChartButton.disableProperty().bind(noChart);
+        deleteChartButton.disableProperty().bind(noChart);
+        newLedgerButton.disableProperty().bind(noChart);
+        editLedgerButton.disableProperty().bind(noLedger);
+        deleteLedgerButton.disableProperty().bind(noLedger);
+
+        reload(null);
+    }
+
+    /** Lädt die Pläne neu und wählt den mit der ID aus (sonst den bisher gewählten, falls vorhanden). */
+    void reload(Long selectChartId) {
+        ChartOfAccountsView selected = selectedChart();
+        Long select = selectChartId != null ? selectChartId : selected == null ? null : selected.id();
+        charts.setAll(service.charts());
+        countLabel.setText(charts.size() == 1 ? "1 Kontenplan" : charts.size() + " Kontenpläne");
+        chartTable.getSelectionModel().clearSelection();
+        charts.stream().filter(c -> select != null && c.id() == select).findFirst()
+                .ifPresent(c -> chartTable.getSelectionModel().select(c));
+        showChart(selectedChart());
+    }
+
+    // ---- Aktionen -------------------------------------------------------------------------
+
+    @FXML
+    private void onNewChart() {
+        dialogs.editChart(window(), null).ifPresent(id -> changed(id));
+    }
+
+    @FXML
+    private void onRenameChart() {
+        ChartOfAccountsView chart = selectedChart();
+        if (chart != null) {
+            dialogs.editChart(window(), chart).ifPresent(id -> changed(id));
+        }
+    }
+
+    @FXML
+    private void onDeleteChart() {
+        ChartOfAccountsView chart = selectedChart();
+        if (chart == null) {
+            return;
+        }
+        String count = chart.ledgerAccountCount() == 1 ? "1 Sachkonto" : chart.ledgerAccountCount() + " Sachkonten";
+        boolean confirmed = dialogs.confirm(window(), "Kontenplan löschen", "Kontenplan löschen?",
+                "Der Kontenplan „" + chart.name() + "“ wird mit " + count + " gelöscht. Bankkonten mit diesem "
+                        + "Kontenplan verlieren die Zuordnung; die Kontonummern an den Umsätzen bleiben erhalten.");
+        if (confirmed) {
+            service.deleteChart(chart.id());
+            chartTable.getSelectionModel().clearSelection();
+            changed(null);
+        }
+    }
+
+    @FXML
+    private void onNewLedgerAccount() {
+        ChartOfAccountsView chart = selectedChart();
+        if (chart != null) {
+            dialogs.editLedgerAccount(window(), chart, null).ifPresent(id -> changed(chart.id(), id));
+        }
+    }
+
+    @FXML
+    private void onEditLedgerAccount() {
+        ChartOfAccountsView chart = selectedChart();
+        LedgerAccountView ledger = ledgerTable.getSelectionModel().getSelectedItem();
+        if (chart != null && ledger != null) {
+            dialogs.editLedgerAccount(window(), chart, ledger).ifPresent(id -> changed(chart.id(), id));
+        }
+    }
+
+    @FXML
+    private void onDeleteLedgerAccount() {
+        ChartOfAccountsView chart = selectedChart();
+        LedgerAccountView ledger = ledgerTable.getSelectionModel().getSelectedItem();
+        if (chart == null || ledger == null) {
+            return;
+        }
+        boolean confirmed = dialogs.confirm(window(), "Sachkonto löschen", "Sachkonto löschen?",
+                "Das Sachkonto " + ledger.number() + " „" + ledger.name() + "“ wird aus dem Kontenplan „"
+                        + chart.name() + "“ gelöscht. Umsätze behalten die Kontonummer, zeigen aber keine "
+                        + "Bezeichnung mehr.");
+        if (confirmed) {
+            service.deleteLedgerAccount(ledger.id());
+            changed(chart.id());
+        }
+    }
+
+    // ---- Hilfsmethoden --------------------------------------------------------------------
+
+    private void changed(Long chartId) {
+        reload(chartId);
+        onDataChanged.run();
+    }
+
+    private void changed(long chartId, long ledgerAccountId) {
+        changed(chartId);
+        ledgerAccounts.stream().filter(l -> l.id() == ledgerAccountId).findFirst()
+                .ifPresent(l -> ledgerTable.getSelectionModel().select(l));
+    }
+
+    private void showChart(ChartOfAccountsView chart) {
+        if (chart == null) {
+            chartTitle.setText("Kein Kontenplan gewählt");
+            chartSubtitle.setText("Links einen Kontenplan auswählen oder einen neuen anlegen.");
+            ledgerPlaceholder.setText("Links einen Kontenplan auswählen");
+            ledgerAccounts.clear();
+            return;
+        }
+        chartTitle.setText(chart.name());
+        chartSubtitle.setText(chart.ledgerAccountCount() == 1 ? "1 Sachkonto"
+                : chart.ledgerAccountCount() + " Sachkonten");
+        ledgerPlaceholder.setText("Noch keine Sachkonten – „Neues Sachkonto …“ legt eins an.");
+        ledgerAccounts.setAll(service.ledgerAccounts(chart.id()));
+    }
+
+    private ChartOfAccountsView selectedChart() {
+        return chartTable.getSelectionModel().getSelectedItem();
+    }
+
+    private Window window() {
+        return chartTable.getScene().getWindow();
+    }
+}

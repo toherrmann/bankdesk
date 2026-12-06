@@ -39,7 +39,7 @@ import static org.mockito.Mockito.when;
 class BookingsControllerTest {
 
     private static final AccountView GIRO = new AccountView(7L, 1L, "Testbank", "Girokonto", "Girokonto",
-            "DE40123456780000123456", null, "EUR", null, new BigDecimal("2246.50"), null, null);
+            "DE40123456780000123456", null, "EUR", null, new BigDecimal("2246.50"), null, null, null, null);
 
     private final AccountService accountService = mock(AccountService.class);
     private final BookingQueryService bookingQueryService = mock(BookingQueryService.class);

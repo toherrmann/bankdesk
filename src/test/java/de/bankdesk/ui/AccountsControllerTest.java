@@ -4,12 +4,16 @@ import de.bankdesk.domain.BankAccess;
 import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessService;
+import de.bankdesk.service.ChartOfAccountsService;
+import de.bankdesk.service.ChartOfAccountsView;
+import de.bankdesk.ui.AccountsController.ChartChoice;
 import de.bankdesk.ui.AccountsController.AccessChoice;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TablePosition;
 import javafx.scene.control.TableView;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
@@ -46,6 +50,7 @@ class AccountsControllerTest {
 
     private final BankAccessService accessService = mock(BankAccessService.class);
     private final AccountService accountService = mock(AccountService.class);
+    private final ChartOfAccountsService chartService = mock(ChartOfAccountsService.class);
     private final BankActions actions = mock(BankActions.class);
     private final ReadOnlyBooleanWrapper running = new ReadOnlyBooleanWrapper(false);
     private final AtomicInteger dataChanged = new AtomicInteger();
@@ -58,7 +63,7 @@ class AccountsControllerTest {
     private static AccountView account(long id, long accessId, String accessName, String name, String iban,
                                        String balance, LocalDateTime timestamp) {
         return new AccountView(id, accessId, accessName, name, "Konto", iban, null, "EUR", "Erika Mustermann",
-                new BigDecimal(balance), timestamp, null);
+                new BigDecimal(balance), timestamp, null, null, null);
     }
 
     private static BankAccess access(long id, String name, String bankCode) {
@@ -80,9 +85,10 @@ class AccountsControllerTest {
         when(accountService.accounts(1L)).thenReturn(List.of(GIRO, TAGESGELD));
         when(accountService.accounts(2L)).thenReturn(List.of(DEPOT));
         when(actions.runningProperty()).thenReturn(running.getReadOnlyProperty());
+        when(chartService.charts()).thenReturn(List.of(new ChartOfAccountsView(5L, "SKR03", 2)));
 
         controller = FxTestSupport.show(stage, "/fxml/accounts.fxml",
-                new AccountsController(accessService, accountService, actions));
+                new AccountsController(accessService, accountService, chartService, actions));
         controller.setOnOpenAccount(openedAccounts::add);
         controller.setOnDataChanged(dataChanged::incrementAndGet);
     }
@@ -258,5 +264,38 @@ class AccountsControllerTest {
         assertThat(accessBox(robot).getValue().accessId()).isEqualTo(2L);
         assertThat(table(robot).getItems()).containsExactly(DEPOT);
         assertThat(robot.lookup("#title").queryAs(Label.class).getText()).isEqualTo("Zweitbank");
+    }
+
+    @Test
+    void kontenplanSpalteBietetAllePlaeneUndOrdnetZu(FxRobot robot) {
+        @SuppressWarnings("unchecked")
+        TableColumn<AccountView, ChartChoice> column = (TableColumn<AccountView, ChartChoice>) table(robot).getColumns()
+                .stream().filter(c -> "Kontenplan".equals(c.getText())).findFirst().orElseThrow();
+        assertThat(column.isEditable()).isTrue();
+        assertThat(column.getCellData(GIRO)).isEqualTo(ChartChoice.NONE);
+        assertThat(table(robot).getColumns()).filteredOn(TableColumn::isEditable).containsExactly(column);
+        int before = dataChanged.get();
+
+        robot.interact(() -> column.getOnEditCommit().handle(new TableColumn.CellEditEvent<>(table(robot),
+                new TablePosition<>(table(robot), 0, column), TableColumn.editCommitEvent(),
+                new ChartChoice(5L, "SKR03"))));
+
+        verify(chartService).assignChart(7L, 5L);
+        assertThat(dataChanged.get()).isEqualTo(before + 1);
+
+        robot.interact(() -> column.getOnEditCommit().handle(new TableColumn.CellEditEvent<>(table(robot),
+                new TablePosition<>(table(robot), 0, column), TableColumn.editCommitEvent(), ChartChoice.NONE)));
+        verify(chartService).assignChart(7L, null);
+    }
+
+    @Test
+    void zugeordneterPlanWirdAngezeigt(FxRobot robot) {
+        AccountView withChart = new AccountView(10L, 1L, "Testbank", "Geschäftskonto", "Konto",
+                "DE40123456780000123456", null, "EUR", "Erika Mustermann", new BigDecimal("1.00"), null, null,
+                5L, "SKR03");
+        when(accountService.allAccounts()).thenReturn(List.of(withChart));
+        robot.interact(controller::reload);
+
+        assertThat(robot.lookup("SKR03").tryQuery()).isPresent();
     }
 }

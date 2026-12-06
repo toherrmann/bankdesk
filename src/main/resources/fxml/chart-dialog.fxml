@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<!-- Kontenplan anlegen oder umbenennen. Gespeichert wird im Dialog; Fehler bleiben im Dialog sichtbar. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="de.bankdesk.ui.ChartDialogController"
+            prefWidth="480">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css"/>
+    </stylesheets>
+
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-book"/>
+            <VBox spacing="2">
+                <Label fx:id="titleLabel" text="Neuer Kontenplan" styleClass="dialog-title"/>
+                <Label text="z. B. SKR03, SKR04 oder ein eigener Plan" styleClass="muted-small"/>
+            </VBox>
+        </HBox>
+    </top>
+
+    <center>
+        <VBox spacing="16">
+            <padding>
+                <Insets top="22" right="28" bottom="24" left="28"/>
+            </padding>
+
+            <VBox spacing="6">
+                <Label text="Name" styleClass="field-label-strong"/>
+                <TextField fx:id="nameField"/>
+            </VBox>
+
+            <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"
+                   visible="false" managed="false"/>
+        </VBox>
+    </center>
+
+    <bottom>
+        <HBox styleClass="dialog-buttons">
+            <Button text="Abbrechen" cancelButton="true" styleClass="secondary" onAction="#onCancel">
+                <graphic><FontIcon iconLiteral="fas-times"/></graphic>
+            </Button>
+            <Button text="Speichern" defaultButton="true" styleClass="primary" onAction="#onSave">
+                <graphic><FontIcon iconLiteral="fas-check"/></graphic>
+            </Button>
+        </HBox>
+    </bottom>
+
+</BorderPane>

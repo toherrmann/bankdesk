@@ -15,6 +15,8 @@ public interface ChartOfAccountsRepository extends JpaRepository<ChartOfAccounts
 
     Optional<ChartOfAccounts> findByName(String name);
 
+    Optional<ChartOfAccounts> findByNameIgnoreCase(String name);
+
     /**
      * Löscht einen Kontenplan per Bulk-Delete, damit die Datenbank-Regeln greifen: Sachkonten werden
      * mitgelöscht (ON DELETE CASCADE), Konten verlieren nur den Bezug (ON DELETE SET NULL).

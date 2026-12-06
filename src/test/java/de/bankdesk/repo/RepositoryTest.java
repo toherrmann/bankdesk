@@ -86,6 +86,25 @@ class RepositoryTest {
     }
 
     @Test
+    void kontoWirdMitZugangUndKontenplanGeladen() {
+        ChartOfAccounts skr03 = em.persist(new ChartOfAccounts("SKR03"));
+        BankAccess access = em.persist(TestData.access("Bank"));
+        Account account = TestData.account(access, IBAN_GIRO, "Giro");
+        account.setChartOfAccounts(skr03);
+        em.persist(account);
+        em.flush();
+        em.clear();
+
+        Account loaded = accountRepository.findWithBankAccessById(account.getId()).orElseThrow();
+
+        // Sonst LazyInitializationException, wenn AccountView.of außerhalb der Transaktion läuft
+        assertThat(org.hibernate.Hibernate.isInitialized(loaded.getBankAccess())).isTrue();
+        assertThat(org.hibernate.Hibernate.isInitialized(loaded.getChartOfAccounts())).isTrue();
+        assertThat(accountRepository.findAllByOrderByBankAccessNameAscNameAscIbanAsc())
+                .allMatch(a -> org.hibernate.Hibernate.isInitialized(a.getChartOfAccounts()));
+    }
+
+    @Test
     void kontenplanNameIstEindeutig() {
         chartRepository.saveAndFlush(new ChartOfAccounts("SKR03"));
 
