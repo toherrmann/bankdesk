@@ -174,4 +174,23 @@ class BookingsControllerTest {
                     new TablePosition<>(table, index, column), TableColumn.editCommitEvent(), value));
         });
     }
+
+    @Test
+    void kontonummerMitVierZiffernPasstInsEingabefeld(FxRobot robot) {
+        TableView<BookingRow> table = table(robot);
+        @SuppressWarnings("unchecked")
+        TableColumn<BookingRow, String> column = (TableColumn<BookingRow, String>) table.getColumns().get(4);
+        robot.interact(() -> table.edit(0, column));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        TextField editor = robot.lookup(".table-cell .text-field").queryAs(TextField.class);
+        robot.interact(() -> editor.setText("4210"));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        javafx.scene.text.Text digits = new javafx.scene.text.Text("4210");
+        digits.setFont(editor.getFont());
+        double available = editor.getWidth() - editor.getInsets().getLeft() - editor.getInsets().getRight();
+        assertThat(available).isGreaterThan(digits.getLayoutBounds().getWidth());
+        robot.interact(() -> table.edit(-1, null));
+    }
 }
