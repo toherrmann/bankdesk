@@ -26,6 +26,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
@@ -52,6 +53,9 @@ public class BookingsController {
 
     static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
+    /** Breite des Kontenbaums links in Pixeln, beim ersten Einblenden des Bereichs gesetzt. */
+    static final double TREE_WIDTH = 415;
+
     private final BankAccessService accessService;
     private final AccountService accountService;
     private final BookingQueryService bookingQueryService;
@@ -62,7 +66,10 @@ public class BookingsController {
     private final FilteredList<BookingRow> filtered = new FilteredList<>(bookings);
     private Runnable onDataChanged = () -> { };
     private AccountView current;
+    private boolean dividerPlaced;
+    private final Runnable placeDivider = this::placeDivider;
 
+    @FXML private SplitPane splitPane;
     @FXML private Button fetchButton;
     @FXML private Button transferButton;
     @FXML private TreeView<Object> accountTree;
@@ -104,6 +111,18 @@ public class BookingsController {
 
     @FXML
     private void initialize() {
+        // Die Trennlinie aus dem FXML ist nicht verlässlich: Der Bereich ist beim Start ausgeblendet, und die
+        // SplitPane verschiebt sie schon beim Layout in falscher Größe. Daher nach dem ersten Layout-Durchlauf
+        // mit eingeblendetem Bereich einmalig setzen (dann stimmt die Breite).
+        splitPane.sceneProperty().addListener((o, old, scene) -> {
+            if (old != null) {
+                old.removePostLayoutPulseListener(placeDivider);
+            }
+            if (scene != null && !dividerPlaced) {
+                scene.addPostLayoutPulseListener(placeDivider);
+            }
+        });
+
         accountTree.setShowRoot(false);
         accountTree.setCellFactory(t -> new TreeCell<>() {
             @Override
@@ -359,6 +378,20 @@ public class BookingsController {
                 setText(empty || date == null ? null : DATE.format(date));
             }
         };
+    }
+
+    /**
+     * Setzt die Trennlinie einmalig nach einem Layout-Durchlauf, in dem der Bereich eingeblendet war; danach
+     * verschiebt sie sich anteilig mit der Fensterbreite.
+     */
+    private void placeDivider() {
+        double width = splitPane.getWidth();
+        if (dividerPlaced || !splitPane.getParent().isManaged() || width <= TREE_WIDTH) {
+            return;
+        }
+        dividerPlaced = true;
+        splitPane.getScene().removePostLayoutPulseListener(placeDivider);
+        splitPane.setDividerPositions(TREE_WIDTH / width);
     }
 
     private Window window() {

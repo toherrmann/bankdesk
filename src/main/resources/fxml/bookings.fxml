@@ -62,7 +62,8 @@
     </top>
 
     <center>
-        <SplitPane dividerPositions="0.11">
+        <!-- Die Breite des Kontenbaums setzt BookingsController beim ersten Einblenden (TREE_WIDTH). -->
+        <SplitPane fx:id="splitPane" dividerPositions="0.26">
 
             <TreeView fx:id="accountTree" minWidth="100" />
 
