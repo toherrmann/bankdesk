@@ -152,21 +152,39 @@ class FinTsBankConnectorTest {
         assertThat(FinTsBankConnector.describePeriod(null)).isEqualTo("nichts (Fehler)");
     }
 
-    @Test
-    void camtErgaenztNurTageVorDenMt940Umsaetzen() {
-        java.util.function.BiFunction<LocalDate, String, de.bankdesk.bank.SyncResult.BookingData> booking =
-                (date, purpose) -> new de.bankdesk.bank.SyncResult.BookingData(date, date,
-                        java.math.BigDecimal.ONE, "EUR", null, null, purpose, null);
-        LocalDate first = LocalDate.of(2026, 9, 7);
-        var mt940 = List.of(booking.apply(first, "MT940"), booking.apply(first.plusDays(10), "MT940"));
-        var camt = List.of(booking.apply(first.minusDays(60), "CAMT alt"), booking.apply(first.minusDays(1), "CAMT"),
-                booking.apply(first, "CAMT gleicher Tag"), booking.apply(first.plusDays(10), "CAMT neu"),
-                booking.apply(null, "ohne Datum"));
+    /** BPD-Ausschnitt wie in HIPINS: TAN-Pflicht je Segment. */
+    private static Properties pinTanBpd(String kazNeedTan) {
+        Properties bpd = new Properties();
+        bpd.setProperty("Params_1.PinTanPar1.ParPinTan.PinTanGV.segcode", "HKSAL");
+        bpd.setProperty("Params_1.PinTanPar1.ParPinTan.PinTanGV.needtan", "N");
+        bpd.setProperty("Params_1.PinTanPar1.ParPinTan.PinTanGV_2.segcode", "HKKAZ");
+        bpd.setProperty("Params_1.PinTanPar1.ParPinTan.PinTanGV_2.needtan", kazNeedTan);
+        bpd.setProperty("Params_1.KUmsZeitPar7.SegHead.code", "HIKAZS");
+        return bpd;
+    }
 
-        assertThat(FinTsBankConnector.olderThan(mt940, camt)).extracting(b -> b.purpose())
-                .containsExactly("CAMT alt", "CAMT");
-        assertThat(FinTsBankConnector.olderThan(List.of(), camt)).isEmpty();
-        assertThat(FinTsBankConnector.olderThan(null, camt)).isEmpty();
+    @Test
+    void tanFuerDenUmsatzabrufErzwingenUndZuruecksetzen() {
+        Properties bpd = pinTanBpd("N");
+
+        assertThat(FinTsBankConnector.tanRequirement(bpd, "HKKAZ")).isEqualTo("N");
+        java.util.Map<String, String> forced = FinTsBankConnector.forceTan(bpd, "HKKAZ");
+
+        assertThat(bpd.getProperty("Params_1.PinTanPar1.ParPinTan.PinTanGV_2.needtan")).isEqualTo("J");
+        assertThat(bpd.getProperty("Params_1.PinTanPar1.ParPinTan.PinTanGV.needtan")).isEqualTo("N");
+        FinTsBankConnector.restore(bpd, forced);
+        assertThat(bpd).isEqualTo(pinTanBpd("N"));
+    }
+
+    @Test
+    void schonTanPflichtigOderOhneEintragAendertNichts() {
+        Properties bpd = pinTanBpd("J");
+
+        assertThat(FinTsBankConnector.forceTan(bpd, "HKKAZ")).isEmpty();
+        assertThat(FinTsBankConnector.forceTan(bpd, "HKCAZ")).isEmpty();
+        assertThat(bpd).isEqualTo(pinTanBpd("J"));
+        assertThat(FinTsBankConnector.tanRequirement(bpd, "HKCAZ")).isEqualTo("ohne Angabe");
+        assertThat(FinTsBankConnector.tanRequirement(null, "HKKAZ")).isEqualTo("ohne Angabe");
     }
 
     @Test
