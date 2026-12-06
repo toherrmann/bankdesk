@@ -4,6 +4,9 @@ import de.bankdesk.domain.BankAccess;
 import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessService;
+import de.bankdesk.service.BookingCsvReader;
+import de.bankdesk.service.BookingImportService;
+import de.bankdesk.service.BookingImportService.BookingImportResult;
 import de.bankdesk.service.BookingQueryService;
 import de.bankdesk.service.BookingRow;
 import de.bankdesk.service.LedgerAccountService;
@@ -24,14 +27,19 @@ import org.testfx.framework.junit5.Start;
 import org.testfx.util.WaitForAsyncUtils;
 
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -46,11 +54,14 @@ class BookingsControllerTest {
     private final BankAccessService accessService = mock(BankAccessService.class);
     private final LedgerAccountService ledgerAccountService = mock(LedgerAccountService.class);
     private final DialogService dialogs = mock(DialogService.class);
+    private final BookingImportService importService = mock(BookingImportService.class);
+    private final StatusInfo statusInfo = new StatusInfo();
     private BankActions actions;
+    private BookingsController controller;
 
     private static BookingRow row(long id, String date, String amount, String counterparty, String purpose) {
         LocalDate day = LocalDate.parse(date);
-        return new BookingRow(id, day, day, new BigDecimal(amount), "EUR", counterparty, null, purpose, null, null, null, null);
+        return new BookingRow(id, day, day, new BigDecimal(amount), "EUR", counterparty, null, purpose, null, null, null, null, null);
     }
 
     @Start
@@ -68,8 +79,8 @@ class BookingsControllerTest {
 
         actions = mock(BankActions.class);
         when(actions.runningProperty()).thenReturn(new ReadOnlyBooleanWrapper(false).getReadOnlyProperty());
-        BookingsController controller = new BookingsController(accessService, accountService, bookingQueryService,
-                ledgerAccountService, actions, dialogs);
+        controller = new BookingsController(accessService, accountService, bookingQueryService,
+                ledgerAccountService, actions, dialogs, importService, statusInfo);
         FxTestSupport.show(stage, "/fxml/bookings.fxml", controller);
         controller.showAccount(7L);
     }
@@ -137,7 +148,7 @@ class BookingsControllerTest {
     void sachkontoEingebenSpeichertUndZeigtBezeichnung(FxRobot robot) {
         BookingRow miete = row(2, "2026-11-03", "-950.00", "Hausverwaltung Schmidt", "Miete");
         BookingRow updated = new BookingRow(2, miete.bookingDate(), miete.valueDate(), miete.amount(), "EUR",
-                miete.counterparty(), null, miete.purpose(), null, null, "4210", "Miete (Raumkosten)");
+                miete.counterparty(), null, miete.purpose(), null, null, "4210", "Miete (Raumkosten)", null);
         when(ledgerAccountService.assign(2L, "4210")).thenReturn(updated);
 
         commit(robot, 2L, "4210");
@@ -223,5 +234,43 @@ class BookingsControllerTest {
         robot.clickOn("#roundCallButton");
 
         verify(actions).synchronizeAll(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void importOeffnetDialogUndLaedtDanachNeu(FxRobot robot) {
+        BookingCsvReader.CsvTable table = new BookingCsvReader.CsvTable("export.csv", "Buchungstag;Betrag\n");
+        Path file = Path.of("export.csv");
+        when(importService.read(file)).thenReturn(table);
+        when(dialogs.importBookings(any(), eq(GIRO), eq(table)))
+                .thenReturn(Optional.of(new BookingImportResult(85, 35)));
+        assertThat(robot.lookup("#importButton").queryButton().isDisabled()).isFalse();
+
+        robot.interact(() -> controller.importFile(file));
+
+        verify(bookingQueryService, times(2)).bookings(7L);
+        assertThat(statusInfo.getMessage().text()).contains("Import abgeschlossen", "85 Umsätze neu, 35 übersprungen");
+    }
+
+    @Test
+    void abgebrochenerImportLaedtNichtNeu(FxRobot robot) {
+        BookingCsvReader.CsvTable table = new BookingCsvReader.CsvTable("export.csv", "");
+        when(importService.read(any())).thenReturn(table);
+        when(dialogs.importBookings(any(), any(), any())).thenReturn(Optional.empty());
+
+        robot.interact(() -> controller.importFile(Path.of("export.csv")));
+
+        verify(bookingQueryService, times(1)).bookings(7L);
+        assertThat(statusInfo.getMessage()).isNull();
+    }
+
+    @Test
+    void unlesbareDateiWirdGemeldet(FxRobot robot) {
+        when(importService.read(any())).thenThrow(new ValidationException(List.of("Die Datei konnte nicht gelesen werden: weg")));
+
+        robot.interact(() -> controller.importFile(Path.of("fehlt.csv")));
+
+        verify(dialogs, never()).importBookings(any(), any(), any());
+        assertThat(statusInfo.getMessage().warning()).isTrue();
+        assertThat(statusInfo.getMessage().text()).contains("Die Datei konnte nicht gelesen werden");
     }
 }

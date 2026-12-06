@@ -7,11 +7,6 @@ import org.apache.commons.csv.CSVRecord;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.Charset;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -33,7 +28,6 @@ public final class ChartOfAccountsCsv {
 
     private static final Pattern NUMBER = Pattern.compile("\\d{4}");
     private static final int MAX_NAME = 255;
-    private static final Charset WINDOWS_1252 = Charset.forName("windows-1252");
 
     private static final CSVFormat FORMAT = CSVFormat.DEFAULT.builder()
             .setDelimiter(';')
@@ -75,10 +69,7 @@ public final class ChartOfAccountsCsv {
     }
 
     public static ParseResult parse(byte[] content) {
-        String text = decode(content);
-        if (text.startsWith("﻿")) {
-            text = text.substring(1);
-        }
+        String text = CsvText.decode(content);
         if (text.isBlank()) {
             return new ParseResult(List.of(), List.of("Die Datei ist leer."));
         }
@@ -116,18 +107,5 @@ public final class ChartOfAccountsCsv {
             errors.add("Die Datei enthält keine Sachkonten.");
         }
         return new ParseResult(errors.isEmpty() ? entries : List.of(), errors);
-    }
-
-    /** UTF-8, wenn die Bytes gültig sind, sonst Windows-1252. */
-    static String decode(byte[] content) {
-        try {
-            return StandardCharsets.UTF_8.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(content))
-                    .toString();
-        } catch (CharacterCodingException e) {
-            return new String(content, WINDOWS_1252);
-        }
     }
 }

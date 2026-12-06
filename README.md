@@ -6,6 +6,8 @@ Es wurde Claude benutzt.
 
 **Status:** Konten/Salden, Umsatzansicht mit Filter und Überweisungen sind gegen eine Mock-Bank umgesetzt. Konten, Salden und Umsätze sind gegen echte Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex); ebenso die Freigabe per pushTAN (DKB), photoTAN (Commerzbank) und BestSign (Deutsche Bank). Überweisungen und Empfängerprüfung noch nicht. Details: `docs/architektur.md`.
 
+Umsätze lassen sich zusätzlich aus CSV-Dateien importieren (z. B. ältere Umsätze aus dem Export des Online-Bankings, wenn die Bank per FinTS nur 90 Tage liefert). Erkannt werden das BankDesk-Standardformat (`Buchungstag;Valuta;Betrag;Währung;Empfänger/Auftraggeber;IBAN;Verwendungszweck;Kategorie;Sachkonto`) und über eine Spaltenzuordnung die Exporte der Banken. Übernommen werden nur Tage, an denen das Konto noch keine Umsätze hat.
+
 Beim Anlegen eines Bank-Zugangs schlägt BankDesk Bankname und FinTS-URL anhand der BLZ (oder einer eingefügten IBAN) vor – aus der Bankliste `blz.properties` von hbci4j, wie in Hibiscus. Die URL bitte trotzdem mit den Angaben der Bank vergleichen.
 
 ## Technik

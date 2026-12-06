@@ -6,6 +6,8 @@ import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessForm;
+import de.bankdesk.service.BookingCsvReader;
+import de.bankdesk.service.BookingImportService.BookingImportResult;
 import de.bankdesk.service.BookingRow;
 import de.bankdesk.service.ChartImportResult;
 import de.bankdesk.service.ChartOfAccountsCsv;
@@ -126,6 +128,17 @@ public class DialogService {
         controller.init(fileName, parsed, charts, selected);
 
         showAndWait(owner, root, "Kontenplan importieren");
+        return controller.getResult();
+    }
+
+    /** Import von Umsätzen aus einer gelesenen CSV-Datei in das Konto. Leer = abgebrochen. */
+    public Optional<BookingImportResult> importBookings(Window owner, AccountView account, BookingCsvReader.CsvTable table) {
+        FXMLLoader loader = loader("/fxml/booking-import-dialog.fxml");
+        Parent root = load(loader);
+        BookingImportDialogController controller = loader.getController();
+        controller.init(account, table);
+
+        showAndWait(owner, root, "Umsätze importieren");
         return controller.getResult();
     }
 

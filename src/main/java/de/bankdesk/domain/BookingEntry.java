@@ -2,6 +2,8 @@ package de.bankdesk.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
@@ -46,6 +48,10 @@ public class BookingEntry {
     /** Zugeordnetes Sachkonto (Nummer aus dem Kontenplan, ohne Fremdschlüssel); nicht Teil des Fingerprints. */
     @Column(length = 10)
     private String ledgerAccountNumber;
+    /** Herkunft: Bankabruf oder CSV-Import. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10, nullable = false)
+    private BookingSource source = BookingSource.BANK;
 
     @Override
     public boolean equals(Object o) {

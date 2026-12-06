@@ -2,6 +2,7 @@ package de.bankdesk.ui;
 
 import de.bankdesk.service.AccountService;
 import de.bankdesk.service.BankAccessService;
+import de.bankdesk.service.BookingImportService;
 import de.bankdesk.service.BookingQueryService;
 import de.bankdesk.service.LedgerAccountService;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
@@ -43,7 +44,8 @@ class BookingsLayoutTest {
         BankActions actions = mock(BankActions.class);
         when(actions.runningProperty()).thenReturn(new ReadOnlyBooleanWrapper(false).getReadOnlyProperty());
         BookingsController controller = new BookingsController(accessService, mock(AccountService.class),
-                mock(BookingQueryService.class), mock(LedgerAccountService.class), actions, mock(DialogService.class));
+                mock(BookingQueryService.class), mock(LedgerAccountService.class), actions, mock(DialogService.class),
+                mock(BookingImportService.class), new StatusInfo());
 
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/bookings.fxml"));
         loader.setControllerFactory(type -> controller);

@@ -4,6 +4,7 @@ import de.bankdesk.TestData;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.BookingEntry;
+import de.bankdesk.domain.BookingSource;
 import de.bankdesk.domain.ChartOfAccounts;
 import de.bankdesk.domain.LedgerAccount;
 import de.bankdesk.domain.Transfer;
@@ -164,6 +165,38 @@ class RepositoryTest {
         assertThat(bookingRepository.findByAccountIdOrderByBookingDateDescIdDesc(giro.getId()))
                 .extracting(BookingEntry::getFingerprint)
                 .containsExactly("f2", "f1");
+    }
+
+    @Test
+    void quelleIstStandardmaessigBankabrufUndTageJeQuelle() {
+        BankAccess access = em.persist(TestData.access("Bank"));
+        Account giro = em.persist(TestData.account(access, IBAN_GIRO, "Giro"));
+        Account tagesgeld = em.persist(TestData.account(access, IBAN_TAGESGELD, "Tagesgeld"));
+        LocalDate day1 = LocalDate.of(2026, 8, 1);
+        LocalDate day2 = LocalDate.of(2026, 9, 7);
+        em.persist(TestData.booking(giro, day1, "-1.00", "i1")).setSource(BookingSource.IMPORT);
+        em.persist(TestData.booking(giro, day1, "-2.00", "i2")).setSource(BookingSource.IMPORT);
+        BookingEntry bank = em.persist(TestData.booking(giro, day2, "-3.00", "b1"));
+        em.persist(TestData.booking(tagesgeld, LocalDate.of(2026, 7, 1), "1.00", "x"))
+                .setSource(BookingSource.IMPORT);
+        em.flush();
+
+        assertThat(bank.getSource()).isEqualTo(BookingSource.BANK);
+        assertThat(bookingRepository.findBookingDates(giro.getId())).containsExactlyInAnyOrder(day1, day2);
+        assertThat(bookingRepository.findImportedBookingDates(giro.getId())).containsExactly(day1);
+    }
+
+    @Test
+    void migrationSetztBankabrufAlsVorgabe() {
+        BankAccess access = em.persist(TestData.access("Bank"));
+        Account giro = em.persist(TestData.account(access, IBAN_GIRO, "Giro"));
+        em.flush();
+        em.getEntityManager().createNativeQuery("INSERT INTO booking_entry (id, account_id, booking_date, amount, "
+                + "fingerprint) VALUES (999999, " + giro.getId() + ", DATE '2026-01-02', 1.00, 'alt')").executeUpdate();
+        em.clear();
+
+        assertThat(bookingRepository.findById(999999L)).get()
+                .extracting(BookingEntry::getSource).isEqualTo(BookingSource.BANK);
     }
 
     @Test
