@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<!-- Details eines Umsatzes (nur Anzeige), geöffnet per Doppelklick in der Umsatztabelle. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="de.bankdesk.ui.BookingDetailsDialogController"
+            prefWidth="620">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css"/>
+    </stylesheets>
+
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-receipt"/>
+            <VBox spacing="2">
+                <Label text="Umsatz" styleClass="dialog-title"/>
+                <Label fx:id="accountLabel" styleClass="muted-small"/>
+            </VBox>
+        </HBox>
+    </top>
+
+    <center>
+        <VBox spacing="16">
+            <padding>
+                <Insets top="22" right="28" bottom="24" left="28"/>
+            </padding>
+
+            <Label fx:id="amountLabel" styleClass="detail-amount"/>
+
+            <GridPane hgap="12" vgap="10">
+                <columnConstraints>
+                    <ColumnConstraints minWidth="170" prefWidth="180"/>
+                    <ColumnConstraints hgrow="ALWAYS"/>
+                </columnConstraints>
+
+                <Label text="Buchungstag" styleClass="field-label" GridPane.rowIndex="0"/>
+                <TextField fx:id="bookingDateField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+
+                <Label text="Valuta" styleClass="field-label" GridPane.rowIndex="1"/>
+                <TextField fx:id="valueDateField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+
+                <Label text="Empfänger/ Auftraggeber" styleClass="field-label" GridPane.rowIndex="2"/>
+                <TextField fx:id="counterpartyField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+
+                <Label text="IBAN" styleClass="field-label" GridPane.rowIndex="3"/>
+                <TextField fx:id="counterpartyIbanField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+
+                <Label text="Verwendungszweck" styleClass="field-label" GridPane.rowIndex="4" GridPane.valignment="TOP"/>
+                <TextArea fx:id="purposeArea" editable="false" wrapText="true" prefRowCount="4" styleClass="readonly"
+                          GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+
+                <Label text="Kategorie" styleClass="field-label" GridPane.rowIndex="5"/>
+                <TextField fx:id="categoryField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="5"/>
+
+                <Label text="Bankreferenz" styleClass="field-label" GridPane.rowIndex="6"/>
+                <TextField fx:id="bankReferenceField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="6"/>
+
+                <Label text="Sachkonto" styleClass="field-label" GridPane.rowIndex="7"/>
+                <TextField fx:id="ledgerAccountField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="7"/>
+            </GridPane>
+        </VBox>
+    </center>
+
+    <bottom>
+        <HBox styleClass="dialog-buttons">
+            <Button fx:id="closeButton" text="Schließen" defaultButton="true" cancelButton="true" styleClass="primary" onAction="#onClose">
+                <graphic><FontIcon iconLiteral="fas-check"/></graphic>
+            </Button>
+        </HBox>
+    </bottom>
+
+</BorderPane>

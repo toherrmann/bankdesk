@@ -6,6 +6,7 @@ import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessForm;
+import de.bankdesk.service.BookingRow;
 import de.bankdesk.service.ChartOfAccountsView;
 import de.bankdesk.service.LedgerAccountView;
 import de.bankdesk.service.PinEntry;
@@ -88,6 +89,16 @@ public class DialogService {
 
         showAndWait(owner, root, "TAN-Abfrage");
         return controller.getTan();
+    }
+
+    /** Zeigt die Details eines Umsatzes an (nur Anzeige). */
+    public void showBooking(Window owner, AccountView account, BookingRow booking) {
+        FXMLLoader loader = loader("/fxml/booking-details-dialog.fxml");
+        Parent root = load(loader);
+        BookingDetailsDialogController controller = loader.getController();
+        controller.init(account, booking);
+
+        showAndWait(owner, root, "Umsatz");
     }
 
     /** Neuer Kontenplan ({@code existing == null}) oder umbenennen. Ergebnis ist die ID; leer = abgebrochen. */

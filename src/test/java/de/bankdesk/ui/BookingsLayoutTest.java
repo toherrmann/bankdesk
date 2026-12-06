@@ -43,7 +43,7 @@ class BookingsLayoutTest {
         BankActions actions = mock(BankActions.class);
         when(actions.runningProperty()).thenReturn(new ReadOnlyBooleanWrapper(false).getReadOnlyProperty());
         BookingsController controller = new BookingsController(accessService, mock(AccountService.class),
-                mock(BookingQueryService.class), mock(LedgerAccountService.class), actions);
+                mock(BookingQueryService.class), mock(LedgerAccountService.class), actions, mock(DialogService.class));
 
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/bookings.fxml"));
         loader.setControllerFactory(type -> controller);
