@@ -122,7 +122,7 @@ Danach folgen die geplanten Features auf dieser Grundlage.
 
 - Ist `UmsLine.id` (CAMT) bei echten Banken stabil? Falls ja, könnte sie den Fingerprint ergänzen.
 - Empfängerprüfung und Terminüberweisung (`TermUebSEPA`) sind nur gegen die hbci4j-Quellen geprüft, nicht gegen eine echte Bank.
-- Konten ohne IBAN (Depot, Kreditkarte) werden beim Abruf übersprungen.
+- Konten ohne IBAN (Depot, Kreditkarte) werden beim Abruf übersprungen, ebenso Konten, für die die Bank laut UPD (`Konto.allowedGVs`) weder Saldo- (HKSAL) noch Umsatzabruf (HKKAZ) erlaubt (z. B. das flatex-Depot mit IBAN). Ist nur eins erlaubt, wird nur das abgerufen.
 - Commerzbank liefert per FinTS nur die letzten 90 Tage Umsätze, obwohl die BPD 180 Tage angeben und ältere vorhanden sind (MT940 und CAMT gleich; ein Umsatzabruf mit TAN wird mit 9370 abgelehnt, geprüft 06.12.2026). Ältere Umsätze ließen sich nur per Import aus dem Online-Banking ergänzen.
 
 ## 9. Abweichungen vom ursprünglichen Vorschlag

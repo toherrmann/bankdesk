@@ -113,6 +113,20 @@ public class FinTsBankConnector implements BankConnector {
                     warnings.add("Konto " + konto.number + " ohne IBAN wurde übersprungen.");
                     continue;
                 }
+                // GEPRÜFT (flatex, 06.12.2026): Für das Depot (mit IBAN) meldet die Bank in den UPD nur
+                // Depot-Geschäftsvorfälle (u. a. HKWPD, HKWDU), weder HKSAL noch HKKAZ; vorher kam für
+                // beide 9380. Ohne Liste der Bank (allowedGVs null) wird wie bisher alles versucht.
+                boolean balanceAllowed = allows(konto, BALANCE_SEGMENT);
+                boolean bookingsAllowed = allows(konto, BOOKINGS_SEGMENT);
+                if (!balanceAllowed || !bookingsAllowed) {
+                    log.info("Konto {}: laut UPD erlaubt sind {}.", normalizeIban(konto.iban), konto.allowedGVs);
+                }
+                if (!balanceAllowed && !bookingsAllowed) {
+                    // Konten, deren Saldo und Umsätze die Bank nicht herausgibt, werden nicht übernommen.
+                    log.info("Konto {} übersprungen: weder Saldo- noch Umsatzabruf erlaubt.",
+                            normalizeIban(konto.iban));
+                    continue;
+                }
                 accounts.add(konto);
                 if (!completeBic(konto, FinTsBankConnector::bicFromBankList)) {
                     warnings.add("Für Konto " + normalizeIban(konto.iban) + " ist keine BIC bekannt; "
@@ -121,14 +135,15 @@ public class FinTsBankConnector implements BankConnector {
                 }
                 // GEPRÜFT (flatex, 01.12.2026): Nicht erlaubte Geschäftsvorfälle beantwortet die Bank
                 // je Konto im Job-Ergebnis (z. B. Saldo6 mit 9380 "Benutzer hat keine Auftragsberechtigung"),
-                // die Sitzung läuft weiter; das Konto wird ohne Saldo und mit Hinweis übernommen.
-                if (request.balances()) {
+                // die Sitzung läuft weiter; ohne passende UPD-Angabe wird das Konto ohne Saldo und mit
+                // Hinweis übernommen.
+                if (request.balances() && balanceAllowed) {
                     HBCIJob<?> job = handle.newJob("SaldoReq");
                     job.setParam("my", konto);
                     job.addToQueue();
                     balanceJobs.put(konto, job);
                 }
-                if (request.bookings()) {
+                if (request.bookings() && bookingsAllowed) {
                     HBCIJob<?> job = handle.newJob("KUmsAll");
                     job.setParam("my", konto);
                     LocalDate since = request.sinceFor(normalizeIban(konto.iban));
@@ -173,7 +188,7 @@ public class FinTsBankConnector implements BankConnector {
                     bookings = mapBookings(bookingJob.getJobResult(), iban, warnings);
                     // Zur Diagnose unvollständiger Historien (z. B. nur 90 Tage): Anfrage, Antwort und
                     // Hinweise der Bank. Keine PIN, TAN oder Benutzerkennung; Rückmeldungen enthalten keine.
-                    log.info("Umsatzabruf {}: {}; geliefert: {}; Hinweise der Bank: {}.", iban,
+                    log.info("Umsatzabruf {}: {}; geliefert: {}; Hinweise der Bank: {}", iban,
                             bookingRequests.get(konto), describePeriod(bookings),
                             bankNotes(warningsOf(bookingJob.getJobResult())));
                 }
@@ -424,6 +439,20 @@ public class FinTsBankConnector implements BankConnector {
 
     private static HBCIRetVal[] errorsOf(HBCIJobResult jobResult) {
         return jobResult == null || jobResult.getJobStatus() == null ? null : jobResult.getJobStatus().getErrors();
+    }
+
+    /** Segment des Saldoabrufs ({@code SaldoReq}). */
+    static final String BALANCE_SEGMENT = "HKSAL";
+    /** Segment des Umsatzabrufs ({@code KUmsAll}, MT940). */
+    static final String BOOKINGS_SEGMENT = "HKKAZ";
+
+    /**
+     * Erlaubt die Bank den Geschäftsvorfall für das Konto? Laut UPD ({@code Konto.allowedGVs},
+     * Segmentcodes wie "HKSAL"); ohne Liste der Bank gilt alles als erlaubt.
+     */
+    static boolean allows(Konto konto, String segment) {
+        List<?> allowed = konto.allowedGVs;
+        return allowed == null || allowed.contains(segment);
     }
 
     /** Hinweise (3xxx) zu einem Auftrag und zur ganzen Nachricht. */
