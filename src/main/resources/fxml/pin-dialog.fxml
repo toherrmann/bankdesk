@@ -43,7 +43,7 @@
                         <tooltip><Tooltip fx:id="showPinTooltip" text="PIN anzeigen"/></tooltip>
                     </ToggleButton>
                 </HBox>
-                <CheckBox fx:id="savePinBox" text="PIN speichern" selected="true"/>
+                <CheckBox fx:id="savePinBox" minWidth="-Infinity" text="PIN speichern" selected="true"/>
                 <!-- Mehrzeilige Texte: minHeight = USE_PREF_SIZE, sonst bleibt eine Zeile und der Rest wird abgeschnitten. -->
                 <HBox spacing="6" alignment="TOP_LEFT">
                     <FontIcon iconLiteral="fas-lock" styleClass="info-icon"/>

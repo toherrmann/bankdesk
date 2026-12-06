@@ -48,13 +48,13 @@
                 <Label text="Importieren in" styleClass="field-label-strong"/>
                 <GridPane hgap="12" vgap="10">
                     <columnConstraints>
-                        <ColumnConstraints minWidth="190" prefWidth="200"/>
+                        <ColumnConstraints hgrow="NEVER"/>
                         <ColumnConstraints hgrow="ALWAYS"/>
                     </columnConstraints>
-                    <RadioButton fx:id="newChartRadio" text="Neuen Kontenplan" toggleGroup="$targetGroup" selected="true"
+                    <RadioButton fx:id="newChartRadio" minWidth="-Infinity" text="Neuen Kontenplan" toggleGroup="$targetGroup" selected="true"
                                  GridPane.rowIndex="0"/>
                     <TextField fx:id="nameField" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
-                    <RadioButton fx:id="existingChartRadio" text="Vorhandenen Kontenplan" toggleGroup="$targetGroup"
+                    <RadioButton fx:id="existingChartRadio" minWidth="-Infinity" text="Vorhandenen Kontenplan" toggleGroup="$targetGroup"
                                  GridPane.rowIndex="1"/>
                     <ComboBox fx:id="chartBox" maxWidth="Infinity" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
                 </GridPane>
