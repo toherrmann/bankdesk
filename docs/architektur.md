@@ -113,7 +113,7 @@ In dieser Reihenfolge, jeder Schritt einzeln testbar:
 5. **`BankConnector` umbauen:** DTO-Records, `BankEndpoint` bei jedem Aufruf, Sitzungen mit mehreren Geschäftsvorfällen.
 6. **Speicherung vorbereiten:** Flyway und Datenbankverschlüsselung, solange nur Testdaten vorhanden sind.
 
-Danach folgen die Features aus `CLAUDE.md` („Geplante Features“) auf dieser Grundlage.
+Danach folgen die geplanten Features auf dieser Grundlage.
 
 ## 8. Offene Fragen
 

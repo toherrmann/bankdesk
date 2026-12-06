@@ -13,3 +13,7 @@ data/
 *.env
 application-local.properties
 log/
+
+# Anweisungen für Claude Code nur lokal
+CLAUDE.md
+.claude/
