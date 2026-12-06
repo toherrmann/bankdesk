@@ -233,6 +233,11 @@
 /* ---------- Beträge: rechtsbündig, negative Beträge rot ---------- */
 .table-view .column-header.amount-column .label { -fx-alignment: center-right; }
 .table-row-cell .table-cell.amount { -fx-alignment: center-right; }
+/* Betrag im Umsatz-Detaildialog */
+.detail-amount { -fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: -bd-text; }
+.detail-amount.negative { -fx-text-fill: -bd-red; }
+.detail-amount.positive { -fx-text-fill: -bd-green; }
+.text-area.readonly .content { -fx-background-color: -bd-sand-light; }
 .table-row-cell .table-cell.amount-negative,
 .table-row-cell:filled:selected .table-cell.amount-negative,
 .table-view:focused .table-row-cell:filled:selected .table-cell.amount-negative { -fx-text-fill: -bd-red; }

@@ -20,6 +20,7 @@ import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
 import javafx.fxml.FXML;
+import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -27,7 +28,9 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.SplitPane;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TreeCell;
@@ -61,6 +64,7 @@ public class BookingsController {
     private final BookingQueryService bookingQueryService;
     private final LedgerAccountService ledgerAccountService;
     private final BankActions actions;
+    private final DialogService dialogs;
 
     private final ObservableList<BookingRow> bookings = FXCollections.observableArrayList();
     private final FilteredList<BookingRow> filtered = new FilteredList<>(bookings);
@@ -96,12 +100,13 @@ public class BookingsController {
 
     public BookingsController(BankAccessService accessService, AccountService accountService,
                               BookingQueryService bookingQueryService, LedgerAccountService ledgerAccountService,
-                              BankActions actions) {
+                              BankActions actions, DialogService dialogs) {
         this.accessService = accessService;
         this.accountService = accountService;
         this.bookingQueryService = bookingQueryService;
         this.ledgerAccountService = ledgerAccountService;
         this.actions = actions;
+        this.dialogs = dialogs;
     }
 
     /** Ein Abruf oder eine Überweisung hat Daten geändert (andere Ansichten neu laden). */
@@ -157,6 +162,18 @@ public class BookingsController {
         ledgerNumberColumn.setCellFactory(TextFieldTableCell.forTableColumn());
         ledgerNumberColumn.setOnEditCommit(e -> assignLedgerAccount(e.getRowValue(), e.getNewValue()));
         ledgerNameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().ledgerAccountName()));
+
+        // Doppelklick auf einen Umsatz zeigt die Details; in der Sachkonto-Spalte startet er die Eingabe.
+        bookingTable.setRowFactory(t -> {
+            TableRow<BookingRow> row = new TableRow<>();
+            row.setOnMouseClicked(e -> {
+                if (e.getClickCount() == 2 && !row.isEmpty()
+                        && !inColumn(e.getPickResult().getIntersectedNode(), ledgerNumberColumn)) {
+                    dialogs.showBooking(window(), current, row.getItem());
+                }
+            });
+            return row;
+        });
 
         // Nur die Sachkonto-Spalte ist editierbar.
         bookingTable.setEditable(true);
@@ -370,8 +387,8 @@ public class BookingsController {
                 + "   ·   Summe " + Amounts.format(totals.sum(), currency));
     }
 
-    private static javafx.scene.control.TableCell<BookingRow, LocalDate> dateCell() {
-        return new javafx.scene.control.TableCell<>() {
+    private static TableCell<BookingRow, LocalDate> dateCell() {
+        return new TableCell<>() {
             @Override
             protected void updateItem(LocalDate date, boolean empty) {
                 super.updateItem(date, empty);
@@ -392,6 +409,16 @@ public class BookingsController {
         dividerPlaced = true;
         splitPane.getScene().removePostLayoutPulseListener(placeDivider);
         splitPane.setDividerPositions(TREE_WIDTH / width);
+    }
+
+    /** Liegt der Knoten in einer Zelle der Spalte? */
+    private static boolean inColumn(Node node, TableColumn<?, ?> column) {
+        for (Node n = node; n != null; n = n.getParent()) {
+            if (n instanceof TableCell<?, ?> cell) {
+                return cell.getTableColumn() == column;
+            }
+        }
+        return false;
     }
 
     private Window window() {

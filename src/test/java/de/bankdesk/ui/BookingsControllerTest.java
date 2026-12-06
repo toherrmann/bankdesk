@@ -45,10 +45,11 @@ class BookingsControllerTest {
     private final BookingQueryService bookingQueryService = mock(BookingQueryService.class);
     private final BankAccessService accessService = mock(BankAccessService.class);
     private final LedgerAccountService ledgerAccountService = mock(LedgerAccountService.class);
+    private final DialogService dialogs = mock(DialogService.class);
 
     private static BookingRow row(long id, String date, String amount, String counterparty, String purpose) {
         LocalDate day = LocalDate.parse(date);
-        return new BookingRow(id, day, day, new BigDecimal(amount), "EUR", counterparty, null, purpose, null, null, null);
+        return new BookingRow(id, day, day, new BigDecimal(amount), "EUR", counterparty, null, purpose, null, null, null, null);
     }
 
     @Start
@@ -67,7 +68,7 @@ class BookingsControllerTest {
         BankActions actions = mock(BankActions.class);
         when(actions.runningProperty()).thenReturn(new ReadOnlyBooleanWrapper(false).getReadOnlyProperty());
         BookingsController controller = new BookingsController(accessService, accountService, bookingQueryService,
-                ledgerAccountService, actions);
+                ledgerAccountService, actions, dialogs);
         FxTestSupport.show(stage, "/fxml/bookings.fxml", controller);
         controller.showAccount(7L);
     }
@@ -135,7 +136,7 @@ class BookingsControllerTest {
     void sachkontoEingebenSpeichertUndZeigtBezeichnung(FxRobot robot) {
         BookingRow miete = row(2, "2026-11-03", "-950.00", "Hausverwaltung Schmidt", "Miete");
         BookingRow updated = new BookingRow(2, miete.bookingDate(), miete.valueDate(), miete.amount(), "EUR",
-                miete.counterparty(), null, miete.purpose(), null, "4210", "Miete (Raumkosten)");
+                miete.counterparty(), null, miete.purpose(), null, null, "4210", "Miete (Raumkosten)");
         when(ledgerAccountService.assign(2L, "4210")).thenReturn(updated);
 
         commit(robot, 2L, "4210");
@@ -191,6 +192,28 @@ class BookingsControllerTest {
         digits.setFont(editor.getFont());
         double available = editor.getWidth() - editor.getInsets().getLeft() - editor.getInsets().getRight();
         assertThat(available).isGreaterThan(digits.getLayoutBounds().getWidth());
+        robot.interact(() -> table.edit(-1, null));
+    }
+
+    @Test
+    void doppelklickAufUmsatzZeigtDieDetails(FxRobot robot) {
+        robot.doubleClickOn("Hausverwaltung Schmidt");
+
+        verify(dialogs).showBooking(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(GIRO),
+                org.mockito.ArgumentMatchers.argThat(row -> row.id() == 2L));
+    }
+
+    @Test
+    void doppelklickInDerKontoSpalteStartetDieEingabeStattDerDetails(FxRobot robot) {
+        TableView<BookingRow> table = table(robot);
+        javafx.scene.Node cell = robot.lookup(".table-row-cell .table-cell").queryAll().stream()
+                .filter(n -> n instanceof javafx.scene.control.TableCell<?, ?> c && c.getTableColumn() == table.getColumns().get(4)
+                        && c.getTableRow() != null && c.getTableRow().getIndex() == 0)
+                .findFirst().orElseThrow();
+
+        robot.doubleClickOn(cell);
+
+        org.mockito.Mockito.verifyNoInteractions(dialogs);
         robot.interact(() -> table.edit(-1, null));
     }
 }
