@@ -17,13 +17,16 @@ import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.cell.ComboBoxTableCell;
 import javafx.stage.Window;
+import org.kordamp.ikonli.javafx.FontIcon;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -133,6 +136,13 @@ public class AccountsController {
         accountTable.setItems(accounts);
         accountTable.setRowFactory(t -> {
             TableRow<AccountView> row = new TableRow<>();
+            MenuItem refetch = new MenuItem("Gesamte Umsatzhistorie neu abrufen …", new FontIcon("fas-history"));
+            refetch.setId("refetchHistoryItem");
+            refetch.disableProperty().bind(actions.runningProperty());
+            refetch.setOnAction(e -> actions.refetchHistory(window(), row.getItem(), this::afterBankCall));
+            ContextMenu menu = new ContextMenu(refetch);
+            row.contextMenuProperty().bind(Bindings.when(row.emptyProperty())
+                    .then((ContextMenu) null).otherwise(menu));
             row.setOnMouseClicked(e -> {
                 if (e.getClickCount() == 2 && !row.isEmpty() && !inChartColumn(e.getPickResult().getIntersectedNode())) {
                     onOpenAccount.accept(row.getItem().id());

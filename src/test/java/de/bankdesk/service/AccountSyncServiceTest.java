@@ -257,6 +257,28 @@ class AccountSyncServiceTest {
     }
 
     @Test
+    void gesamteHistorieNeuAnfordernHoltAlleUmsaetzeOhneDuplikate() {
+        bankReturns(giro(null, List.of(booking(TODAY.minusDays(5), "-1.00", "A", "B"),
+                booking(TODAY.minusDays(5), "-1.00", "A", "B"))));
+        service.synchronize(access.getId(), entered("1234"), true);
+        Account account = accountRepository.findByBankAccessIdAndIban(access.getId(), IBAN_GIRO).orElseThrow();
+        bankReturns(giro(null, List.of(booking(TODAY.minusDays(120), "-2.00", "C", "D"),
+                booking(TODAY.minusDays(5), "-1.00", "A", "B"), booking(TODAY.minusDays(5), "-1.00", "A", "B"))));
+
+        service.requestFullHistory(account.getId());
+        SyncSummary summary = service.synchronize(access.getId(), entered("1234"), true);
+        service.synchronize(access.getId(), entered("1234"), true);
+
+        ArgumentCaptor<SyncRequest> request = ArgumentCaptor.forClass(SyncRequest.class);
+        verify(connector, org.mockito.Mockito.times(3)).synchronize(any(), any(), request.capture());
+        assertThat(request.getAllValues().get(1).sinceFor(IBAN_GIRO)).isNull();
+        assertThat(request.getAllValues().get(2).sinceFor(IBAN_GIRO)).isEqualTo(TODAY.minusDays(5));
+        assertThat(summary.newBookings()).isEqualTo(1);
+        assertThat(bookingRepository.findAll()).hasSize(3);
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().isBookingHistoryComplete()).isTrue();
+    }
+
+    @Test
     void kontoOhneUmsaetzeFragtNachVollstaendigemAbrufAbDemAbruftagAb() {
         bankReturns(giro(null, List.of()));
         service.synchronize(access.getId(), entered("1234"), true);

@@ -107,6 +107,18 @@ public class AccountSyncService {
     }
 
     /**
+     * Beim nächsten Umsatzabruf alle Umsätze holen, die die Bank für das Konto bereitstellt, statt ab dem
+     * letzten Buchungstag (z. B. wenn die Bank beim ersten Abruf nur 90 Tage geliefert hat). Vorhandene
+     * Umsätze bleiben; die Duplikaterkennung verhindert doppelte, weil ganze Tage abgerufen werden.
+     */
+    public void requestFullHistory(long accountId) {
+        tx.executeWithoutResult(status -> accountRepository.findById(accountId).ifPresent(account -> {
+            account.setBookingHistoryComplete(false);
+            log.info("Konto {}: gesamte Umsatzhistorie wird beim nächsten Abruf neu angefordert.", accountId);
+        }));
+    }
+
+    /**
      * Je Konto: ab dem letzten bekannten Buchungstag (inklusive, damit der Tag vollständig ist).
      * Konten, deren Umsätze noch nie vollständig abgerufen wurden (neue Konten und solche aus der
      * Zeit des 90-Tage-Abrufs), fehlen in der Map und bekommen alle Umsätze, die die Bank liefert.
