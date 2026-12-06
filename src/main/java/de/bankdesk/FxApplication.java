@@ -1,5 +1,6 @@
 package de.bankdesk;
 
+import de.bankdesk.ui.DialogSizing;
 import de.bankdesk.ui.MasterPasswordDialogController;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -92,6 +93,7 @@ public class FxApplication extends Application {
         dialog.setTitle(mode == DatabaseMode.TEST ? "BankDesk – Masterpasswort (Testmodus)" : "BankDesk – Masterpasswort");
         dialog.setResizable(false);
         dialog.setScene(new Scene(root));
+        DialogSizing.fitHeightToContent(dialog);
         dialog.setOnCloseRequest(event -> {
             if (controller.isBusy()) {
                 event.consume(); // Spring startet gerade; erst Ergebnis abwarten

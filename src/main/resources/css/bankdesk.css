@@ -138,6 +138,9 @@
 .table-row-cell:odd { -fx-background-color: #FAF8F6; }
 .table-row-cell:empty { -fx-background-color: transparent; -fx-border-color: transparent; -fx-cursor: default; }
 .table-row-cell .table-cell { -fx-padding: 0 12 0 12; -fx-alignment: center-left; -fx-text-fill: -bd-text; }
+/* Eingabefeld beim Bearbeiten einer Zelle (z. B. Sachkonto): weniger Innenabstand, damit der Text Platz hat */
+.table-row-cell .text-field-table-cell:editing { -fx-padding: 0 4 0 4; }
+.table-row-cell .table-cell .text-field { -fx-padding: 4 6 4 6; }
 .table-row-cell:filled:selected,
 .table-view:focused .table-row-cell:filled:selected { -fx-background-color: #CDE6EF; }
 .table-row-cell:filled:selected .table-cell,

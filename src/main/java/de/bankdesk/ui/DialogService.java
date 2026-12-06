@@ -206,12 +206,18 @@ public class DialogService {
     }
 
     private static void showAndWait(Window owner, Parent root, String title) {
+        stage(owner, root, title).showAndWait();
+    }
+
+    /** Fenstermodale Dialog-Stage, deren Höhe dem Inhalt folgt (siehe {@link DialogSizing}). */
+    static Stage stage(Window owner, Parent root, String title) {
         Stage stage = new Stage();
         stage.initOwner(owner);
         stage.initModality(Modality.WINDOW_MODAL);
         stage.setTitle(title);
         stage.setResizable(false);
         stage.setScene(new Scene(root));
-        stage.showAndWait();
+        DialogSizing.fitHeightToContent(stage);
+        return stage;
     }
 }
