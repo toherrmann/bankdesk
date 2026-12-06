@@ -13,6 +13,7 @@ import org.kapott.hbci.structures.Konto;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -126,6 +127,29 @@ class FinTsBankConnectorTest {
                 status("0020", "Auftrag ausgeführt."))).isEqualTo("Saldo für DE00 konnte nicht abgerufen werden.");
         assertThat(FinTsBankConnector.withBankMessage("Umsätze für DE00 konnten nicht abgerufen werden", null))
                 .isEqualTo("Umsätze für DE00 konnten nicht abgerufen werden.");
+    }
+
+    @Test
+    void hinweiseDerBankFuerDasLog() {
+        assertThat(FinTsBankConnector.bankNotes(status("3076", "Keine starke Authentifizierung erforderlich.",
+                "3076", "Keine starke Authentifizierung erforderlich.", "3010", "Keine Umsätze vorhanden. ")))
+                .isEqualTo("3076 Keine starke Authentifizierung erforderlich.; 3010 Keine Umsätze vorhanden.");
+        assertThat(FinTsBankConnector.bankNotes(new HBCIRetVal[0])).isEqualTo("keine");
+        assertThat(FinTsBankConnector.bankNotes(null)).isEqualTo("keine");
+    }
+
+    @Test
+    void zeitraumDerGeliefertenUmsaetze() {
+        java.util.function.Function<LocalDate, de.bankdesk.bank.SyncResult.BookingData> booking = date ->
+                new de.bankdesk.bank.SyncResult.BookingData(date, null, java.math.BigDecimal.ONE, "EUR", null,
+                        null, null, null);
+        LocalDate sep = LocalDate.of(2026, 9, 7);
+        LocalDate dec = LocalDate.of(2026, 12, 5);
+
+        assertThat(FinTsBankConnector.describePeriod(List.of(booking.apply(dec), booking.apply(sep), booking.apply(null))))
+                .isEqualTo("3 Umsätze vom 2026-09-07 bis 2026-12-05");
+        assertThat(FinTsBankConnector.describePeriod(List.of())).isEqualTo("0 Umsätze");
+        assertThat(FinTsBankConnector.describePeriod(null)).isEqualTo("nichts (Fehler)");
     }
 
     @Test

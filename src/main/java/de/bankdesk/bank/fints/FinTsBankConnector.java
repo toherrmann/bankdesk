@@ -102,6 +102,8 @@ public class FinTsBankConnector implements BankConnector {
             List<String> warnings = new ArrayList<>();
             Map<Konto, HBCIJob<?>> balanceJobs = new LinkedHashMap<>();
             Map<Konto, HBCIJob<?>> bookingJobs = new LinkedHashMap<>();
+            // Für das Log: wie die Umsätze angefordert wurden (Zeitraum, Startdatum)
+            Map<Konto, String> bookingRequests = new LinkedHashMap<>();
 
             List<Konto> accounts = new ArrayList<>();
             Konto[] known = passport.getAccounts();
@@ -130,7 +132,10 @@ public class FinTsBankConnector implements BankConnector {
                     HBCIJob<?> job = handle.newJob("KUmsAll");
                     job.setParam("my", konto);
                     LocalDate since = request.sinceFor(normalizeIban(konto.iban));
-                    if (since == null) {
+                    String timerange = job.getJobRestrictions() == null ? null
+                            : job.getJobRestrictions().getProperty("timerange");
+                    boolean full = since == null;
+                    if (full) {
                         since = earliestAvailable(job.getJobRestrictions(), LocalDate.now());
                     }
                     if (since != null) {
@@ -138,6 +143,10 @@ public class FinTsBankConnector implements BankConnector {
                     }
                     job.addToQueue();
                     bookingJobs.put(konto, job);
+                    bookingRequests.put(konto, (full ? "gesamte Historie" : "ab letztem Buchungstag")
+                            + ", Speicherzeitraum laut BPD " + (timerange == null || timerange.isBlank()
+                            ? "ohne Angabe" : timerange.trim() + " Tage")
+                            + ", Startdatum " + (since == null ? "ohne" : since));
                 }
             }
 
@@ -162,6 +171,11 @@ public class FinTsBankConnector implements BankConnector {
                 HBCIJob<?> bookingJob = bookingJobs.get(konto);
                 if (bookingJob != null) {
                     bookings = mapBookings(bookingJob.getJobResult(), iban, warnings);
+                    // Zur Diagnose unvollständiger Historien (z. B. nur 90 Tage): Anfrage, Antwort und
+                    // Hinweise der Bank. Keine PIN, TAN oder Benutzerkennung; Rückmeldungen enthalten keine.
+                    log.info("Umsatzabruf {}: {}; geliefert: {}; Hinweise der Bank: {}.", iban,
+                            bookingRequests.get(konto), describePeriod(bookings),
+                            bankNotes(warningsOf(bookingJob.getJobResult())));
                 }
                 result.add(new AccountData(iban, normalizeBlank(konto.bic), normalizeBlank(konto.type),
                         normalizeBlank(konto.acctype), normalizeBlank(konto.curr),
@@ -410,6 +424,50 @@ public class FinTsBankConnector implements BankConnector {
 
     private static HBCIRetVal[] errorsOf(HBCIJobResult jobResult) {
         return jobResult == null || jobResult.getJobStatus() == null ? null : jobResult.getJobStatus().getErrors();
+    }
+
+    /** Hinweise (3xxx) zu einem Auftrag und zur ganzen Nachricht. */
+    private static HBCIRetVal[] warningsOf(HBCIJobResult jobResult) {
+        List<HBCIRetVal> result = new ArrayList<>();
+        if (jobResult != null && jobResult.getJobStatus() != null) {
+            result.addAll(List.of(jobResult.getJobStatus().getWarnings()));
+        }
+        if (jobResult != null && jobResult.getGlobStatus() != null) {
+            result.addAll(List.of(jobResult.getGlobStatus().getWarnings()));
+        }
+        return result.toArray(HBCIRetVal[]::new);
+    }
+
+    /** Hinweise der Bank ohne Doppelte, z. B. "3076 Keine starke Authentifizierung erforderlich."; sonst "keine". */
+    static String bankNotes(HBCIRetVal[] notes) {
+        List<String> messages = new ArrayList<>();
+        if (notes != null) {
+            for (HBCIRetVal note : notes) {
+                String message = (note.code + " " + (note.text == null ? "" : note.text.trim())).trim();
+                if (!messages.contains(message)) {
+                    messages.add(message);
+                }
+            }
+        }
+        return messages.isEmpty() ? "keine" : String.join("; ", messages);
+    }
+
+    /** Anzahl und Zeitraum gelieferter Umsätze, z. B. "20 Umsätze vom 2026-09-07 bis 2026-12-05". */
+    static String describePeriod(List<BookingData> bookings) {
+        if (bookings == null) {
+            return "nichts (Fehler)";
+        }
+        LocalDate first = null;
+        LocalDate last = null;
+        for (BookingData booking : bookings) {
+            LocalDate date = booking.bookingDate();
+            if (date != null) {
+                first = first == null || date.isBefore(first) ? date : first;
+                last = last == null || date.isAfter(last) ? date : last;
+            }
+        }
+        String count = bookings.size() == 1 ? "1 Umsatz" : bookings.size() + " Umsätze";
+        return first == null ? count : count + " vom " + first + " bis " + last;
     }
 
     /** Allgemeine Fehlermeldung "Teilweise fehlerhaft"; nur sinnvoll, wenn es keine genauere gibt. */

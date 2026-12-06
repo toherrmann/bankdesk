@@ -316,4 +316,18 @@ class AccountsControllerTest {
 
         assertThat(button(robot, "#roundCallButton").isDisabled()).isTrue();
     }
+
+    @Test
+    void kontextmenueHoltDieUmsatzhistorieNeu(FxRobot robot) {
+        TableView<AccountView> table = robot.lookup("#accountTable").queryAs(TableView.class);
+        AccountView first = table.getItems().getFirst();
+        javafx.scene.Node row = robot.lookup(".table-row-cell").queryAll().stream()
+                .filter(n -> n instanceof javafx.scene.control.TableRow<?> r && r.getItem() == first)
+                .findFirst().orElseThrow();
+
+        robot.rightClickOn(row);
+        robot.clickOn("Gesamte Umsatzhistorie neu abrufen …");
+
+        verify(actions).refetchHistory(any(), org.mockito.ArgumentMatchers.same(first), any());
+    }
 }

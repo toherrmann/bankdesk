@@ -55,6 +55,7 @@ Abhängigkeiten zeigen nur nach unten: `ui → service → repo/domain` und `ser
 - **Verschlüsselung (`CIPHER=AES`):** zurückgestellt. Empfehlung bleibt, sie vor dem ersten echten Datenabruf einzuschalten; eine bestehende unverschlüsselte Datenbank lässt sich nur durch Export und Neuanlage umstellen.
 - **Duplikaterkennung:** FinTS liefert nicht in jeder Antwort eine stabile Buchungs-ID. Deshalb ein `fingerprint`: Hash aus Konto, Buchungsdatum, Valuta, Betrag, Gegenpartei-IBAN und Verwendungszweck, plus laufender Zähler für identische Buchungen am selben Tag. Unique-Constraint auf (Konto, Fingerprint); beim Abruf wird nur Neues eingefügt. Mit Tests absichern (Doppelabruf über den Mock).
   - Vorgemerkte Umsätze werden nicht gespeichert (`getFlatData()` liefert nur gebuchte), weil sie sich bis zur Buchung noch ändern.
+  - Der erste Abruf eines Kontos holt die gesamte Historie (Startdatum aus dem Speicherzeitraum der BPD, ohne Angabe keins), danach ab dem letzten Buchungstag. Hat die Bank beim ersten Abruf weniger geliefert, holt „Gesamte Umsatzhistorie neu abrufen …“ (Kontextmenü im Bereich „Konten“, `AccountSyncService.requestFullHistory`) sie erneut; vorhandene Umsätze und Sachkonten bleiben. Zur Diagnose loggt `FinTsBankConnector` je Konto Speicherzeitraum laut BPD, Startdatum, Zeitraum der gelieferten Umsätze und die Hinweise der Bank (3xxx).
   - hbci4j liefert bei CAMT-Abrufen `UmsLine.id`; sie wird als `bankReference` gespeichert, aber nicht zur Duplikaterkennung genutzt (UNGEPRÜFT: ob sie stabil ist, und MT940-Abrufe haben sie nicht).
 - **Lesemodelle:** Wegen `open-in-view: false` liefern Services an die Oberfläche Records (z. B. `AccountView`, `BookingRow`) statt Entitäten. Das vermeidet `LazyInitializationException` im FX-Thread.
 
@@ -122,6 +123,7 @@ Danach folgen die geplanten Features auf dieser Grundlage.
 - Ist `UmsLine.id` (CAMT) bei echten Banken stabil? Falls ja, könnte sie den Fingerprint ergänzen.
 - Empfängerprüfung und Terminüberweisung (`TermUebSEPA`) sind nur gegen die hbci4j-Quellen geprüft, nicht gegen eine echte Bank.
 - Konten ohne IBAN (Depot, Kreditkarte) werden beim Abruf übersprungen.
+- Commerzbank lieferte beim ersten Abruf nur 90 Tage Umsätze. Ob der Speicherzeitraum der BPD so kurz ist, die Bank ohne Startdatum nur 90 Tage liefert oder ältere Umsätze eine TAN verlangen, ist offen (Diagnose über das Log).
 
 ## 9. Abweichungen vom ursprünglichen Vorschlag
 

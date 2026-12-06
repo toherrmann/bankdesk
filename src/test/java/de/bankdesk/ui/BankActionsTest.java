@@ -230,4 +230,34 @@ class BankActionsTest {
         assertThat(finished.get()).isEqualTo(1);
         verify(syncService, times(2)).synchronize(anyLong(), any(), anyBoolean());
     }
+
+    // ---- Umsatzhistorie neu abrufen ---------------------------------------------------------
+
+    private static final de.bankdesk.service.AccountView GIRO = new de.bankdesk.service.AccountView(3L, 7L,
+            "Testbank", "Girokonto", "Girokonto", "DE40123456780000123456", null, "EUR", null, null, null, null,
+            null, null);
+
+    @Test
+    void umsatzhistorieNeuAbrufenNachRueckfrage(FxRobot robot) throws Exception {
+        when(dialogs.confirm(any(), any(), any(), any())).thenReturn(true);
+        when(syncService.synchronize(anyLong(), any(), anyBoolean())).thenReturn(OK);
+
+        robot.interact(() -> actions.refetchHistory(stage, GIRO, () -> { }));
+        verify(syncService, timeout(5000)).synchronize(eq(7L), any(), eq(true));
+        waitUntilIdle(runner);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(syncService);
+        order.verify(syncService).requestFullHistory(3L);
+        order.verify(syncService).synchronize(eq(7L), any(), eq(true));
+    }
+
+    @Test
+    void umsatzhistorieOhneBestaetigungUnveraendert(FxRobot robot) {
+        when(dialogs.confirm(any(), any(), any(), any())).thenReturn(false);
+
+        robot.interact(() -> actions.refetchHistory(stage, GIRO, () -> { }));
+
+        verify(syncService, never()).requestFullHistory(anyLong());
+        verify(syncService, never()).synchronize(anyLong(), any(), anyBoolean());
+    }
 }

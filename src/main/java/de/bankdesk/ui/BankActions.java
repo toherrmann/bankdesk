@@ -80,6 +80,26 @@ public class BankActions {
     }
 
     /**
+     * Holt nach Rückfrage die gesamte Umsatzhistorie eines Kontos neu (alle Umsätze, die die Bank
+     * bereitstellt), z. B. wenn der erste Abruf nur 90 Tage geliefert hat. Abgerufen wird wie bei
+     * „Umsätze abrufen“ der ganze Zugang; die anderen Konten ab ihrem letzten Buchungstag.
+     */
+    public void refetchHistory(Window owner, AccountView account, Runnable onFinished) {
+        if (runner.isRunning()) {
+            return;
+        }
+        boolean confirmed = dialogs.confirm(owner, "Umsatzhistorie neu abrufen", "Gesamte Umsatzhistorie neu abrufen?",
+                "Für „" + account.displayName() + "“ werden alle Umsätze abgerufen, die die Bank bereitstellt. "
+                        + "Für Umsätze älter als 90 Tage verlangt die Bank meist eine TAN.\n\n"
+                        + "Vorhandene Umsätze und zugeordnete Sachkonten bleiben erhalten, doppelte werden erkannt.");
+        if (!confirmed) {
+            return;
+        }
+        syncService.requestFullHistory(account.id());
+        synchronize(owner, account.accessId(), true, onFinished);
+    }
+
+    /**
      * Kontenrundruf: ruft für alle Bank-Zugänge nacheinander Konten, Salden und Umsätze ab. Jeder Zugang
      * startet erst, wenn der vorige endgültig fertig ist (auch nach PIN-Abfrage); Fehler oder Abbruch bei
      * einem Zugang brechen den Rundruf nicht ab. Am Ende steht eine Zusammenfassung in der Statusleiste.
