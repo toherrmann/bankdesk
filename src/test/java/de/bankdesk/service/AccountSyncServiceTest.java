@@ -158,6 +158,24 @@ class AccountSyncServiceTest {
     }
 
     @Test
+    void bankabrufUeberspringtTageMitImportiertenUmsaetzen() {
+        bankReturns(giro(null, List.of()));
+        service.synchronize(access.getId(), entered("1234"), true);
+        Account account = accountRepository.findByBankAccessIdAndIban(access.getId(), IBAN_GIRO).orElseThrow();
+        de.bankdesk.domain.BookingEntry csv = TestData.booking(account, TODAY.minusDays(3), "-9.99", "csv");
+        csv.setSource(de.bankdesk.domain.BookingSource.IMPORT);
+        bookingRepository.save(csv);
+        bankReturns(giro(null, List.of(booking(TODAY.minusDays(3), "-9.99", "Laden", "Kauf laut Bank"),
+                booking(TODAY.minusDays(2), "-1.00", "A", "B"))));
+
+        SyncSummary summary = service.synchronize(access.getId(), entered("1234"), true);
+
+        assertThat(summary.newBookings()).isEqualTo(1);
+        assertThat(bookingRepository.findAll()).extracting(de.bankdesk.domain.BookingEntry::getPurpose)
+                .containsExactlyInAnyOrder("Testkauf", "B");
+    }
+
+    @Test
     void gleicheBuchungenAmSelbenTagWerdenBeideGespeichert() {
         LocalDate day = TODAY.minusDays(2);
         List<BookingData> bookings = List.of(

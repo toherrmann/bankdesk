@@ -6,13 +6,18 @@ import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessService;
+import de.bankdesk.service.BookingCsvReader;
 import de.bankdesk.service.BookingFilter;
 import de.bankdesk.service.BookingFilter.Direction;
+import de.bankdesk.service.BookingImportService;
 import de.bankdesk.service.BookingQueryService;
 import de.bankdesk.service.BookingRow;
 import de.bankdesk.service.BookingTotals;
 import de.bankdesk.service.LedgerAccountService;
 import de.bankdesk.service.ValidationException;
+import javafx.application.Platform;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -37,11 +42,15 @@ import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.control.cell.TextFieldTableCell;
+import javafx.scene.input.TransferMode;
+import javafx.stage.FileChooser;
 import javafx.stage.Window;
 import javafx.util.converter.LocalDateStringConverter;
 import org.springframework.stereotype.Component;
 
+import java.io.File;
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -65,11 +74,15 @@ public class BookingsController {
     private final LedgerAccountService ledgerAccountService;
     private final BankActions actions;
     private final DialogService dialogs;
+    private final BookingImportService importService;
+    private final StatusInfo statusInfo;
 
     private final ObservableList<BookingRow> bookings = FXCollections.observableArrayList();
     private final FilteredList<BookingRow> filtered = new FilteredList<>(bookings);
     private Runnable onDataChanged = () -> { };
     private AccountView current;
+    /** Kein Konto gewählt: Import nicht möglich. */
+    private final BooleanProperty noAccount = new SimpleBooleanProperty(true);
     private boolean dividerPlaced;
     private final Runnable placeDivider = this::placeDivider;
 
@@ -77,6 +90,7 @@ public class BookingsController {
     @FXML private Button roundCallButton;
     @FXML private Button fetchButton;
     @FXML private Button transferButton;
+    @FXML private Button importButton;
     @FXML private TreeView<Object> accountTree;
 
     @FXML private Label accountTitle;
@@ -101,13 +115,16 @@ public class BookingsController {
 
     public BookingsController(BankAccessService accessService, AccountService accountService,
                               BookingQueryService bookingQueryService, LedgerAccountService ledgerAccountService,
-                              BankActions actions, DialogService dialogs) {
+                              BankActions actions, DialogService dialogs, BookingImportService importService,
+                              StatusInfo statusInfo) {
         this.accessService = accessService;
         this.accountService = accountService;
         this.bookingQueryService = bookingQueryService;
         this.ledgerAccountService = ledgerAccountService;
         this.actions = actions;
         this.dialogs = dialogs;
+        this.importService = importService;
+        this.statusInfo = statusInfo;
     }
 
     /** Ein Abruf oder eine Überweisung hat Daten geändert (andere Ansichten neu laden). */
@@ -201,6 +218,9 @@ public class BookingsController {
         roundCallButton.disableProperty().bind(actions.runningProperty());
         fetchButton.disableProperty().bind(actions.runningProperty());
         transferButton.disableProperty().bind(actions.runningProperty());
+        // Während eines Bankabrufs kein Import: beide schreiben Umsätze desselben Kontos
+        importButton.disableProperty().bind(actions.runningProperty().or(noAccount));
+        setUpDragAndDrop();
 
         showEmpty();
     }
@@ -241,6 +261,67 @@ public class BookingsController {
     @FXML
     private void onRoundCall() {
         actions.synchronizeAll(window(), this::afterBankCall);
+    }
+
+    @FXML
+    private void onImport() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Umsätze importieren");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV-Dateien (*.csv)", "*.csv", "*.CSV"));
+        File file = chooser.showOpenDialog(window());
+        if (file != null) {
+            importFile(file.toPath());
+        }
+    }
+
+    /** Liest die CSV-Datei und öffnet den Import-Dialog für das gewählte Konto (Button und Drag & Drop). */
+    void importFile(Path file) {
+        if (current == null) {
+            statusInfo.warn("Kein Konto gewählt", "Bitte links das Konto wählen, in das importiert werden soll.");
+            return;
+        }
+        if (actions.runningProperty().get()) {
+            statusInfo.warn("Import nicht möglich", "Bitte warten, bis der Bankabruf beendet ist.");
+            return;
+        }
+        BookingCsvReader.CsvTable table;
+        try {
+            table = importService.read(file);
+        } catch (ValidationException e) {
+            statusInfo.warn("Import nicht möglich", String.join("\n", e.errors()));
+            return;
+        }
+        AccountView account = current;
+        dialogs.importBookings(window(), account, table).ifPresent(result -> {
+            load(account.id());
+            onDataChanged.run();
+            statusInfo.show("Import abgeschlossen", (result.created() == 1 ? "1 Umsatz" : result.created() + " Umsätze")
+                    + " neu, " + result.skipped() + " übersprungen.");
+        });
+    }
+
+    /** Eine CSV-Datei, die auf die Umsatztabelle gezogen wird, startet den Import ins gewählte Konto. */
+    private void setUpDragAndDrop() {
+        bookingTable.setOnDragOver(e -> {
+            if (!importButton.isDisabled() && ChartsOfAccountsController.csvFile(e.getDragboard()) != null) {
+                e.acceptTransferModes(TransferMode.COPY);
+                if (!bookingTable.getStyleClass().contains("drop-target")) {
+                    bookingTable.getStyleClass().add("drop-target");
+                }
+            }
+            e.consume();
+        });
+        bookingTable.setOnDragExited(e -> bookingTable.getStyleClass().remove("drop-target"));
+        bookingTable.setOnDragDropped(e -> {
+            File file = ChartsOfAccountsController.csvFile(e.getDragboard());
+            e.setDropCompleted(file != null);
+            e.consume();
+            bookingTable.getStyleClass().remove("drop-target");
+            if (file != null) {
+                // Erst nach dem Ende von Drag & Drop den (modalen) Dialog öffnen
+                Platform.runLater(() -> importFile(file.toPath()));
+            }
+        });
     }
 
     @FXML
@@ -299,6 +380,7 @@ public class BookingsController {
             return;
         }
         current = account;
+        noAccount.set(false);
         accountTitle.setText(account.displayName());
         StringBuilder details = new StringBuilder(Ibans.format(account.iban())).append(" · ").append(account.accessName());
         if (account.balance() != null) {
@@ -318,6 +400,7 @@ public class BookingsController {
 
     private void showEmpty() {
         current = null;
+        noAccount.set(true);
         accountTitle.setText("Kein Konto gewählt");
         accountDetails.setText("Links ein Konto auswählen. Konten kommen über „Salden aktualisieren“ unter „Konten“.");
         bookings.clear();

@@ -33,6 +33,7 @@ public class BookingDetailsDialogController {
     @FXML private TextArea purposeArea;
     @FXML private TextField categoryField;
     @FXML private TextField bankReferenceField;
+    @FXML private TextField sourceField;
     @FXML private TextField ledgerAccountField;
 
     /** @param account Bankkonto des Umsatzes oder {@code null}, falls nicht mehr vorhanden */
@@ -51,6 +52,7 @@ public class BookingDetailsDialogController {
         set(purposeArea, booking.purpose());
         set(categoryField, booking.category());
         set(bankReferenceField, booking.bankReference());
+        set(sourceField, booking.source() == null ? null : booking.source().label());
         set(ledgerAccountField, ledgerAccount(booking));
     }
 

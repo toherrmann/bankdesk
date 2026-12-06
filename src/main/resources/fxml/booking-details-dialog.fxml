@@ -63,6 +63,9 @@
 
                 <Label text="Sachkonto" styleClass="field-label" GridPane.rowIndex="7"/>
                 <TextField fx:id="ledgerAccountField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="7"/>
+
+                <Label text="Quelle" styleClass="field-label" GridPane.rowIndex="8"/>
+                <TextField fx:id="sourceField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="8"/>
             </GridPane>
         </VBox>
     </center>

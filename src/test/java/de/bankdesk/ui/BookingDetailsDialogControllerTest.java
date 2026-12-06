@@ -1,5 +1,6 @@
 package de.bankdesk.ui;
 
+import de.bankdesk.domain.BookingSource;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BookingRow;
 import javafx.scene.control.Label;
@@ -39,7 +40,7 @@ class BookingDetailsDialogControllerTest {
     void zeigtAlleDatenDesUmsatzes(FxRobot robot) {
         BookingRow row = new BookingRow(2L, LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 4),
                 new BigDecimal("-950.00"), "EUR", "Hausverwaltung Schmidt", "DE89370400440532013000",
-                "Miete 12/2026\nWohnung 3. OG", "Wohnen", "REF-4711", "4210", "Miete");
+                "Miete 12/2026\nWohnung 3. OG", "Wohnen", "REF-4711", "4210", "Miete", BookingSource.BANK);
 
         robot.interact(() -> controller.init(GIRO, row));
 
@@ -57,12 +58,13 @@ class BookingDetailsDialogControllerTest {
         assertThat(text(robot, "#categoryField")).isEqualTo("Wohnen");
         assertThat(text(robot, "#bankReferenceField")).isEqualTo("REF-4711");
         assertThat(text(robot, "#ledgerAccountField")).isEqualTo("4210 – Miete");
+        assertThat(text(robot, "#sourceField")).isEqualTo("Bankabruf");
     }
 
     @Test
     void fehlendeWerteAlsStrich(FxRobot robot) {
         BookingRow row = new BookingRow(3L, LocalDate.of(2026, 12, 1), null, new BigDecimal("3200.00"), "EUR",
-                null, null, " ", null, null, "9999", null);
+                null, null, " ", null, null, "9999", null, BookingSource.IMPORT);
 
         robot.interact(() -> controller.init(null, row));
 
@@ -73,5 +75,6 @@ class BookingDetailsDialogControllerTest {
         assertThat(robot.lookup("#purposeArea").queryAs(TextArea.class).getText()).isEqualTo("–");
         assertThat(text(robot, "#bankReferenceField")).isEqualTo("–");
         assertThat(text(robot, "#ledgerAccountField")).isEqualTo("9999");
+        assertThat(text(robot, "#sourceField")).isEqualTo("CSV-Import");
     }
 }

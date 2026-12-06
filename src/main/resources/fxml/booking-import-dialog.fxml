@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<!-- Umsätze aus einer CSV-Datei importieren: Einstellungen, Spaltenzuordnung, Vorschau mit Status, Fehlerliste. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="de.bankdesk.ui.BookingImportDialogController"
+            prefWidth="980">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css"/>
+    </stylesheets>
+
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-file-import"/>
+            <VBox spacing="2">
+                <Label text="Umsätze importieren" styleClass="dialog-title"/>
+                <Label fx:id="accountLabel" styleClass="muted-small"/>
+            </VBox>
+        </HBox>
+    </top>
+
+    <center>
+        <VBox spacing="14">
+            <padding>
+                <Insets top="18" right="28" bottom="20" left="28"/>
+            </padding>
+
+            <Label fx:id="fileLabel" styleClass="field-label-strong"/>
+
+            <!-- Einstellungen der Datei -->
+            <HBox spacing="12" alignment="CENTER_LEFT">
+                <Label text="Trennzeichen" minWidth="-Infinity"/>
+                <ComboBox fx:id="delimiterBox" prefWidth="130"/>
+                <Label text="Kopfzeile in Zeile" minWidth="-Infinity"/>
+                <Spinner fx:id="headerLineSpinner" prefWidth="80" editable="true"/>
+                <Label text="Datum" minWidth="-Infinity"/>
+                <ComboBox fx:id="dateStyleBox" prefWidth="130"/>
+                <Label text="Dezimalzeichen" minWidth="-Infinity"/>
+                <ComboBox fx:id="decimalBox" prefWidth="110"/>
+            </HBox>
+
+            <!-- Spaltenzuordnung: wird im Controller je Feld befüllt -->
+            <Label text="Spalten zuordnen" styleClass="field-label-strong"/>
+            <GridPane fx:id="mappingGrid" hgap="10" vgap="8">
+                <columnConstraints>
+                    <ColumnConstraints hgrow="NEVER"/>
+                    <ColumnConstraints hgrow="ALWAYS" percentWidth="32"/>
+                    <ColumnConstraints hgrow="NEVER"/>
+                    <ColumnConstraints hgrow="ALWAYS" percentWidth="32"/>
+                </columnConstraints>
+            </GridPane>
+            <Label styleClass="hint" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"
+                   text="Standardformat (wird ohne Zuordnung erkannt): Buchungstag;Valuta;Betrag;Währung;Empfänger/Auftraggeber;IBAN;Verwendungszweck;Kategorie;Sachkonto – Datum TT.MM.JJJJ, Betrag wie -1.234,56. Übernommen werden nur Tage vor heute, an denen das Konto noch keine Umsätze hat."/>
+
+            <Label fx:id="summaryLabel" styleClass="field-label-strong" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"/>
+
+            <!-- Fehler der Datei: dann ist der Import gesperrt -->
+            <VBox fx:id="errorBox" spacing="6" visible="false" managed="false">
+                <Label text="Die Datei enthält Fehler und wird so nicht importiert. Bitte Einstellungen oder Zuordnung anpassen oder die Datei korrigieren."
+                       styleClass="error-text" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"/>
+                <ListView fx:id="errorList" prefHeight="140"/>
+            </VBox>
+
+            <TableView fx:id="previewTable" prefHeight="260">
+                <columns>
+                    <TableColumn fx:id="lineColumn" prefWidth="60" text="Zeile"/>
+                    <TableColumn fx:id="dateColumn" prefWidth="100" text="Buchungstag"/>
+                    <TableColumn fx:id="amountColumn" prefWidth="110" text="Betrag" styleClass="amount"/>
+                    <TableColumn fx:id="counterpartyColumn" prefWidth="200" text="Empfänger/ Auftraggeber"/>
+                    <TableColumn fx:id="purposeColumn" prefWidth="290" text="Verwendungszweck"/>
+                    <TableColumn fx:id="statusColumn" prefWidth="150" text="Status"/>
+                </columns>
+                <columnResizePolicy>
+                    <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN"/>
+                </columnResizePolicy>
+            </TableView>
+
+        </VBox>
+    </center>
+
+    <bottom>
+        <HBox styleClass="dialog-buttons">
+            <Button text="Abbrechen" cancelButton="true" styleClass="secondary" onAction="#onCancel">
+                <graphic><FontIcon iconLiteral="fas-times"/></graphic>
+            </Button>
+            <Button fx:id="importButton" text="Importieren" defaultButton="true" styleClass="primary" onAction="#onImport">
+                <graphic><FontIcon iconLiteral="fas-file-import"/></graphic>
+            </Button>
+        </HBox>
+    </bottom>
+
+</BorderPane>

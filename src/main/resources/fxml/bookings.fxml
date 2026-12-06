@@ -112,6 +112,10 @@
             <Button fx:id="fetchButton" minWidth="-Infinity" onAction="#onFetch" styleClass="primary" text="Umsätze abrufen">
                 <graphic><FontIcon iconLiteral="fas-download" /></graphic>
             </Button>
+            <Button fx:id="importButton" minWidth="-Infinity" onAction="#onImport" text="Importieren …">
+                <graphic><FontIcon iconLiteral="fas-file-import" /></graphic>
+                <tooltip><Tooltip text="Umsätze aus einer CSV-Datei in das gewählte Konto importieren (auch per Drag &amp; Drop auf die Tabelle)" /></tooltip>
+            </Button>
             <Button fx:id="transferButton" minWidth="-Infinity" onAction="#onTransfer" text="Überweisung …">
                 <graphic><FontIcon iconLiteral="fas-paper-plane" /></graphic>
             </Button>

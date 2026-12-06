@@ -192,6 +192,16 @@ public class AccountSyncService {
             }
         }
 
+        // Ein Tag stammt aus genau einer Quelle: Tage mit importierten Umsätzen (CSV) überspringt der Abruf,
+        // weil Bank und Export dieselben Buchungen verschieden aufbereiten (siehe BookingImportService).
+        Set<LocalDate> imported = bookingRepository.findImportedBookingDates(account.getId());
+        int before = valid.size();
+        valid.removeIf(booking -> imported.contains(booking.bookingDate()));
+        if (valid.size() < before) {
+            log.info("Konto {}: {} Umsätze an Tagen mit importierten Umsätzen übersprungen.", account.getId(),
+                    before - valid.size());
+        }
+
         Set<String> known = new HashSet<>(bookingRepository.findFingerprintsByAccountId(account.getId()));
         List<String> fingerprints = BookingFingerprint.compute(account.getIban(), valid);
         List<BookingEntry> fresh = new ArrayList<>();
