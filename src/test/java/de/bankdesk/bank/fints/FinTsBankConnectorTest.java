@@ -153,6 +153,23 @@ class FinTsBankConnectorTest {
     }
 
     @Test
+    void camtErgaenztNurTageVorDenMt940Umsaetzen() {
+        java.util.function.BiFunction<LocalDate, String, de.bankdesk.bank.SyncResult.BookingData> booking =
+                (date, purpose) -> new de.bankdesk.bank.SyncResult.BookingData(date, date,
+                        java.math.BigDecimal.ONE, "EUR", null, null, purpose, null);
+        LocalDate first = LocalDate.of(2026, 9, 7);
+        var mt940 = List.of(booking.apply(first, "MT940"), booking.apply(first.plusDays(10), "MT940"));
+        var camt = List.of(booking.apply(first.minusDays(60), "CAMT alt"), booking.apply(first.minusDays(1), "CAMT"),
+                booking.apply(first, "CAMT gleicher Tag"), booking.apply(first.plusDays(10), "CAMT neu"),
+                booking.apply(null, "ohne Datum"));
+
+        assertThat(FinTsBankConnector.olderThan(mt940, camt)).extracting(b -> b.purpose())
+                .containsExactly("CAMT alt", "CAMT");
+        assertThat(FinTsBankConnector.olderThan(List.of(), camt)).isEmpty();
+        assertThat(FinTsBankConnector.olderThan(null, camt)).isEmpty();
+    }
+
+    @Test
     void allgemeineMeldungAllein() {
         assertThat(FinTsBankConnector.withBankMessage("X", status("9050", "Teilweise fehlerhaft.")))
                 .isEqualTo("X (Bank: 9050 Teilweise fehlerhaft.).");

@@ -104,6 +104,8 @@ public class FinTsBankConnector implements BankConnector {
             Map<Konto, HBCIJob<?>> bookingJobs = new LinkedHashMap<>();
             // Für das Log: wie die Umsätze angefordert wurden (Zeitraum, Startdatum)
             Map<Konto, String> bookingRequests = new LinkedHashMap<>();
+            // Zusätzlicher CAMT-Abruf bei der gesamten Historie, nur für Tage vor den MT940-Umsätzen
+            Map<Konto, HBCIJob<?>> camtJobs = new LinkedHashMap<>();
 
             List<Konto> accounts = new ArrayList<>();
             Konto[] known = passport.getAccounts();
@@ -143,6 +145,18 @@ public class FinTsBankConnector implements BankConnector {
                     }
                     job.addToQueue();
                     bookingJobs.put(konto, job);
+                    if (full && handle.isSupported("KUmsAllCamt")) {
+                        // UNGEPRÜFT (gegen echte Bank): ob CAMT ältere Umsätze liefert als MT940. Beobachtet
+                        // (Commerzbank, 06.12.2026): MT940 liefert trotz 180 Tagen in den BPD nur 90 Tage.
+                        HBCIJob<?> camt = handle.newJob("KUmsAllCamt");
+                        camt.setParam("my", konto);
+                        LocalDate camtSince = earliestAvailable(camt.getJobRestrictions(), LocalDate.now());
+                        if (camtSince != null) {
+                            camt.setParam("startdate", Date.valueOf(camtSince));
+                        }
+                        camt.addToQueue();
+                        camtJobs.put(konto, camt);
+                    }
                     bookingRequests.put(konto, (full ? "gesamte Historie" : "ab letztem Buchungstag")
                             + ", Speicherzeitraum laut BPD " + (timerange == null || timerange.isBlank()
                             ? "ohne Angabe" : timerange.trim() + " Tage")
@@ -176,6 +190,10 @@ public class FinTsBankConnector implements BankConnector {
                     log.info("Umsatzabruf {}: {}; geliefert: {}; Hinweise der Bank: {}.", iban,
                             bookingRequests.get(konto), describePeriod(bookings),
                             bankNotes(warningsOf(bookingJob.getJobResult())));
+                    HBCIJob<?> camtJob = camtJobs.get(konto);
+                    if (camtJob != null) {
+                        bookings = supplementWithCamt(iban, bookings, camtJob.getJobResult());
+                    }
                 }
                 result.add(new AccountData(iban, normalizeBlank(konto.bic), normalizeBlank(konto.type),
                         normalizeBlank(konto.acctype), normalizeBlank(konto.curr),
@@ -426,6 +444,42 @@ public class FinTsBankConnector implements BankConnector {
         return jobResult == null || jobResult.getJobStatus() == null ? null : jobResult.getJobStatus().getErrors();
     }
 
+    /**
+     * Ergänzt die MT940-Umsätze um ältere aus dem CAMT-Abruf. Übernommen werden nur Umsätze von Tagen
+     * vor dem ältesten MT940-Buchungstag: Jeder Tag stammt so aus genau einer Quelle, und die
+     * Duplikaterkennung bleibt stabil, auch wenn CAMT Gegenpartei oder Verwendungszweck anders
+     * aufbereitet. Ohne MT940-Umsätze bleibt es bei MT940, weil spätere Abrufe am letzten Buchungstag
+     * wieder per MT940 beginnen. Ein fehlgeschlagener CAMT-Abruf wird nur geloggt.
+     */
+    private static List<BookingData> supplementWithCamt(String iban, List<BookingData> mt940,
+                                                        HBCIJobResult camtResult) {
+        if (!(camtResult instanceof GVRKUms result) || !result.isOK()) {
+            log.info("Umsatzabruf {} (CAMT): fehlgeschlagen ({}).", iban,
+                    withBankMessage("ohne Ergebnis", errorsOf(camtResult)));
+            return mt940;
+        }
+        List<BookingData> camt = result.getFlatData().stream().map(FinTsBankConnector::mapBooking).toList();
+        List<BookingData> older = olderThan(mt940, camt);
+        log.info("Umsatzabruf {} (CAMT): geliefert: {}; übernommen: {}; Hinweise der Bank: {}.", iban,
+                describePeriod(camt), describePeriod(older), bankNotes(warningsOf(camtResult)));
+        if (older.isEmpty()) {
+            return mt940;
+        }
+        List<BookingData> combined = new ArrayList<>(older);
+        combined.addAll(mt940);
+        return combined;
+    }
+
+    /** Umsätze aus {@code other} von Tagen vor dem ältesten Buchungstag in {@code base}; ohne solchen leer. */
+    static List<BookingData> olderThan(List<BookingData> base, List<BookingData> other) {
+        LocalDate first = base == null ? null : base.stream().map(BookingData::bookingDate)
+                .filter(java.util.Objects::nonNull).min(LocalDate::compareTo).orElse(null);
+        if (first == null) {
+            return List.of();
+        }
+        return other.stream().filter(b -> b.bookingDate() != null && b.bookingDate().isBefore(first)).toList();
+    }
+
     /** Hinweise (3xxx) zu einem Auftrag und zur ganzen Nachricht. */
     private static HBCIRetVal[] warningsOf(HBCIJobResult jobResult) {
         List<HBCIRetVal> result = new ArrayList<>();
@@ -502,9 +556,13 @@ public class FinTsBankConnector implements BankConnector {
      * dann bleibt das Startdatum leer, und die Bank liefert laut FinTS-Spezifikation alle
      * vorhandenen Umsätze.
      *
-     * <p>UNGEPRÜFT (gegen echte Bank): ob Banken ein Startdatum am Rand des Speicherzeitraums
-     * annehmen, ob sie ohne Startdatum wirklich alles liefern (und nicht nur 90 Tage ohne TAN),
-     * und ob für Umsätze älter als 90 Tage die TAN-Abfrage wie erwartet über den Callback kommt.
+     * <p>GEPRÜFT (Commerzbank, 06.12.2026): BPD-Speicherzeitraum 180 Tage, das Startdatum am Rand
+     * (heute minus 179 Tage) nimmt die Bank ohne Fehler oder Hinweis an; geliefert hat sie trotzdem nur
+     * Umsätze der letzten 90 Tage (ob ältere fehlen oder es keine gab, ist noch offen).
+     *
+     * <p>UNGEPRÜFT (gegen echte Bank): ob Banken ohne Startdatum wirklich alles liefern (und nicht nur
+     * 90 Tage ohne TAN), und ob für Umsätze älter als 90 Tage die TAN-Abfrage wie erwartet über den
+     * Callback kommt.
      */
     static LocalDate earliestAvailable(Properties restrictions, LocalDate today) {
         String timerange = restrictions == null ? null : restrictions.getProperty("timerange");
