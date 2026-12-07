@@ -6,6 +6,8 @@ import de.bankdesk.bank.PayeeCheck;
 import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.bank.WrongPinException;
 import lombok.extern.slf4j.Slf4j;
+import org.kapott.hbci.GV.HBCIJob;
+import org.kapott.hbci.GV.HBCIJobImpl;
 import org.kapott.hbci.GV_Result.GVRVoP;
 import org.kapott.hbci.callback.AbstractHBCICallback;
 import org.kapott.hbci.exceptions.HBCI_Exception;
@@ -35,6 +37,13 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     private String chosenTanMethod;
     private boolean pinRejected;
 
+    // Ablauf der Sitzung für die Diagnose von TAN-Abfragen (nur Dialog-, Nachrichten- und Auftragscodes,
+    // nie Challenge, Empfänger oder Betrag). Hintergrund: Bug „photoTAN dreimal bei einer Überweisung“.
+    private int dialogs;
+    private int tanRequests;
+    private String currentMessage;
+    private final List<String> currentTasks = new ArrayList<>();
+
     /**
      * @param transfer {@code true}, wenn die Sitzung eine Überweisung ausführt. Nur dann darf der
      *                 Benutzer eine Namensabweichung bei der Empfängerprüfung bestätigen.
@@ -48,6 +57,11 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     /** Hat die Bank in dieser Sitzung die PIN abgelehnt ({@code WRONG_PIN})? */
     boolean pinRejected() {
         return pinRejected;
+    }
+
+    /** Anzahl der TAN-Abfragen (TAN, photoTAN, QR-TAN, App-Freigabe) in dieser Sitzung. */
+    int tanRequests() {
+        return tanRequests;
     }
 
     /** Das in dieser Sitzung verwendete TAN-Verfahren (Code), falls eines abgefragt wurde. */
@@ -68,14 +82,30 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
             case NEED_USERID, NEED_CUSTOMERID -> answer(retData, login.userId());
             case NEED_PT_SECMECH -> answer(retData, chooseTanMethod(retData.toString()));
             case NEED_PT_TANMEDIA -> answer(retData, chooseTanMedium(retData.toString()));
-            case NEED_PT_TAN -> answer(retData, askTan(msg));
-            case NEED_PT_PHOTOTAN -> answer(retData, askPhotoTan(msg, retData.toString()));
-            case NEED_PT_QRTAN -> answer(retData, askQrTan(msg, retData.toString()));
+            case NEED_PT_TAN -> {
+                traceTanRequest("TAN");
+                answer(retData, askTan(msg));
+            }
+            case NEED_PT_PHOTOTAN -> {
+                traceTanRequest("photoTAN");
+                answer(retData, askPhotoTan(msg, retData.toString()));
+            }
+            case NEED_PT_QRTAN -> {
+                traceTanRequest("QR-TAN");
+                answer(retData, askQrTan(msg, retData.toString()));
+            }
             // Freigabe in der Banking-App: Hinweis zeigen, nach Bestätigung fragt hbci4j den Status ab.
-            case NEED_PT_DECOUPLED -> confirmDecoupled(msg);
+            case NEED_PT_DECOUPLED -> {
+                traceTanRequest("App-Freigabe");
+                confirmDecoupled(msg);
+            }
             // Empfängerprüfung: Bei Abrufen wird eine Namensabweichung nie bestätigt (das Beispiel
             // setzt hier "true" als Platzhalter). Bei Überweisungen entscheidet der Benutzer.
-            case HAVE_VOP_RESULT -> answer(retData, Boolean.toString(transfer && confirmPayee(passport, msg)));
+            case HAVE_VOP_RESULT -> {
+                log.info("Empfängerprüfung: Ergebnis ist keine volle Übereinstimmung, Rückfrage {}.",
+                        transfer ? "an den Benutzer" : "abgelehnt (Abruf)");
+                answer(retData, Boolean.toString(transfer && confirmPayee(passport, msg)));
+            }
             case HAVE_ERROR -> log.warn("FinTS-Fehler: {}", msg);
             default -> {
                 // Übrige Rückfragen werden nicht beantwortet.
@@ -119,9 +149,57 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
         return level <= 2 && msg != null && !msg.startsWith(UNUSED_DATA_WARNING);
     }
 
+    /**
+     * Fortschrittsmeldungen werden nicht angezeigt, aber für die Diagnose mitgeschrieben: welcher Dialog,
+     * welche Nachricht und welche Aufträge gerade gesendet werden. Die Reihenfolge in hbci4j 4.1.8 ist
+     * {@code SEND_TASK} (je Auftrag) → {@code MSG_CREATE} → Signatur (dabei die TAN-Abfrage) → {@code MSG_SEND}.
+     */
     @Override
     public void status(HBCIPassport passport, int statusTag, Object[] o) {
-        // Fortschrittsmeldungen werden nicht angezeigt.
+        switch (statusTag) {
+            case STATUS_DIALOG_INIT -> dialogs++;
+            case STATUS_MSG_CREATE -> currentMessage = o != null && o.length > 0 ? String.valueOf(o[0]) : null;
+            case STATUS_SEND_TASK -> {
+                if (o != null && o.length > 0 && o[0] instanceof HBCIJob job) {
+                    currentTasks.add(describe(job));
+                }
+            }
+            case STATUS_MSG_SEND -> currentTasks.clear();
+            default -> {
+                // übrige Fortschrittsmeldungen nicht benötigt
+            }
+        }
+    }
+
+    /**
+     * Protokolliert eine TAN-Abfrage mit ihrem Zusammenhang. UNGEPRÜFT (Commerzbank photoTAN): Bei einer
+     * Überweisung mit Empfängerprüfung kam die Abfrage dreimal; hbci4j fragt bei jeder Challenge der Bank
+     * (HITAN) beim Signieren der nächsten Nachricht. Das Protokoll soll zeigen, zu welchen Nachrichten.
+     */
+    private void traceTanRequest(String kind) {
+        tanRequests++;
+        log.info("TAN-Abfrage {} dieser Sitzung ({}): Dialog {}, Nachricht {}, Aufträge {}.", tanRequests, kind,
+                dialogs, currentMessage == null ? "?" : currentMessage,
+                currentTasks.isEmpty() ? "keine (Dialogaufbau)" : String.join(", ", currentTasks));
+    }
+
+    /** Name, Segment und bei HKTAN der Prozessschritt (4 = Auftrag einreichen, 2 = TAN senden) eines Auftrags. */
+    static String describe(HBCIJob job) {
+        StringBuilder text = new StringBuilder(String.valueOf(job.getName()));
+        if (job instanceof HBCIJobImpl impl) {
+            String code = impl.getHBCICode();
+            if (code != null) {
+                text.append('/').append(code);
+            }
+            java.util.Properties params = impl.getLowlevelParams();
+            if (params != null) {
+                params.stringPropertyNames().stream()
+                        .filter(key -> key.endsWith(".process"))
+                        .findFirst()
+                        .ifPresent(key -> text.append("(Prozess ").append(params.getProperty(key)).append(')'));
+            }
+        }
+        return text.toString();
     }
 
     // ---- Rückfragen -----------------------------------------------------------------------

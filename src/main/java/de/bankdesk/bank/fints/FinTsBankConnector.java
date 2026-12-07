@@ -289,6 +289,10 @@ public class FinTsBankConnector implements BankConnector {
                 }
                 throw e;
             } finally {
+                if (callback.tanRequests() > 0) {
+                    log.info("FinTS-Sitzung mit BLZ {} beendet: {} TAN-Abfrage(n).", login.bankCode(),
+                            callback.tanRequests());
+                }
                 if (handle != null) {
                     handle.close(); // schließt auch den Passport
                 } else if (passport != null) {
