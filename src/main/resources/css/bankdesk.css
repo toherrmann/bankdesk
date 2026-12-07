@@ -137,6 +137,8 @@
 }
 .table-row-cell:odd { -fx-background-color: #FAF8F6; }
 .table-row-cell:empty { -fx-background-color: transparent; -fx-border-color: transparent; -fx-cursor: default; }
+/* Vormerkung der Bank (nicht gebucht, nicht gespeichert) */
+.table-row-cell.booking-pending .table-cell { -fx-font-style: italic; -fx-text-fill: -bd-text-muted; }
 .table-row-cell .table-cell { -fx-padding: 0 12 0 12; -fx-alignment: center-left; -fx-text-fill: -bd-text; }
 /* Eingabefeld beim Bearbeiten einer Zelle (z. B. Sachkonto): weniger Innenabstand, damit der Text Platz hat */
 .table-row-cell .text-field-table-cell:editing { -fx-padding: 0 4 0 4; }

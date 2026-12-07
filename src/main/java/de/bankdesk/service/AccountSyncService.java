@@ -48,17 +48,20 @@ public class AccountSyncService {
     private final BookingRepository bookingRepository;
     private final BankConnector connector;
     private final PinService pins;
+    private final PendingBookingService pendingBookings;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     public AccountSyncService(BankAccessRepository accessRepository, AccountRepository accountRepository,
                               BookingRepository bookingRepository, BankConnector connector, PinService pins,
-                              PlatformTransactionManager transactionManager, Clock clock) {
+                              PendingBookingService pendingBookings, PlatformTransactionManager transactionManager,
+                              Clock clock) {
         this.accessRepository = accessRepository;
         this.accountRepository = accountRepository;
         this.bookingRepository = bookingRepository;
         this.connector = connector;
         this.pins = pins;
+        this.pendingBookings = pendingBookings;
         this.tx = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -176,6 +179,10 @@ public class AccountSyncService {
                 if (request.sinceFor(iban) == null) {
                     account.setBookingHistoryComplete(true);
                 }
+            }
+            if (data.pendingBookings() != null) {
+                // Vormerkungen nur im Speicher, nie in der Datenbank (siehe PendingBookingService)
+                pendingBookings.replace(account.getId(), data.pendingBookings(), account.getCurrency());
             }
         }
         return new SyncSummary(result.accounts().size(), newAccounts, newBookings, warnings);

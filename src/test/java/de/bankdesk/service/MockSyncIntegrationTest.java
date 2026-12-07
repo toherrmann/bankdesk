@@ -25,7 +25,7 @@ import static org.mockito.Mockito.when;
 
 /** Abruf über die Mock-Bank bis in die Datenbank: weitere Abrufe dürfen nichts doppelt speichern. */
 @DataJpaTest
-@Import({AccountSyncService.class, AccountService.class, PinService.class, MockBankConnector.class,
+@Import({AccountSyncService.class, AccountService.class, PinService.class, PendingBookingService.class, MockBankConnector.class,
         FixedClockConfig.class})
 class MockSyncIntegrationTest {
 

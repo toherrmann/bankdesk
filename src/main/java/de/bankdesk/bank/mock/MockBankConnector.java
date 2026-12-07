@@ -96,7 +96,8 @@ public class MockBankConnector implements BankConnector {
         List<AccountData> accounts = List.of(
                 new AccountData(giro, "MOCKDEM1XXX", "Girokonto", "Girokonto", "EUR", "Erika Mustermann",
                         request.balances() ? new BalanceData(new BigDecimal("2345.67"), "EUR", now) : null,
-                        request.bookings() ? giroBookings(today, sinceOrDefault(request, giro, today)) : null),
+                        request.bookings() ? giroBookings(today, sinceOrDefault(request, giro, today)) : null,
+                        request.bookings() ? giroPending(today) : null),
                 new AccountData(savings, "MOCKDEM1XXX", "Tagesgeld", "Tagesgeldkonto", "EUR",
                         "Erika Mustermann",
                         request.balances() ? new BalanceData(new BigDecimal("10000.00"), "EUR", now) : null,
@@ -182,6 +183,14 @@ public class MockBankConnector implements BankConnector {
             }
         }
         return result;
+    }
+
+    /** Vorgemerkte Umsätze des Tages (werden nicht gespeichert, nur angezeigt). */
+    private static List<BookingData> giroPending(LocalDate today) {
+        return List.of(
+                booking(today, today, "-12.80", "Bäckerei Korn", null, "Kartenzahlung (vorgemerkt)"),
+                booking(today, today.plusDays(1), "-39.99", "Mobilfunk AG", "DE02120300000000202051",
+                        "Lastschrift Mobilfunk " + today.format(MONTH)));
     }
 
     private static List<BookingData> savingsBookings(LocalDate today, LocalDate since) {

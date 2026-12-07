@@ -52,9 +52,13 @@ public class BookingDetailsDialogController {
         set(purposeArea, booking.purpose());
         set(categoryField, booking.category());
         set(bankReferenceField, booking.bankReference());
-        set(sourceField, booking.source() == null ? null : booking.source().label());
+        set(sourceField, booking.pending() ? PENDING_SOURCE
+                : booking.source() == null ? null : booking.source().label());
         set(ledgerAccountField, ledgerAccount(booking));
     }
+
+    /** Quelle einer Vormerkung (siehe {@link BookingRow#pending()}). */
+    static final String PENDING_SOURCE = "Bankabruf, vorgemerkt (nicht gespeichert)";
 
     @FXML
     private void onClose() {

@@ -7,7 +7,9 @@ import de.bankdesk.bank.SyncRequest;
 import de.bankdesk.bank.WrongPinException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.kapott.hbci.GV_Result.GVRKUms;
 import org.kapott.hbci.status.HBCIRetVal;
+import org.kapott.hbci.structures.Value;
 import org.kapott.hbci.structures.Konto;
 
 import java.nio.file.Files;
@@ -19,6 +21,7 @@ import java.util.Properties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /** Prüft die FinTS-Anbindung ohne Bankverbindung (Endpunkt mit .invalid-Domain). */
@@ -162,6 +165,42 @@ class FinTsBankConnectorTest {
                 .isEqualTo("3 Umsätze vom 2026-09-07 bis 2026-12-05");
         assertThat(FinTsBankConnector.describePeriod(List.of())).isEqualTo("0 Umsätze");
         assertThat(FinTsBankConnector.describePeriod(null)).isEqualTo("nichts (Fehler)");
+    }
+
+    @Test
+    void vormerkungenAusDemMt942Teil() {
+        LocalDate today = LocalDate.of(2026, 12, 7);
+        GVRKUms.UmsLine withDate = new GVRKUms.UmsLine();
+        withDate.bdate = date(today);
+        withDate.valuta = date(today.plusDays(1));
+        withDate.value = new Value(new java.math.BigDecimal("-12.80"), "EUR");
+        withDate.usage = new java.util.ArrayList<>(List.of("Kartenzahlung"));
+        GVRKUms.UmsLine withoutDate = new GVRKUms.UmsLine();
+        withoutDate.value = new Value(new java.math.BigDecimal("-39.99"), "EUR");
+        GVRKUms result = mock(GVRKUms.class);
+        when(result.isOK()).thenReturn(true);
+        when(result.getFlatDataUnbooked()).thenReturn(List.of(withDate, withoutDate));
+
+        List<de.bankdesk.bank.SyncResult.BookingData> pending = FinTsBankConnector.mapPendingBookings(result, today);
+
+        assertThat(pending).extracting(de.bankdesk.bank.SyncResult.BookingData::bookingDate)
+                .containsExactly(today, today);
+        assertThat(pending.getFirst().valueDate()).isEqualTo(today.plusDays(1));
+        assertThat(pending.getFirst().amount()).isEqualByComparingTo("-12.80");
+        assertThat(pending.getFirst().purpose()).isEqualTo("Kartenzahlung");
+    }
+
+    private static java.util.Date date(LocalDate day) {
+        return java.util.Date.from(day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+    }
+
+    @Test
+    void keineVormerkungenBeiFehler() {
+        GVRKUms result = mock(GVRKUms.class);
+        when(result.isOK()).thenReturn(false);
+
+        assertThat(FinTsBankConnector.mapPendingBookings(result, LocalDate.of(2026, 12, 7))).isNull();
+        assertThat(FinTsBankConnector.mapPendingBookings(null, LocalDate.of(2026, 12, 7))).isNull();
     }
 
     @Test

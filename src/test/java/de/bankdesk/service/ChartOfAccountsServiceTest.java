@@ -19,7 +19,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 @DataJpaTest
-@Import({ChartOfAccountsService.class, AccountService.class, BookingQueryService.class})
+@Import({ChartOfAccountsService.class, AccountService.class, BookingQueryService.class,
+        PendingBookingService.class})
 class ChartOfAccountsServiceTest {
 
     @Autowired private TestEntityManager em;
