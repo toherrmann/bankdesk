@@ -230,6 +230,29 @@ class BookingsControllerTest {
     }
 
     @Test
+    void vormerkungenKursivMitEigenerSummeUndOhneSachkonto(FxRobot robot) {
+        LocalDate today = LocalDate.parse("2026-12-07");
+        BookingRow pending = new BookingRow(0, today, today, new BigDecimal("-12.80"), "EUR", "Bäckerei Korn", null,
+                "Kartenzahlung", null, null, null, null, null, true);
+        when(bookingQueryService.bookings(7L)).thenReturn(List.of(pending,
+                row(1, "2026-11-01", "3200.00", "Arbeitgeber GmbH", "Gehalt")));
+        robot.interact(() -> controller.showAccount(7L));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(totals(robot)).contains("1 Umsatz", "3.200,00 €", "vorgemerkt: 1 (-12,80 €)")
+                .doesNotContain("(von");
+        assertThat(robot.lookup(".booking-pending").queryAll()).hasSize(1);
+
+        TableView<BookingRow> table = table(robot);
+        @SuppressWarnings("unchecked")
+        TableColumn<BookingRow, String> column = (TableColumn<BookingRow, String>) table.getColumns().get(4);
+        robot.interact(() -> table.edit(0, column));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup(".table-cell .text-field").tryQuery()).isEmpty();
+        robot.interact(() -> table.edit(-1, null));
+    }
+
+    @Test
     void kontenrundrufButton(FxRobot robot) {
         robot.clickOn("#roundCallButton");
 

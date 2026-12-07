@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest
-@Import({LedgerAccountService.class, BookingQueryService.class})
+@Import({LedgerAccountService.class, BookingQueryService.class, PendingBookingService.class})
 class LedgerAccountServiceTest {
 
     @Autowired private TestEntityManager em;

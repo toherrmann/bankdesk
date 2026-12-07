@@ -85,4 +85,20 @@ class BookingFilterTest {
         assertThat(totals.sum()).isEqualByComparingTo("2246.50");
         assertThat(BookingTotals.of(List.of()).sum()).isEqualByComparingTo("0");
     }
+
+    @Test
+    void vormerkungenZaehlenGetrennt() {
+        BookingRow pending = new BookingRow(0, LocalDate.of(2026, 12, 7), null, new BigDecimal("-12.80"), "EUR",
+                "Bäckerei", null, "Kartenzahlung", null, null, null, null, null, true);
+        List<BookingRow> rows = new java.util.ArrayList<>(ALL);
+        rows.add(pending);
+
+        BookingTotals totals = BookingTotals.of(rows);
+
+        assertThat(totals.count()).isEqualTo(3);
+        assertThat(totals.sum()).isEqualByComparingTo("2246.50");
+        assertThat(totals.pendingCount()).isEqualTo(1);
+        assertThat(totals.pendingSum()).isEqualByComparingTo("-12.80");
+        assertThat(BookingFilter.NONE.withText("bäckerei").test(pending)).isTrue();
+    }
 }

@@ -77,4 +77,14 @@ class BookingDetailsDialogControllerTest {
         assertThat(text(robot, "#ledgerAccountField")).isEqualTo("9999");
         assertThat(text(robot, "#sourceField")).isEqualTo("CSV-Import");
     }
+
+    @Test
+    void vormerkungAlsQuelle(FxRobot robot) {
+        BookingRow row = new BookingRow(0, LocalDate.of(2026, 12, 7), null, new BigDecimal("-12.80"), "EUR",
+                "Bäckerei Korn", null, "Kartenzahlung", null, null, null, null, BookingSource.BANK, true);
+
+        robot.interact(() -> controller.init(null, row));
+
+        assertThat(text(robot, "#sourceField")).isEqualTo("Bankabruf, vorgemerkt (nicht gespeichert)");
+    }
 }

@@ -38,6 +38,7 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
@@ -45,6 +46,7 @@ import javafx.scene.control.cell.TextFieldTableCell;
 import javafx.scene.input.TransferMode;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
+import javafx.util.converter.DefaultStringConverter;
 import javafx.util.converter.LocalDateStringConverter;
 import org.springframework.stereotype.Component;
 
@@ -85,6 +87,8 @@ public class BookingsController {
     private final BooleanProperty noAccount = new SimpleBooleanProperty(true);
     private boolean dividerPlaced;
     private final Runnable placeDivider = this::placeDivider;
+    /** Hinweis an Vormerkungen; erst in {@code initialize} angelegt (braucht das JavaFX-Toolkit). */
+    private Tooltip pendingTooltip;
 
     @FXML private SplitPane splitPane;
     @FXML private Button roundCallButton;
@@ -146,6 +150,7 @@ public class BookingsController {
             }
         });
 
+        pendingTooltip = new Tooltip("Vorgemerkt: von der Bank noch nicht gebucht, wird nicht gespeichert.");
         accountTree.setShowRoot(false);
         accountTree.setCellFactory(t -> new TreeCell<>() {
             @Override
@@ -177,13 +182,33 @@ public class BookingsController {
         amountColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().amount()));
         amountColumn.setCellFactory(c -> new AmountCell<>(BookingRow::currency));
         ledgerNumberColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().ledgerAccountNumber()));
-        ledgerNumberColumn.setCellFactory(TextFieldTableCell.forTableColumn());
+        ledgerNumberColumn.setCellFactory(c -> new TextFieldTableCell<>(new DefaultStringConverter()) {
+            @Override
+            public void startEdit() {
+                // Vormerkungen sind nicht gespeichert: kein Sachkonto
+                if (getTableRow() != null && getTableRow().getItem() != null && getTableRow().getItem().pending()) {
+                    return;
+                }
+                super.startEdit();
+            }
+        });
         ledgerNumberColumn.setOnEditCommit(e -> assignLedgerAccount(e.getRowValue(), e.getNewValue()));
         ledgerNameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().ledgerAccountName()));
 
         // Doppelklick auf einen Umsatz zeigt die Details; in der Sachkonto-Spalte startet er die Eingabe.
         bookingTable.setRowFactory(t -> {
-            TableRow<BookingRow> row = new TableRow<>();
+            TableRow<BookingRow> row = new TableRow<>() {
+                @Override
+                protected void updateItem(BookingRow item, boolean empty) {
+                    super.updateItem(item, empty);
+                    // Vormerkungen: kursiv und gedämpft, ohne Sachkonto (nicht gespeichert)
+                    getStyleClass().remove("booking-pending");
+                    if (!empty && item != null && item.pending()) {
+                        getStyleClass().add("booking-pending");
+                    }
+                    setTooltip(!empty && item != null && item.pending() ? pendingTooltip : null);
+                }
+            };
             row.setOnMouseClicked(e -> {
                 if (e.getClickCount() == 2 && !row.isEmpty()
                         && !inColumn(e.getPickResult().getIntersectedNode(), ledgerNumberColumn)) {
@@ -468,13 +493,19 @@ public class BookingsController {
         BookingTotals totals = BookingTotals.of(rows);
         String currency = current == null ? "EUR" : current.currency();
         String count = totals.count() == 1 ? "1 Umsatz" : totals.count() + " Umsätze";
-        if (current != null && filtered.size() != bookings.size()) {
-            count += " (von " + bookings.size() + ")";
+        long booked = bookings.stream().filter(row -> !row.pending()).count();
+        if (current != null && totals.count() != booked) {
+            count += " (von " + booked + ")";
         }
-        totalsLabel.setText(count
+        String text = count
                 + "   ·   Eingänge " + Amounts.format(totals.incoming(), currency)
                 + "   ·   Ausgänge " + Amounts.format(totals.outgoing(), currency)
-                + "   ·   Summe " + Amounts.format(totals.sum(), currency));
+                + "   ·   Summe " + Amounts.format(totals.sum(), currency);
+        if (totals.pendingCount() > 0) {
+            text += "   ·   vorgemerkt: " + totals.pendingCount() + " ("
+                    + Amounts.format(totals.pendingSum(), currency) + ")";
+        }
+        totalsLabel.setText(text);
     }
 
     private static TableCell<BookingRow, LocalDate> dateCell() {

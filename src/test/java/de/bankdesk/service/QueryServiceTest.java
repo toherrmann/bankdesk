@@ -16,7 +16,7 @@ import static de.bankdesk.TestData.IBAN_TAGESGELD;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DataJpaTest
-@Import({AccountService.class, BookingQueryService.class})
+@Import({AccountService.class, BookingQueryService.class, PendingBookingService.class})
 class QueryServiceTest {
 
     @Autowired private TestEntityManager em;

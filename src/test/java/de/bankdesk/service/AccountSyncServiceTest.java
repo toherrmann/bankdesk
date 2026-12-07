@@ -48,7 +48,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest
-@Import({AccountSyncService.class, AccountService.class, PinService.class, FixedClockConfig.class})
+@Import({AccountSyncService.class, AccountService.class, PinService.class, PendingBookingService.class,
+        BookingQueryService.class, FixedClockConfig.class})
 class AccountSyncServiceTest {
 
     @Autowired private AccountSyncService service;
@@ -56,6 +57,8 @@ class AccountSyncServiceTest {
     @Autowired private BankAccessRepository accessRepository;
     @Autowired private AccountRepository accountRepository;
     @Autowired private BookingRepository bookingRepository;
+    @Autowired private PendingBookingService pendingBookings;
+    @Autowired private BookingQueryService bookingQueryService;
     @MockitoBean private BankConnector connector;
     @MockitoBean private PinStore pinStore;
 
@@ -70,6 +73,15 @@ class AccountSyncServiceTest {
         return new AccountData(IBAN_GIRO, "TESTDEFFXXX", "Girokonto", "Girokonto", "EUR", "Erika Mustermann",
                 balance == null ? null : new BalanceData(balance, "EUR", LocalDateTime.of(2026, 11, 26, 9, 30)),
                 bookings);
+    }
+
+    private static AccountData giroWithPending(List<BookingData> bookings, List<BookingData> pending) {
+        return new AccountData(IBAN_GIRO, "TESTDEFFXXX", "Girokonto", "Girokonto", "EUR", "Erika Mustermann",
+                null, bookings, pending);
+    }
+
+    private long giroId() {
+        return accountRepository.findByBankAccessIdAndIban(access.getId(), IBAN_GIRO).orElseThrow().getId();
     }
 
     private static BookingData booking(LocalDate date, String amount, String counterparty, String purpose) {
@@ -455,5 +467,61 @@ class AccountSyncServiceTest {
 
         assertThat(summary.warnings()).singleElement().asString()
                 .contains("nicht im Schlüsselbund speichern").contains("wieder abgefragt");
+    }
+
+    // ---- Vormerkungen ---------------------------------------------------------------------
+
+    @Test
+    void vormerkungenWerdenAngezeigtAberNichtGespeichert() {
+        bankReturns(giroWithPending(List.of(booking(TODAY.minusDays(2), "-42.10", "Supermarkt", "Einkauf")),
+                List.of(booking(TODAY, "-12.80", "Bäckerei", "Kartenzahlung"))));
+
+        SyncSummary summary = service.synchronize(access.getId(), entered("1234"), true);
+
+        assertThat(summary.newBookings()).isEqualTo(1);
+        assertThat(bookingRepository.count()).isEqualTo(1);
+        List<BookingRow> rows = bookingQueryService.bookings(giroId());
+        assertThat(rows).extracting(BookingRow::purpose).containsExactly("Kartenzahlung", "Einkauf");
+        assertThat(rows).extracting(BookingRow::pending).containsExactly(true, false);
+        assertThat(rows.getFirst().id()).isZero();
+    }
+
+    @Test
+    void neuerAbrufErsetztDieVormerkungen() {
+        bankReturns(giroWithPending(List.of(), List.of(booking(TODAY, "-12.80", "Bäckerei", "Kartenzahlung"))));
+        service.synchronize(access.getId(), entered("1234"), true);
+
+        // Die Vormerkung ist inzwischen gebucht: sie kommt als Umsatz, nicht mehr als Vormerkung
+        bankReturns(giroWithPending(List.of(booking(TODAY, "-12.80", "Bäckerei", "Kartenzahlung")), List.of()));
+        service.synchronize(access.getId(), entered("1234"), true);
+
+        assertThat(pendingBookings.rows(giroId())).isEmpty();
+        assertThat(bookingQueryService.bookings(giroId())).singleElement()
+                .satisfies(row -> assertThat(row.pending()).isFalse());
+        assertThat(bookingRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void abrufOhneUmsaetzeLaesstVormerkungenStehen() {
+        bankReturns(giroWithPending(List.of(), List.of(booking(TODAY, "-12.80", "Bäckerei", "Kartenzahlung"))));
+        service.synchronize(access.getId(), entered("1234"), true);
+
+        bankReturns(giro(new BigDecimal("100.00"), null));
+        service.synchronize(access.getId(), entered("1234"), false);
+
+        assertThat(pendingBookings.rows(giroId())).singleElement()
+                .satisfies(row -> assertThat(row.purpose()).isEqualTo("Kartenzahlung"));
+    }
+
+    @Test
+    void vormerkungOhneWaehrungBekommtDieDesKontos() {
+        bankReturns(giroWithPending(List.of(), List.of(
+                new BookingData(TODAY, null, new BigDecimal("-5.00"), null, "Kiosk", null, "Zeitung", null),
+                new BookingData(TODAY, null, null, "EUR", "Ohne Betrag", null, null, null))));
+
+        service.synchronize(access.getId(), entered("1234"), true);
+
+        assertThat(pendingBookings.rows(giroId())).singleElement()
+                .satisfies(row -> assertThat(row.currency()).isEqualTo("EUR"));
     }
 }

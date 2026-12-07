@@ -183,18 +183,20 @@ public class FinTsBankConnector implements BankConnector {
                     balance = mapBalance(balanceJob.getJobResult(), iban, warnings);
                 }
                 List<BookingData> bookings = null;
+                List<BookingData> pending = null;
                 HBCIJob<?> bookingJob = bookingJobs.get(konto);
                 if (bookingJob != null) {
                     bookings = mapBookings(bookingJob.getJobResult(), iban, warnings);
+                    pending = bookings == null ? null : mapPendingBookings(bookingJob.getJobResult(), LocalDate.now());
                     // Zur Diagnose unvollständiger Historien (z. B. nur 90 Tage): Anfrage, Antwort und
                     // Hinweise der Bank. Keine PIN, TAN oder Benutzerkennung; Rückmeldungen enthalten keine.
-                    log.info("Umsatzabruf {}: {}; geliefert: {}; Hinweise der Bank: {}", iban,
-                            bookingRequests.get(konto), describePeriod(bookings),
+                    log.info("Umsatzabruf {}: {}; geliefert: {}; vorgemerkt: {}; Hinweise der Bank: {}", iban,
+                            bookingRequests.get(konto), describePeriod(bookings), describePeriod(pending),
                             bankNotes(warningsOf(bookingJob.getJobResult())));
                 }
                 result.add(new AccountData(iban, normalizeBlank(konto.bic), normalizeBlank(konto.type),
                         normalizeBlank(konto.acctype), normalizeBlank(konto.curr),
-                        normalizeBlank(joinNotBlank(konto.name, konto.name2)), balance, bookings));
+                        normalizeBlank(joinNotBlank(konto.name, konto.name2)), balance, bookings, pending));
             }
             return new SyncResult(result, warnings, callback.chosenTanMethod());
         });
@@ -563,11 +565,34 @@ public class FinTsBankConnector implements BankConnector {
             return null;
         }
         List<BookingData> bookings = new ArrayList<>();
-        // Nur gebuchte Umsätze; vorgemerkte (getFlatDataUnbooked) ändern sich bis zur Buchung noch.
+        // Nur gebuchte Umsätze (MT940); vorgemerkte liefert mapPendingBookings getrennt.
         for (GVRKUms.UmsLine line : result.getFlatData()) {
             bookings.add(mapBooking(line));
         }
         return bookings;
+    }
+
+    /**
+     * Vorgemerkte Umsätze (MT942-Teil der Antwort auf {@code KUmsAll}). Sie ändern sich bis zur Buchung noch
+     * und werden deshalb nicht gespeichert, nur angezeigt. Ohne Buchungstag gilt die Valuta, ohne beide
+     * {@code today}. GEPRÜFT (Commerzbank, 07.12.2026): Die drei Umsätze des Tages, die die Banking-App zeigte,
+     * kamen nicht als gebuchte, aber hier als Vormerkungen mit Buchungstag.
+     */
+    static List<BookingData> mapPendingBookings(HBCIJobResult jobResult, LocalDate today) {
+        if (!(jobResult instanceof GVRKUms result) || !result.isOK()) {
+            return null;
+        }
+        List<BookingData> pending = new ArrayList<>();
+        for (GVRKUms.UmsLine line : result.getFlatDataUnbooked()) {
+            BookingData booking = mapBooking(line);
+            if (booking.bookingDate() == null) {
+                booking = new BookingData(today, booking.valueDate(), booking.amount(), booking.currency(),
+                        booking.counterpartyName(), booking.counterpartyIban(), booking.purpose(),
+                        booking.bankReference());
+            }
+            pending.add(booking);
+        }
+        return pending;
     }
 
     private static BookingData mapBooking(GVRKUms.UmsLine line) {

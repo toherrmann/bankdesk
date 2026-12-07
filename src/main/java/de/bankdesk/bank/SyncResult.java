@@ -22,16 +22,25 @@ public record SyncResult(List<AccountData> accounts, List<String> warnings, Stri
      * Ein Konto laut Bank.
      *
      * @param balance  {@code null}, wenn kein Saldo abgerufen wurde oder die Bank keinen liefert
-     * @param bookings {@code null}, wenn keine Umsätze abgerufen wurden
+     * @param bookings        gebuchte Umsätze; {@code null}, wenn keine Umsätze abgerufen wurden
+     * @param pendingBookings vorgemerkte Umsätze (noch nicht gebucht, können sich bis zur Buchung ändern);
+     *                        {@code null}, wenn keine Umsätze abgerufen wurden
      */
     public record AccountData(String iban, String bic, String name, String accountType, String currency,
-                              String ownerName, BalanceData balance, List<BookingData> bookings) {
+                              String ownerName, BalanceData balance, List<BookingData> bookings,
+                              List<BookingData> pendingBookings) {
+
+        /** Ohne Vormerkungen. */
+        public AccountData(String iban, String bic, String name, String accountType, String currency,
+                           String ownerName, BalanceData balance, List<BookingData> bookings) {
+            this(iban, bic, name, accountType, currency, ownerName, balance, bookings, null);
+        }
     }
 
     public record BalanceData(BigDecimal amount, String currency, LocalDateTime timestamp) {
     }
 
-    /** Ein gebuchter Umsatz laut Bank. Negative Beträge sind Ausgänge. */
+    /** Ein Umsatz laut Bank (gebucht oder vorgemerkt). Negative Beträge sind Ausgänge. */
     public record BookingData(LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,
                               String counterpartyName, String counterpartyIban, String purpose,
                               String bankReference) {
