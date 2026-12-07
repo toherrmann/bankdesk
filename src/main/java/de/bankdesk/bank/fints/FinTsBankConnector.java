@@ -575,8 +575,8 @@ public class FinTsBankConnector implements BankConnector {
     /**
      * Vorgemerkte Umsätze (MT942-Teil der Antwort auf {@code KUmsAll}). Sie ändern sich bis zur Buchung noch
      * und werden deshalb nicht gespeichert, nur angezeigt. Ohne Buchungstag gilt die Valuta, ohne beide
-     * {@code today}. UNGEPRÜFT (Commerzbank): dass die Bank Vormerkungen des Tages hier liefert; die
-     * Banking-App zeigte am 07.12.2026 drei Umsätze des Tages, die als gebuchte nicht kamen.
+     * {@code today}. GEPRÜFT (Commerzbank, 07.12.2026): Die drei Umsätze des Tages, die die Banking-App zeigte,
+     * kamen nicht als gebuchte, aber hier als Vormerkungen mit Buchungstag.
      */
     static List<BookingData> mapPendingBookings(HBCIJobResult jobResult, LocalDate today) {
         if (!(jobResult instanceof GVRKUms result) || !result.isOK()) {
