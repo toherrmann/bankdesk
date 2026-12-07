@@ -112,6 +112,7 @@ class BookingImportDialogControllerTest {
                 .containsExactly("Zeile 2: Der Betrag „abc“ ist ungültig.");
         assertThat(label(robot, "#summaryLabel").getText()).isEqualTo("1 Fehler");
         assertThat(robot.lookup("#importButton").queryAs(Button.class).isDisabled()).isTrue();
+        assertThat(robot.lookup("#previewTable").query().isManaged()).isFalse();
         verify(service, never()).preview(anyLong(), anyList());
     }
 
