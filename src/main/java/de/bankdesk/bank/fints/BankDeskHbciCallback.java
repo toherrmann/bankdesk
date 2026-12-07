@@ -14,6 +14,7 @@ import org.kapott.hbci.exceptions.HBCI_Exception;
 import org.kapott.hbci.manager.MatrixCode;
 import org.kapott.hbci.manager.QRCode;
 import org.kapott.hbci.passport.AbstractHBCIPassport;
+import org.kapott.hbci.passport.AbstractPinTanPassport;
 import org.kapott.hbci.passport.HBCIPassport;
 import org.kapott.hbci.passport.HBCIPassportInternal;
 
@@ -43,6 +44,9 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     private int tanRequests;
     private String currentMessage;
     private final List<String> currentTasks = new ArrayList<>();
+    /** Die aktuelle Nachricht startet einen TAN-Prozess (HKTAN Prozess 4) bzw. sendet eine TAN (Prozess 2). */
+    private boolean startsTanProcess;
+    private boolean sendsTan;
 
     /**
      * @param transfer {@code true}, wenn die Sitzung eine Überweisung ausführt. Nur dann darf der
@@ -158,13 +162,23 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     public void status(HBCIPassport passport, int statusTag, Object[] o) {
         switch (statusTag) {
             case STATUS_DIALOG_INIT -> dialogs++;
-            case STATUS_MSG_CREATE -> currentMessage = o != null && o.length > 0 ? String.valueOf(o[0]) : null;
+            case STATUS_MSG_CREATE -> {
+                currentMessage = o != null && o.length > 0 ? String.valueOf(o[0]) : null;
+                dropStaleChallenge(passport);
+            }
             case STATUS_SEND_TASK -> {
                 if (o != null && o.length > 0 && o[0] instanceof HBCIJob job) {
                     currentTasks.add(describe(job));
+                    String process = tanProcess(job);
+                    startsTanProcess |= "4".equals(process);
+                    sendsTan |= "2".equals(process);
                 }
             }
-            case STATUS_MSG_SEND -> currentTasks.clear();
+            case STATUS_MSG_SEND -> {
+                currentTasks.clear();
+                startsTanProcess = false;
+                sendsTan = false;
+            }
             default -> {
                 // übrige Fortschrittsmeldungen nicht benötigt
             }
@@ -172,15 +186,54 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     }
 
     /**
-     * Protokolliert eine TAN-Abfrage mit ihrem Zusammenhang. UNGEPRÜFT (Commerzbank photoTAN): Bei einer
-     * Überweisung mit Empfängerprüfung kam die Abfrage dreimal; hbci4j fragt bei jeder Challenge der Bank
-     * (HITAN) beim Signieren der nächsten Nachricht. Das Protokoll soll zeigen, zu welchen Nachrichten.
+     * Protokolliert eine TAN-Abfrage mit ihrem Zusammenhang (Dialog, Nachricht, Aufträge). hbci4j fragt bei
+     * jeder Challenge der Bank (HITAN) beim Signieren der nächsten Nachricht; das Protokoll zeigt, zu
+     * welchen Nachrichten (siehe {@link #dropStaleChallenge}).
      */
     private void traceTanRequest(String kind) {
         tanRequests++;
         log.info("TAN-Abfrage {} dieser Sitzung ({}): Dialog {}, Nachricht {}, Aufträge {}.", tanRequests, kind,
                 dialogs, currentMessage == null ? "?" : currentMessage,
                 currentTasks.isEmpty() ? "keine (Dialogaufbau)" : String.join(", ", currentTasks));
+    }
+
+    /**
+     * Verwirft eine veraltete Challenge, bevor hbci4j die Nachricht signiert. hbci4j legt die Challenge
+     * jeder HITAN-Antwort im Passport ab und fragt beim Signieren der nächsten Nachricht nach der TAN,
+     * sobald dort eine liegt ({@code HBCIPassportPinTan.sign}). Bei der Empfängerprüfung antwortet die
+     * Bank schon auf die erste Nachricht (HKVPP + Auftrag + HKTAN Prozess 4) mit einer Challenge; hbci4j
+     * reicht den Auftrag danach mit HKVPA und einem neuen HKTAN Prozess 4 erneut ein und überspringt das
+     * alte HKTAN Prozess 2, die Challenge bleibt aber liegen. Eine Nachricht, die einen TAN-Prozess
+     * startet und keine TAN sendet, braucht nach FinTS (Prozessvariante 2) keine TAN; die Abfrage wäre
+     * überflüssig, die Bank schickt danach eine neue Challenge.
+     *
+     * <p>GEPRÜFT (Commerzbank photoTAN, 07.12.2026): Ohne diese Korrektur drei Abfragen bei einer
+     * Überweisung – Dialogaufbau, „VoPAuth, UebSEPA/HKCCS, HKTAN(Prozess 4)“ und „HKTAN(Prozess 2)“;
+     * angenommen wurde die TAN der dritten. Mit der Korrektur zwei Abfragen (Dialogaufbau, HKTAN Prozess 2);
+     * die Bank nahm die Nachricht mit HKVPA und HKTAN Prozess 4 ohne TAN an, die Überweisung wurde
+     * ausgeführt (0010).
+     */
+    private void dropStaleChallenge(HBCIPassport passport) {
+        if (!startsTanProcess || sendsTan || !(passport instanceof HBCIPassportInternal internal)
+                || internal.getPersistentData(AbstractPinTanPassport.KEY_PD_CHALLENGE) == null) {
+            return;
+        }
+        internal.setPersistentData(AbstractPinTanPassport.KEY_PD_CHALLENGE, null);
+        internal.setPersistentData(AbstractPinTanPassport.KEY_PD_HHDUC, null);
+        log.info("Veraltete TAN-Challenge verworfen (Nachricht {} startet einen neuen TAN-Prozess).", currentMessage);
+    }
+
+    /** Prozessschritt eines HKTAN-Auftrags ({@code 4}, {@code 2}, …) oder {@code null}. */
+    static String tanProcess(HBCIJob job) {
+        if (!(job instanceof HBCIJobImpl impl) || impl.getLowlevelParams() == null) {
+            return null;
+        }
+        java.util.Properties params = impl.getLowlevelParams();
+        return params.stringPropertyNames().stream()
+                .filter(key -> key.endsWith(".process"))
+                .findFirst()
+                .map(params::getProperty)
+                .orElse(null);
     }
 
     /** Name, Segment und bei HKTAN der Prozessschritt (4 = Auftrag einreichen, 2 = TAN senden) eines Auftrags. */
@@ -191,12 +244,9 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
             if (code != null) {
                 text.append('/').append(code);
             }
-            java.util.Properties params = impl.getLowlevelParams();
-            if (params != null) {
-                params.stringPropertyNames().stream()
-                        .filter(key -> key.endsWith(".process"))
-                        .findFirst()
-                        .ifPresent(key -> text.append("(Prozess ").append(params.getProperty(key)).append(')'));
+            String process = tanProcess(job);
+            if (process != null) {
+                text.append("(Prozess ").append(process).append(')');
             }
         }
         return text.toString();
