@@ -232,12 +232,15 @@ public class BookingImportDialogController {
             preview = null;
             previewTable.getItems().clear();
             errorList.getItems().setAll(parsed.errors());
+            // Die leere Vorschau weicht der Fehlerliste, sonst wird der Dialog zu hoch
             show(errorBox, true);
+            show(previewTable, false);
             summaryLabel.setText(parsed.errors().size() == 1 ? "1 Fehler" : parsed.errors().size() + " Fehler");
             importButton.setDisable(true);
             return;
         }
         show(errorBox, false);
+        show(previewTable, true);
         preview = service.preview(account.id(), parsed.bookings());
         List<PreviewRow> rows = new ArrayList<>();
         for (int i = 0; i < parsed.bookings().size(); i++) {

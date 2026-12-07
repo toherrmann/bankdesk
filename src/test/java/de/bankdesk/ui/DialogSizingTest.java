@@ -54,6 +54,33 @@ class DialogSizingTest {
         robot.interact(stage[0]::close);
     }
 
+    @Test
+    void hoechstensSoHochWieDerBildschirm(FxRobot robot) {
+        double screenHeight = javafx.stage.Screen.getPrimary().getVisualBounds().getHeight();
+        javafx.scene.control.ListView<String> list = new javafx.scene.control.ListView<>();
+        list.setPrefHeight(100);
+        Button save = new Button("Speichern");
+        BorderPane root = new BorderPane(new VBox(12, wrapping(LONG_TEXT), list), null, null, new HBox(save), null);
+        root.setPrefWidth(400);
+        Stage[] stage = new Stage[1];
+        robot.interact(() -> {
+            stage[0] = DialogService.stage(null, root, "Test");
+            stage[0].show();
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+
+        // Inhalt wächst nach dem Öffnen über den Bildschirm hinaus (z. B. eingeblendete Fehlerliste)
+        robot.interact(() -> list.setPrefHeight(screenHeight * 2));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(stage[0].getHeight()).isLessThanOrEqualTo(screenHeight + 0.5);
+        assertThat(stage[0].getY() + stage[0].getHeight())
+                .isLessThanOrEqualTo(javafx.stage.Screen.getPrimary().getVisualBounds().getMaxY() + 0.5);
+        assertButtonVisible(stage[0], save);
+
+        robot.interact(stage[0]::close);
+    }
+
     private static void assertButtonVisible(Stage stage, Button button) {
         // Layout-Grenzen: die sichtbaren Grenzen enthalten den Schatten des Buttons.
         Bounds bounds = button.localToScene(button.getLayoutBounds());
