@@ -186,9 +186,9 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     }
 
     /**
-     * Protokolliert eine TAN-Abfrage mit ihrem Zusammenhang. UNGEPRÜFT (Commerzbank photoTAN): Bei einer
-     * Überweisung mit Empfängerprüfung kam die Abfrage dreimal; hbci4j fragt bei jeder Challenge der Bank
-     * (HITAN) beim Signieren der nächsten Nachricht. Das Protokoll soll zeigen, zu welchen Nachrichten.
+     * Protokolliert eine TAN-Abfrage mit ihrem Zusammenhang (Dialog, Nachricht, Aufträge). hbci4j fragt bei
+     * jeder Challenge der Bank (HITAN) beim Signieren der nächsten Nachricht; das Protokoll zeigt, zu
+     * welchen Nachrichten (siehe {@link #dropStaleChallenge}).
      */
     private void traceTanRequest(String kind) {
         tanRequests++;
@@ -209,8 +209,9 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
      *
      * <p>GEPRÜFT (Commerzbank photoTAN, 07.12.2026): Ohne diese Korrektur drei Abfragen bei einer
      * Überweisung – Dialogaufbau, „VoPAuth, UebSEPA/HKCCS, HKTAN(Prozess 4)“ und „HKTAN(Prozess 2)“;
-     * angenommen wurde die TAN der dritten. UNGEPRÜFT: dass die Bank die Nachricht ohne TAN annimmt und
-     * es danach bei zwei Abfragen bleibt (Dialogaufbau und Auftrag).
+     * angenommen wurde die TAN der dritten. Mit der Korrektur zwei Abfragen (Dialogaufbau, HKTAN Prozess 2);
+     * die Bank nahm die Nachricht mit HKVPA und HKTAN Prozess 4 ohne TAN an, die Überweisung wurde
+     * ausgeführt (0010).
      */
     private void dropStaleChallenge(HBCIPassport passport) {
         if (!startsTanProcess || sendsTan || !(passport instanceof HBCIPassportInternal internal)
