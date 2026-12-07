@@ -7,6 +7,9 @@ import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.bank.WrongPinException;
 import org.junit.jupiter.api.Test;
 import org.kapott.hbci.GV.HBCIJob;
+import org.kapott.hbci.GV.HBCIJobImpl;
+import org.kapott.hbci.passport.AbstractPinTanPassport;
+import org.kapott.hbci.passport.HBCIPassportInternal;
 import org.kapott.hbci.callback.HBCICallback;
 
 import java.util.ArrayList;
@@ -140,5 +143,71 @@ class BankDeskHbciCallbackTest {
 
         assertThat(callback.tanRequests()).isEqualTo(2);
         assertThat(BankDeskHbciCallback.describe(transfer)).isEqualTo("UebSEPA");
+    }
+
+    private static HBCIJobImpl hktan(String process) {
+        HBCIJobImpl job = org.mockito.Mockito.mock(HBCIJobImpl.class);
+        java.util.Properties params = new java.util.Properties();
+        params.setProperty("TAN2Step6.process", process);
+        org.mockito.Mockito.when(job.getName()).thenReturn("TAN2Step6");
+        org.mockito.Mockito.when(job.getHBCICode()).thenReturn("HKTAN");
+        org.mockito.Mockito.when(job.getLowlevelParams()).thenReturn(params);
+        return job;
+    }
+
+    private static void message(BankDeskHbciCallback callback, HBCIPassportInternal passport, HBCIJob... jobs) {
+        for (HBCIJob job : jobs) {
+            callback.status(passport, HBCICallback.STATUS_SEND_TASK, new Object[] {job});
+        }
+        callback.status(passport, HBCICallback.STATUS_MSG_CREATE, new Object[] {"CustomMsg"});
+    }
+
+    @Test
+    void verwirftVeralteteChallengeWennNachrichtNeuenTanProzessStartet() {
+        // Ablauf bei der Commerzbank (07.12.2026): HKVPA + Auftrag + HKTAN Prozess 4 nach der Empfängerprüfung
+        BankDeskHbciCallback callback = callback(null, true);
+        HBCIPassportInternal passport = org.mockito.Mockito.mock(HBCIPassportInternal.class);
+        org.mockito.Mockito.when(passport.getPersistentData(AbstractPinTanPassport.KEY_PD_CHALLENGE))
+                .thenReturn("Challenge der ersten Nachricht");
+
+        message(callback, passport, hktan("4"));
+
+        org.mockito.Mockito.verify(passport).setPersistentData(AbstractPinTanPassport.KEY_PD_CHALLENGE, null);
+        org.mockito.Mockito.verify(passport).setPersistentData(AbstractPinTanPassport.KEY_PD_HHDUC, null);
+        assertThat(BankDeskHbciCallback.describe(hktan("4"))).isEqualTo("TAN2Step6/HKTAN(Prozess 4)");
+    }
+
+    @Test
+    void behaeltChallengeWennDieNachrichtDieTanSendet() {
+        BankDeskHbciCallback callback = callback(null, true);
+        HBCIPassportInternal passport = org.mockito.Mockito.mock(HBCIPassportInternal.class);
+        org.mockito.Mockito.when(passport.getPersistentData(AbstractPinTanPassport.KEY_PD_CHALLENGE))
+                .thenReturn("Challenge");
+
+        message(callback, passport, hktan("2"));
+        callback.status(passport, HBCICallback.STATUS_MSG_SEND, (Object[]) null);
+        // Dialogaufbau ohne Aufträge: ebenfalls unverändert
+        callback.status(passport, HBCICallback.STATUS_MSG_CREATE, new Object[] {"DialogInitSCA"});
+
+        org.mockito.Mockito.verify(passport, org.mockito.Mockito.never())
+                .setPersistentData(org.mockito.ArgumentMatchers.eq(AbstractPinTanPassport.KEY_PD_CHALLENGE),
+                        org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void nachDemSendenGiltDieNaechsteNachrichtNeu() {
+        BankDeskHbciCallback callback = callback(null, true);
+        HBCIPassportInternal passport = org.mockito.Mockito.mock(HBCIPassportInternal.class);
+        org.mockito.Mockito.when(passport.getPersistentData(AbstractPinTanPassport.KEY_PD_CHALLENGE))
+                .thenReturn("Challenge");
+
+        message(callback, passport, hktan("4"));
+        callback.status(passport, HBCICallback.STATUS_MSG_SEND, (Object[]) null);
+        org.mockito.Mockito.clearInvocations(passport);
+        message(callback, passport, hktan("2"));
+
+        org.mockito.Mockito.verify(passport, org.mockito.Mockito.never())
+                .setPersistentData(org.mockito.ArgumentMatchers.eq(AbstractPinTanPassport.KEY_PD_CHALLENGE),
+                        org.mockito.ArgumentMatchers.any());
     }
 }
