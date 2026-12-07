@@ -6,6 +6,7 @@ import de.bankdesk.bank.PayeeCheck;
 import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.bank.WrongPinException;
 import org.junit.jupiter.api.Test;
+import org.kapott.hbci.GV.HBCIJob;
 import org.kapott.hbci.callback.HBCICallback;
 
 import java.util.ArrayList;
@@ -121,5 +122,23 @@ class BankDeskHbciCallbackTest {
         assertThatThrownBy(() -> call(callback, HBCICallback.NEED_PT_PIN, ""))
                 .isInstanceOf(WrongPinException.class)
                 .hasMessage(FinTsBankConnector.PIN_REJECTED);
+    }
+
+    @Test
+    void zaehltTanAbfragenUndMerktSichDenZusammenhang() {
+        BankDeskHbciCallback callback = callback(null, true);
+        HBCIJob transfer = org.mockito.Mockito.mock(HBCIJob.class);
+        org.mockito.Mockito.when(transfer.getName()).thenReturn("UebSEPA");
+
+        callback.status(null, HBCICallback.STATUS_DIALOG_INIT, (Object[]) null);
+        callback.status(null, HBCICallback.STATUS_MSG_CREATE, new Object[] {"DialogInitSCA"});
+        call(callback, HBCICallback.NEED_PT_TAN, "");
+        callback.status(null, HBCICallback.STATUS_MSG_SEND, (Object[]) null);
+        callback.status(null, HBCICallback.STATUS_SEND_TASK, new Object[] {transfer});
+        callback.status(null, HBCICallback.STATUS_MSG_CREATE, new Object[] {"CustomMsg"});
+        call(callback, HBCICallback.NEED_PT_TAN, "");
+
+        assertThat(callback.tanRequests()).isEqualTo(2);
+        assertThat(BankDeskHbciCallback.describe(transfer)).isEqualTo("UebSEPA");
     }
 }
