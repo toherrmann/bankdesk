@@ -94,6 +94,71 @@ class FinTsBankConnectorTest {
         assertThat(FinTsBankConnector.withoutSystemId(null)).isFalse();
     }
 
+    @Test
+    void passportOhneSystemIdWirdNachJederArtDerAblehnungVerworfen() {
+        RuntimeException rejected9910 = new RuntimeException("Fehler beim Erzeugen eines HBCIHandler Objektes",
+                syncFailed("9910", "Anmeldung fehlgeschlagen."));
+        // pin() wirft die WrongPinException selbst, wenn hbci4j nach WRONG_PIN erneut fragt
+        RuntimeException pinAskedAgain = new RuntimeException("Abruf fehlgeschlagen",
+                new WrongPinException(FinTsBankConnector.PIN_REJECTED));
+        RuntimeException other = new IllegalStateException("Bank nicht erreichbar");
+
+        assertThat(FinTsBankConnector.discardAfterFailure(true, true, true, other)).isTrue();
+        assertThat(FinTsBankConnector.discardAfterFailure(true, true, false, rejected9910)).isTrue();
+        assertThat(FinTsBankConnector.discardAfterFailure(true, true, true, pinAskedAgain)).isTrue();
+        assertThat(FinTsBankConnector.discardAfterFailure(true, true, false, pinAskedAgain)).isTrue();
+        // Kein Grund, die Datei zu verwerfen: andere Fehler, oder sie hatte beim Laden eine System-ID
+        assertThat(FinTsBankConnector.discardAfterFailure(true, true, false, other)).isFalse();
+        assertThat(FinTsBankConnector.discardAfterFailure(false, true, true, rejected9910)).isFalse();
+        assertThat(FinTsBankConnector.discardAfterFailure(false, true, true, pinAskedAgain)).isFalse();
+        // In der Sitzung eine System-ID geholt (mit der angenommenen PIN gespeichert), danach abgelehnt: bleibt
+        assertThat(FinTsBankConnector.discardAfterFailure(true, false, false, rejected9910)).isFalse();
+        assertThat(FinTsBankConnector.discardAfterFailure(true, false, true, pinAskedAgain)).isFalse();
+    }
+
+    @Test
+    void passportWirdAuchGeloeschtWennDasSchliessenScheitert() throws Exception {
+        FinTsBankConnector connector = connector("");
+        Path passport = connector.passportPath("12345678", "kunde");
+        Files.writeString(passport, "x");
+        org.kapott.hbci.manager.HBCIHandler handle = mock(org.kapott.hbci.manager.HBCIHandler.class);
+        org.mockito.Mockito.doThrow(new IllegalStateException("Verbindung unterbrochen")).when(handle).close();
+        BankLogin login = new BankLogin("12345678", "kunde", "1234".toCharArray(), null);
+
+        org.kapott.hbci.passport.HBCIPassport opened = mock(org.kapott.hbci.passport.HBCIPassport.class);
+
+        // Der Fehler beim Schließen darf die eigentliche Ursache (abgelehnte PIN) nicht überdecken.
+        connector.closeSession(login, handle, opened, true, true);
+
+        assertThat(passport).doesNotExist();
+        org.mockito.Mockito.verify(opened).close();
+    }
+
+    @Test
+    void fehlerBeimSchliessenNachErfolgreicherSitzungWirdGemeldet() throws Exception {
+        FinTsBankConnector connector = connector("");
+        org.kapott.hbci.manager.HBCIHandler handle = mock(org.kapott.hbci.manager.HBCIHandler.class);
+        org.mockito.Mockito.doThrow(new IllegalStateException("Dialogende fehlgeschlagen")).when(handle).close();
+        BankLogin login = new BankLogin("12345678", "kunde", "1234".toCharArray(), null);
+
+        assertThatThrownBy(() -> connector.closeSession(login, handle, null, false, false))
+                .isInstanceOf(IllegalStateException.class).hasMessage("Dialogende fehlgeschlagen");
+    }
+
+    @Test
+    void ohneVerwerfenBleibtDerPassportNachDemSchliessen() throws Exception {
+        FinTsBankConnector connector = connector("");
+        Path passport = connector.passportPath("12345678", "kunde");
+        Files.writeString(passport, "x");
+        org.kapott.hbci.passport.HBCIPassport opened = mock(org.kapott.hbci.passport.HBCIPassport.class);
+        BankLogin login = new BankLogin("12345678", "kunde", "1234".toCharArray(), null);
+
+        connector.closeSession(login, null, opened, false, false);
+
+        org.mockito.Mockito.verify(opened).close();
+        assertThat(passport).exists();
+    }
+
     private static Konto konto(String iban, String blz, String bic) {
         Konto konto = new Konto();
         konto.iban = iban;

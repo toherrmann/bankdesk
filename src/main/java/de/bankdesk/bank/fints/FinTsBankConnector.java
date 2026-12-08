@@ -274,9 +274,14 @@ public class FinTsBankConnector implements BankConnector {
 
             HBCIPassport passport = null;
             HBCIHandler handle = null;
+            boolean newWithoutSystemId = false;
             boolean discardPassport = false;
+            boolean failed = false;
             try {
                 passport = loadPassport(login);
+                // Vor dem Verbindungsaufbau: hbci4j setzt die System-ID beim erneuten Ermitteln (z. B. nach 9391)
+                // im Speicher auf „0“, auch wenn die Datei eine gültige hat.
+                newWithoutSystemId = withoutSystemId(passport);
                 passport.setCountry("DE");
                 passport.setHost(hostAndPath(endpoint.fintsUrl()));
                 passport.setPort(portOf(endpoint.fintsUrl()));
@@ -288,40 +293,104 @@ public class FinTsBankConnector implements BankConnector {
                 handle = new HBCIHandler(HBCIVersion.HBCI_300.getId(), passport);
                 return work.run(handle, passport, callback);
             } catch (RuntimeException e) {
+                failed = true;
+                discardPassport = discardAfterFailure(newWithoutSystemId, withoutSystemId(passport),
+                        callback.pinRejected(), e);
                 // UNGEPRÜFT (gegen echte Bank): ob WRONG_PIN nur beim Dialogaufbau kommt (dann ist bei
                 // einer Überweisung noch nichts ausgeführt) und die Sitzung danach mit einer Exception endet.
                 if (callback.pinRejected() && !containsWrongPin(e)) {
-                    discardPassport = withoutSystemId(passport);
                     throw new WrongPinException(PIN_REJECTED);
                 }
                 if (loginRejected(e) && !containsWrongPin(e)) {
                     log.warn("FinTS-Sitzung mit BLZ {}: Bank hat die Anmeldung abgelehnt (9910); gespeicherte PIN "
                             + "wird nicht erneut gesendet.", login.bankCode());
-                    discardPassport = withoutSystemId(passport);
                     throw new WrongPinException(LOGIN_REJECTED);
                 }
+                throw e;
+            } catch (Exception e) {
+                // Geprüfte Exceptions aus work.run: Verwerfen wie oben, sonst unverändert weiter
+                failed = true;
+                discardPassport = discardAfterFailure(newWithoutSystemId, withoutSystemId(passport),
+                        callback.pinRejected(), e);
                 throw e;
             } finally {
                 if (callback.tanRequests() > 0) {
                     log.info("FinTS-Sitzung mit BLZ {} beendet: {} TAN-Abfrage(n).", login.bankCode(),
                             callback.tanRequests());
                 }
-                if (handle != null) {
-                    handle.close(); // schließt auch den Passport
-                } else if (passport != null) {
-                    passport.close();
-                }
-                if (discardPassport) {
-                    discardPassport(login);
-                }
+                closeSession(login, handle, passport, discardPassport, failed);
             }
         });
     }
 
     /**
+     * Soll die Passport-Datei nach einer gescheiterten Sitzung gelöscht werden? Nur wenn sie beim Laden keine
+     * System-ID hatte, auch in der Sitzung keine bekommen hat, und die Bank die Anmeldung abgelehnt hat – egal,
+     * auf welchem Weg das gemeldet wird: Callback {@code WRONG_PIN}, 9910 beim Anmelden oder die
+     * {@link WrongPinException} aus {@code BankDeskHbciCallback.pin()}, wenn hbci4j nach {@code WRONG_PIN} die
+     * PIN erneut abfragt. Hat die Sitzung eine System-ID geholt, hat hbci4j sie mit der angenommenen PIN
+     * gespeichert; die Datei bleibt, sonst bräuchte jeder Versuch eine neue System-ID.
+     *
+     * @param newWithoutSystemId   {@link #withoutSystemId} direkt nach dem Laden (die Datei hatte keine)
+     * @param stillWithoutSystemId {@link #withoutSystemId} am Ende der Sitzung (keine neue geholt)
+     */
+    static boolean discardAfterFailure(boolean newWithoutSystemId, boolean stillWithoutSystemId,
+                                       boolean pinRejected, Throwable error) {
+        return newWithoutSystemId && stillWithoutSystemId
+                && (pinRejected || loginRejected(error) || containsWrongPin(error));
+    }
+
+    /**
+     * Schließt Sitzung bzw. Passport und löscht danach – auch wenn das Schließen scheitert – die Passport-Datei,
+     * falls verlangt. Scheitert das Schließen einer gescheiterten Sitzung, wird der Fehler nur geloggt, damit er
+     * die eigentliche Ursache (z. B. die abgelehnte PIN, die den PIN-Dialog auslöst) nicht überdeckt; nach einer
+     * erfolgreichen Sitzung wird er weitergegeben.
+     *
+     * @param failed die Sitzung endet ohnehin mit einer Exception
+     */
+    void closeSession(BankLogin login, HBCIHandler handle, HBCIPassport passport, boolean discard, boolean failed) {
+        try {
+            if (handle != null) {
+                try {
+                    handle.close(); // schließt auch den Passport
+                } catch (RuntimeException e) {
+                    if (passport != null) {
+                        closeQuietly(login, passport);
+                    }
+                    throw e;
+                }
+            } else if (passport != null) {
+                passport.close();
+            }
+        } catch (RuntimeException e) {
+            // Exceptions enthalten nie PIN oder TAN (security.md), der Stacktrace darf ins Log.
+            log.warn("FinTS-Sitzung mit BLZ {} ließ sich nicht sauber schließen.", login.bankCode(), e);
+            if (!failed) {
+                throw e;
+            }
+        } finally {
+            if (discard) {
+                discardPassport(login);
+            }
+        }
+    }
+
+    /** Schließt den Passport, wenn das Schließen der Sitzung gescheitert ist (sonst bliebe er offen). */
+    private static void closeQuietly(BankLogin login, HBCIPassport passport) {
+        try {
+            passport.close();
+        } catch (RuntimeException e) {
+            log.debug("Passport für BLZ {} ließ sich nach gescheitertem Sitzungsende nicht schließen.",
+                    login.bankCode(), e);
+        }
+    }
+
+    /**
      * Hat der Passport noch keine System-ID, ist die Synchronisierung mit der Bank nie gelungen (z. B. neu
      * angelegt oder nach „Lokale Daten zurücksetzen“)? hbci4j setzt beim Ermitteln „0“ und speichert die
-     * neue System-ID erst nach Erfolg ({@code HBCIUser.fetchSysId}).
+     * neue System-ID erst nach Erfolg ({@code HBCIUser.fetchSysId}). Nur direkt nach dem Laden aussagekräftig:
+     * während der Sitzung kann hbci4j die ID im Speicher auf „0“ setzen (erneutes Ermitteln nach 9391).
+     * UNGEPRÜFT (gegen echte Bank): dass eine neu angelegte Datei „0“ oder keine System-ID meldet.
      */
     static boolean withoutSystemId(HBCIPassport passport) {
         if (!(passport instanceof HBCIPassportInternal internal)) {
@@ -334,9 +403,9 @@ public class FinTsBankConnector implements BankConnector {
     /**
      * Löscht die Passport-Datei nach einer abgelehnten Anmeldung, wenn sie noch keine System-ID hat. Sie ist
      * mit der abgelehnten PIN verschlüsselt; eine neu eingegebene (richtige) PIN könnte sie nie öffnen, und
-     * ohne System-ID enthält sie nichts, was nicht beim nächsten Abruf neu geholt wird. Beobachtet bei der
-     * DKB (06.12. und 08.12.2026): Nach 9910 beim Ermitteln der System-ID blieb die Datei mit der alten PIN
-     * zurück, und die neu eingegebene PIN ließ sich nur nach „Lokale Daten zurücksetzen“ verwenden.
+     * ohne System-ID enthält sie nichts, was nicht beim nächsten Abruf neu geholt wird. GEPRÜFT (DKB,
+     * 08.12.2026): Nach 9910 beim Ermitteln der System-ID blieb die Datei mit der abgelehnten PIN zurück;
+     * mit der neu eingegebenen PIN ließ sie sich nicht öffnen, erst „Lokale Daten zurücksetzen“ half.
      * UNGEPRÜFT (gegen echte Bank): dass der nächste Versuch mit neuer Datei und neuer PIN die System-ID erhält.
      */
     private void discardPassport(BankLogin login) {
