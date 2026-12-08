@@ -1,6 +1,5 @@
 package de.bankdesk.ui;
 
-import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.SyncSummary;
 
 import java.math.BigDecimal;
@@ -46,7 +45,7 @@ record RoundCallReport(List<AccessOutcome> outcomes) {
      * @param balance Saldo oder {@code null}
      * @param problem Fehler oder Abbruch (hervorgehoben)
      */
-    record Row(String access, String account, String iban, BigDecimal balance, String currency,
+    record Row(String access, String account, BigDecimal balance, String currency,
                String newBookings, String result, boolean problem) {
     }
 
@@ -81,18 +80,17 @@ record RoundCallReport(List<AccessOutcome> outcomes) {
         List<Row> rows = new ArrayList<>();
         for (AccessOutcome outcome : outcomes) {
             switch (outcome.status()) {
-                case FAILED -> rows.add(new Row(outcome.accessName(), null, null, null, null, null,
+                case FAILED -> rows.add(new Row(outcome.accessName(), null, null, null, null,
                         "Fehlgeschlagen", true));
-                case CANCELLED -> rows.add(new Row(outcome.accessName(), null, null, null, null, null,
+                case CANCELLED -> rows.add(new Row(outcome.accessName(), null, null, null, null,
                         "Abgebrochen", true));
                 case SUCCESS -> {
                     List<SyncSummary.AccountResult> results = outcome.summary().accountResults();
                     if (results.isEmpty()) {
-                        rows.add(new Row(outcome.accessName(), null, null, null, null, null, "Keine Konten", false));
+                        rows.add(new Row(outcome.accessName(), null, null, null, null, "Keine Konten", false));
                     }
                     for (SyncSummary.AccountResult result : results) {
-                        rows.add(new Row(outcome.accessName(), result.name(), Ibans.format(result.iban()),
-                                result.balance(), result.currency(),
+                        rows.add(new Row(outcome.accessName(), result.name(), result.balance(), result.currency(),
                                 result.newBookings() == null ? null : result.newBookings().toString(),
                                 result(result), false));
                     }

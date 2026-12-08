@@ -28,7 +28,6 @@ public class RoundCallDialogController {
     @FXML private TableView<RoundCallReport.Row> resultTable;
     @FXML private TableColumn<RoundCallReport.Row, String> accessColumn;
     @FXML private TableColumn<RoundCallReport.Row, String> accountColumn;
-    @FXML private TableColumn<RoundCallReport.Row, String> ibanColumn;
     @FXML private TableColumn<RoundCallReport.Row, BigDecimal> balanceColumn;
     @FXML private TableColumn<RoundCallReport.Row, String> newBookingsColumn;
     @FXML private TableColumn<RoundCallReport.Row, String> resultColumn;
@@ -39,7 +38,6 @@ public class RoundCallDialogController {
     private void initialize() {
         accessColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().access()));
         accountColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().account()));
-        ibanColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().iban()));
         balanceColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().balance()));
         balanceColumn.setCellFactory(c -> new AmountCell<>(RoundCallReport.Row::currency));
         newBookingsColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().newBookings()));

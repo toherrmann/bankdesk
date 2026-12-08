@@ -1,6 +1,5 @@
 package de.bankdesk.ui;
 
-import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.SyncSummary;
 import de.bankdesk.service.SyncSummary.AccountResult;
 import org.junit.jupiter.api.Test;
@@ -31,9 +30,8 @@ class RoundCallReportTest {
         RoundCallReport report = new RoundCallReport(List.of(testbank()));
 
         assertThat(report.rows()).containsExactly(
-                new RoundCallReport.Row("Testbank", "Girokonto", Ibans.format(IBAN_GIRO), new BigDecimal("-12.50"), "EUR", "3", "Abgerufen, 2 Vormerkungen", false),
-                new RoundCallReport.Row("Testbank", "Tagesgeld", Ibans.format(IBAN_TAGESGELD),
-                        null, "EUR", "0", "Neues Konto, kein Saldo", false));
+                new RoundCallReport.Row("Testbank", "Girokonto", new BigDecimal("-12.50"), "EUR", "3", "Abgerufen, 2 Vormerkungen", false),
+                new RoundCallReport.Row("Testbank", "Tagesgeld", null, "EUR", "0", "Neues Konto, kein Saldo", false));
         assertThat(report.headline()).isEqualTo("1 von 1 Bank-Zugang abgerufen: 2 Konten, 3 neue Umsätze.");
         assertThat(report.messages()).containsExactly("„Testbank“: Saldo für Depot nicht abrufbar.");
         assertThat(report.hasProblems()).isTrue();
