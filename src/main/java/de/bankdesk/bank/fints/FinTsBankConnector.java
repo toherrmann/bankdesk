@@ -15,6 +15,8 @@ import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.bank.WrongPinException;
 import org.kapott.hbci.GV.HBCIJob;
 import org.kapott.hbci.GV_Result.GVRKUms;
+import org.kapott.hbci.status.HBCIMsgStatus;
+import org.kapott.hbci.exceptions.ProcessException;
 import org.kapott.hbci.GV_Result.GVRSaldoReq;
 import org.kapott.hbci.GV_Result.HBCIJobResult;
 import org.kapott.hbci.manager.BankInfo;
@@ -289,6 +291,11 @@ public class FinTsBankConnector implements BankConnector {
                 if (callback.pinRejected() && !containsWrongPin(e)) {
                     throw new WrongPinException(PIN_REJECTED);
                 }
+                if (loginRejected(e) && !containsWrongPin(e)) {
+                    log.warn("FinTS-Sitzung mit BLZ {}: Bank hat die Anmeldung abgelehnt (9910); gespeicherte PIN "
+                            + "wird nicht erneut gesendet.", login.bankCode());
+                    throw new WrongPinException(LOGIN_REJECTED);
+                }
                 throw e;
             } finally {
                 if (callback.tanRequests() > 0) {
@@ -348,6 +355,40 @@ public class FinTsBankConnector implements BankConnector {
     /** Meldung, wenn die Bank die PIN abgelehnt hat (für die Oberfläche). */
     static final String PIN_REJECTED = "Die Bank hat die PIN abgelehnt. Bitte die PIN prüfen; nach mehreren "
             + "Fehlversuchen sperrt die Bank den Zugang.";
+
+    static final String LOGIN_REJECTED = "Die Bank hat die Anmeldung abgelehnt (9910). Bitte PIN und "
+            + "Benutzerkennung prüfen; nach mehreren Fehlversuchen sperrt die Bank den Zugang.";
+
+    /**
+     * Hat die Bank die Anmeldung abgelehnt? hbci4j meldet {@code WRONG_PIN} nur für 9340/9930/9931/9942
+     * ({@code KnownReturncode.LIST_AUTH_FAIL}). GEPRÜFT (DKB, 06.12. und 08.12.2026): Die DKB antwortet beim
+     * Ermitteln der System-ID mit „9910 Anmeldung fehlgeschlagen. Bitte Anmeldenamen und Passwort überprüfen
+     * oder selbst zurücksetzen.“, ohne {@code WRONG_PIN}; die gespeicherte PIN blieb und wurde beim nächsten
+     * Abruf erneut gesendet. Geprüft wird nur eine {@link ProcessException}: die wirft hbci4j, wenn ein
+     * Dialog zur Anmeldung (Synchronisierung, Dialogaufbau, UPD) scheitert, nicht bei abgelehnten Aufträgen.
+     */
+    static boolean loginRejected(Throwable error) {
+        for (Throwable c = error; c != null; c = c.getCause() == c ? null : c.getCause()) {
+            if (c instanceof ProcessException process && process.getMsgStatus() != null) {
+                HBCIMsgStatus status = process.getMsgStatus();
+                if (hasCode(status.globStatus.getErrors(), "9910") || hasCode(status.segStatus.getErrors(), "9910")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasCode(HBCIRetVal[] retVals, String code) {
+        if (retVals != null) {
+            for (HBCIRetVal retVal : retVals) {
+                if (code.equals(retVal.code)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     private static boolean containsWrongPin(Throwable error) {
         for (Throwable c = error; c != null; c = c.getCause()) {
