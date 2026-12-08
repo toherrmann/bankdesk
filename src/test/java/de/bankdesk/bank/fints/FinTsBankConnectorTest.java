@@ -103,14 +103,17 @@ class FinTsBankConnectorTest {
                 new WrongPinException(FinTsBankConnector.PIN_REJECTED));
         RuntimeException other = new IllegalStateException("Bank nicht erreichbar");
 
-        assertThat(FinTsBankConnector.discardAfterFailure(true, true, other)).isTrue();
-        assertThat(FinTsBankConnector.discardAfterFailure(true, false, rejected9910)).isTrue();
-        assertThat(FinTsBankConnector.discardAfterFailure(true, true, pinAskedAgain)).isTrue();
-        assertThat(FinTsBankConnector.discardAfterFailure(true, false, pinAskedAgain)).isTrue();
+        assertThat(FinTsBankConnector.discardAfterFailure(true, true, true, other)).isTrue();
+        assertThat(FinTsBankConnector.discardAfterFailure(true, true, false, rejected9910)).isTrue();
+        assertThat(FinTsBankConnector.discardAfterFailure(true, true, true, pinAskedAgain)).isTrue();
+        assertThat(FinTsBankConnector.discardAfterFailure(true, true, false, pinAskedAgain)).isTrue();
         // Kein Grund, die Datei zu verwerfen: andere Fehler, oder sie hatte beim Laden eine System-ID
-        assertThat(FinTsBankConnector.discardAfterFailure(true, false, other)).isFalse();
-        assertThat(FinTsBankConnector.discardAfterFailure(false, true, rejected9910)).isFalse();
-        assertThat(FinTsBankConnector.discardAfterFailure(false, true, pinAskedAgain)).isFalse();
+        assertThat(FinTsBankConnector.discardAfterFailure(true, true, false, other)).isFalse();
+        assertThat(FinTsBankConnector.discardAfterFailure(false, true, true, rejected9910)).isFalse();
+        assertThat(FinTsBankConnector.discardAfterFailure(false, true, true, pinAskedAgain)).isFalse();
+        // In der Sitzung eine System-ID geholt (mit der angenommenen PIN gespeichert), danach abgelehnt: bleibt
+        assertThat(FinTsBankConnector.discardAfterFailure(true, false, false, rejected9910)).isFalse();
+        assertThat(FinTsBankConnector.discardAfterFailure(true, false, true, pinAskedAgain)).isFalse();
     }
 
     @Test
@@ -122,10 +125,24 @@ class FinTsBankConnectorTest {
         org.mockito.Mockito.doThrow(new IllegalStateException("Verbindung unterbrochen")).when(handle).close();
         BankLogin login = new BankLogin("12345678", "kunde", "1234".toCharArray(), null);
 
+        org.kapott.hbci.passport.HBCIPassport opened = mock(org.kapott.hbci.passport.HBCIPassport.class);
+
         // Der Fehler beim Schließen darf die eigentliche Ursache (abgelehnte PIN) nicht überdecken.
-        connector.closeSession(login, handle, null, true);
+        connector.closeSession(login, handle, opened, true, true);
 
         assertThat(passport).doesNotExist();
+        org.mockito.Mockito.verify(opened).close();
+    }
+
+    @Test
+    void fehlerBeimSchliessenNachErfolgreicherSitzungWirdGemeldet() throws Exception {
+        FinTsBankConnector connector = connector("");
+        org.kapott.hbci.manager.HBCIHandler handle = mock(org.kapott.hbci.manager.HBCIHandler.class);
+        org.mockito.Mockito.doThrow(new IllegalStateException("Dialogende fehlgeschlagen")).when(handle).close();
+        BankLogin login = new BankLogin("12345678", "kunde", "1234".toCharArray(), null);
+
+        assertThatThrownBy(() -> connector.closeSession(login, handle, null, false, false))
+                .isInstanceOf(IllegalStateException.class).hasMessage("Dialogende fehlgeschlagen");
     }
 
     @Test
@@ -136,7 +153,7 @@ class FinTsBankConnectorTest {
         org.kapott.hbci.passport.HBCIPassport opened = mock(org.kapott.hbci.passport.HBCIPassport.class);
         BankLogin login = new BankLogin("12345678", "kunde", "1234".toCharArray(), null);
 
-        connector.closeSession(login, null, opened, false);
+        connector.closeSession(login, null, opened, false, false);
 
         org.mockito.Mockito.verify(opened).close();
         assertThat(passport).exists();
