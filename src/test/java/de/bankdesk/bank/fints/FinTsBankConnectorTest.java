@@ -125,6 +125,33 @@ class FinTsBankConnectorTest {
         return result;
     }
 
+    private static org.kapott.hbci.exceptions.ProcessException syncFailed(String... codesAndTexts) {
+        // hbci4j-Exceptions und HBCIStatus.addRetVal brauchen ein initialisiertes hbci4j (Meldungstexte, Log).
+        org.kapott.hbci.status.HBCIMsgStatus status = new org.kapott.hbci.status.HBCIMsgStatus();
+        status.globStatus = mock(org.kapott.hbci.status.HBCIStatus.class);
+        when(status.globStatus.getErrors()).thenReturn(status(codesAndTexts));
+        org.kapott.hbci.exceptions.ProcessException error = mock(org.kapott.hbci.exceptions.ProcessException.class);
+        when(error.getMsgStatus()).thenReturn(status);
+        return error;
+    }
+
+    @Test
+    void anmeldungAbgelehntMit9910() {
+        // Beobachtet bei der DKB beim Ermitteln der System-ID (06.12. und 08.12.2026)
+        RuntimeException error = new RuntimeException("Fehler beim Erzeugen eines HBCIHandler Objektes",
+                syncFailed("9910", "Anmeldung fehlgeschlagen. Bitte Anmeldenamen und Passwort überprüfen oder selbst",
+                        "9800", "Dialog abgebrochen."));
+
+        assertThat(FinTsBankConnector.loginRejected(error)).isTrue();
+    }
+
+    @Test
+    void andereFehlerSindKeineAbgelehnteAnmeldung() {
+        assertThat(FinTsBankConnector.loginRejected(syncFailed("9800", "Dialog abgebrochen."))).isFalse();
+        assertThat(FinTsBankConnector.loginRejected(new IllegalStateException("9910"))).isFalse();
+        assertThat(FinTsBankConnector.loginRejected(null)).isFalse();
+    }
+
     @Test
     void hinweisEnthaeltMeldungDerBank() {
         // Beobachtet bei flatex: Saldo6 mit 9380, dazu die allgemeine Meldung 9050
