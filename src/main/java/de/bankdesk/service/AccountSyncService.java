@@ -98,7 +98,7 @@ public class AccountSyncService {
             if (pinWarning != null) {
                 List<String> warnings = new ArrayList<>(summary.warnings());
                 warnings.add(pinWarning);
-                summary = new SyncSummary(summary.accounts(), summary.newAccounts(), summary.newBookings(), warnings);
+                summary = summary.withWarnings(warnings);
             }
             log.info("Abruf für Zugang {}: {} Konten ({} neu), {} neue Umsätze, {} Hinweise.", accessId,
                     summary.accounts(), summary.newAccounts(), summary.newBookings(), summary.warnings().size());
@@ -151,12 +151,14 @@ public class AccountSyncService {
         List<String> warnings = new ArrayList<>(result.warnings());
         int newAccounts = 0;
         int newBookings = 0;
+        List<SyncSummary.AccountResult> accountResults = new ArrayList<>();
         LocalDateTime now = LocalDateTime.now(clock);
 
         for (AccountData data : result.accounts()) {
             String iban = Ibans.normalize(data.iban());
             Account account = accountRepository.findByBankAccessIdAndIban(accessId, iban).orElse(null);
-            if (account == null) {
+            boolean isNew = account == null;
+            if (isNew) {
                 account = new Account();
                 account.setBankAccess(access);
                 account.setIban(iban);
@@ -173,8 +175,10 @@ public class AccountSyncService {
             }
             account = accountRepository.save(account);
 
+            Integer accountNewBookings = null;
             if (data.bookings() != null) {
-                newBookings += storeBookings(account, data.bookings(), warnings);
+                accountNewBookings = storeBookings(account, data.bookings(), warnings);
+                newBookings += accountNewBookings;
                 account.setBookingsFetchedAt(now);
                 if (request.sinceFor(iban) == null) {
                     account.setBookingHistoryComplete(true);
@@ -184,8 +188,11 @@ public class AccountSyncService {
                 // Vormerkungen nur im Speicher, nie in der Datenbank (siehe PendingBookingService)
                 pendingBookings.replace(account.getId(), data.pendingBookings(), account.getCurrency());
             }
+            accountResults.add(new SyncSummary.AccountResult(iban, account.getName(), isNew,
+                    data.balance() == null ? null : data.balance().amount(), account.getCurrency(), accountNewBookings,
+                    data.pendingBookings() == null ? 0 : data.pendingBookings().size()));
         }
-        return new SyncSummary(result.accounts().size(), newAccounts, newBookings, warnings);
+        return new SyncSummary(result.accounts().size(), newAccounts, newBookings, warnings, accountResults);
     }
 
     private int storeBookings(Account account, List<BookingData> bookings, List<String> warnings) {

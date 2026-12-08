@@ -247,6 +247,11 @@
 .table-row-cell:filled:selected .table-cell.amount-positive,
 .table-view:focused .table-row-cell:filled:selected .table-cell.amount-positive { -fx-text-fill: -bd-green; }
 
+/* Kontenrundruf: Zugang fehlgeschlagen oder abgebrochen */
+.table-row-cell.roundcall-problem .table-cell,
+.table-row-cell.roundcall-problem:filled:selected .table-cell,
+.table-view:focused .table-row-cell.roundcall-problem:filled:selected .table-cell { -fx-text-fill: -bd-red; }
+
 /* ---------- Summenzeile ---------- */
 .totals-bar {
     -fx-background-color: -bd-detail;

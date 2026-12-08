@@ -117,6 +117,24 @@ class AccountSyncServiceTest {
     }
 
     @Test
+    void liefertDasErgebnisJeKonto() {
+        bankReturns(giro(new BigDecimal("100.00"), List.of(booking(TODAY.minusDays(1), "-42.10", "Supermarkt", "Einkauf"))));
+        service.synchronize(access.getId(), entered("1234"), true);
+
+        bankReturns(new AccountData(IBAN_GIRO, "TESTDEFFXXX", "Girokonto", "Girokonto", "EUR", "Erika Mustermann",
+                        new BalanceData(new BigDecimal("57.90"), "EUR", null),
+                        List.of(booking(TODAY.minusDays(1), "-42.10", "Supermarkt", "Einkauf"),
+                                booking(TODAY, "-12.80", "Bäckerei", "Kartenzahlung")),
+                        List.of(booking(TODAY, "-5.00", "Kiosk", "Zeitung"))),
+                new AccountData(IBAN_TAGESGELD, null, "Tagesgeld", null, "EUR", null, null, null));
+        SyncSummary summary = service.synchronize(access.getId(), entered("1234"), true);
+
+        assertThat(summary.accountResults()).containsExactly(
+                new SyncSummary.AccountResult(IBAN_GIRO, "Girokonto", false, new BigDecimal("57.90"), "EUR", 1, 1),
+                new SyncSummary.AccountResult(IBAN_TAGESGELD, "Tagesgeld", true, null, "EUR", null, 0));
+    }
+
+    @Test
     void zweiterAbrufAktualisiertSaldoStattKontoDoppeltAnzulegen() {
         bankReturns(giro(new BigDecimal("100.00"), null));
         service.synchronize(access.getId(), entered("1234"), false);

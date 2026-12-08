@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<!-- Zusammenfassung des Kontenrundrufs: Ergebnis je Konto, Fehler und Hinweise je Bank-Zugang. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="de.bankdesk.ui.RoundCallDialogController"
+            prefWidth="940">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css"/>
+    </stylesheets>
+
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-sync-alt"/>
+            <VBox spacing="2">
+                <Label text="Kontenrundruf" styleClass="dialog-title"/>
+                <Label text="Ergebnis der Abrufe je Konto" styleClass="muted-small"/>
+            </VBox>
+        </HBox>
+    </top>
+
+    <center>
+        <VBox spacing="14">
+            <padding>
+                <Insets top="22" right="28" bottom="24" left="28"/>
+            </padding>
+
+            <Label fx:id="headlineLabel" styleClass="field-label-strong" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"/>
+
+            <TableView fx:id="resultTable" prefHeight="260">
+                <columns>
+                    <TableColumn fx:id="accessColumn" prefWidth="150" text="Bank-Zugang"/>
+                    <TableColumn fx:id="accountColumn" prefWidth="160" text="Konto"/>
+                    <TableColumn fx:id="ibanColumn" prefWidth="215" text="IBAN"/>
+                    <TableColumn fx:id="balanceColumn" prefWidth="120" text="Saldo" styleClass="amount-column,amount"/>
+                    <TableColumn fx:id="newBookingsColumn" prefWidth="100" text="Neue Umsätze" styleClass="amount-column,amount"/>
+                    <TableColumn fx:id="resultColumn" prefWidth="130" text="Ergebnis"/>
+                </columns>
+                <columnResizePolicy>
+                    <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN"/>
+                </columnResizePolicy>
+                <placeholder>
+                    <Label text="Keine Ergebnisse."/>
+                </placeholder>
+            </TableView>
+
+            <!-- Fehler und Hinweise der Bank: nur sichtbar, wenn es welche gibt -->
+            <VBox fx:id="messageBox" spacing="6" visible="false" managed="false">
+                <Label text="Fehler und Hinweise" styleClass="field-label-strong"/>
+                <ListView fx:id="messageList" prefHeight="120"/>
+            </VBox>
+        </VBox>
+    </center>
+
+    <bottom>
+        <HBox styleClass="dialog-buttons">
+            <Button fx:id="closeButton" text="Schließen" defaultButton="true" cancelButton="true" styleClass="primary" onAction="#onClose">
+                <graphic><FontIcon iconLiteral="fas-check"/></graphic>
+            </Button>
+        </HBox>
+    </bottom>
+
+</BorderPane>
