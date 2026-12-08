@@ -25,6 +25,7 @@ import org.kapott.hbci.manager.HBCIUtils;
 import org.kapott.hbci.manager.HBCIVersion;
 import org.kapott.hbci.passport.AbstractHBCIPassport;
 import org.kapott.hbci.passport.HBCIPassport;
+import org.kapott.hbci.passport.HBCIPassportInternal;
 import org.kapott.hbci.status.HBCIExecStatus;
 import org.kapott.hbci.status.HBCIRetVal;
 import org.kapott.hbci.structures.Konto;
@@ -273,6 +274,7 @@ public class FinTsBankConnector implements BankConnector {
 
             HBCIPassport passport = null;
             HBCIHandler handle = null;
+            boolean discardPassport = false;
             try {
                 passport = loadPassport(login);
                 passport.setCountry("DE");
@@ -289,11 +291,13 @@ public class FinTsBankConnector implements BankConnector {
                 // UNGEPRÜFT (gegen echte Bank): ob WRONG_PIN nur beim Dialogaufbau kommt (dann ist bei
                 // einer Überweisung noch nichts ausgeführt) und die Sitzung danach mit einer Exception endet.
                 if (callback.pinRejected() && !containsWrongPin(e)) {
+                    discardPassport = withoutSystemId(passport);
                     throw new WrongPinException(PIN_REJECTED);
                 }
                 if (loginRejected(e) && !containsWrongPin(e)) {
                     log.warn("FinTS-Sitzung mit BLZ {}: Bank hat die Anmeldung abgelehnt (9910); gespeicherte PIN "
                             + "wird nicht erneut gesendet.", login.bankCode());
+                    discardPassport = withoutSystemId(passport);
                     throw new WrongPinException(LOGIN_REJECTED);
                 }
                 throw e;
@@ -307,8 +311,41 @@ public class FinTsBankConnector implements BankConnector {
                 } else if (passport != null) {
                     passport.close();
                 }
+                if (discardPassport) {
+                    discardPassport(login);
+                }
             }
         });
+    }
+
+    /**
+     * Hat der Passport noch keine System-ID, ist die Synchronisierung mit der Bank nie gelungen (z. B. neu
+     * angelegt oder nach „Lokale Daten zurücksetzen“)? hbci4j setzt beim Ermitteln „0“ und speichert die
+     * neue System-ID erst nach Erfolg ({@code HBCIUser.fetchSysId}).
+     */
+    static boolean withoutSystemId(HBCIPassport passport) {
+        if (!(passport instanceof HBCIPassportInternal internal)) {
+            return false;
+        }
+        String sysId = internal.getSysId();
+        return sysId == null || sysId.isBlank() || "0".equals(sysId.trim());
+    }
+
+    /**
+     * Löscht die Passport-Datei nach einer abgelehnten Anmeldung, wenn sie noch keine System-ID hat. Sie ist
+     * mit der abgelehnten PIN verschlüsselt; eine neu eingegebene (richtige) PIN könnte sie nie öffnen, und
+     * ohne System-ID enthält sie nichts, was nicht beim nächsten Abruf neu geholt wird. Beobachtet bei der
+     * DKB (06.12. und 08.12.2026): Nach 9910 beim Ermitteln der System-ID blieb die Datei mit der alten PIN
+     * zurück, und die neu eingegebene PIN ließ sich nur nach „Lokale Daten zurücksetzen“ verwenden.
+     * UNGEPRÜFT (gegen echte Bank): dass der nächste Versuch mit neuer Datei und neuer PIN die System-ID erhält.
+     */
+    private void discardPassport(BankLogin login) {
+        try {
+            Files.deleteIfExists(passportPath(login.bankCode(), login.userId()));
+            log.info("Passport-Datei für BLZ {} ohne System-ID nach abgelehnter Anmeldung gelöscht.", login.bankCode());
+        } catch (IOException e) {
+            log.warn("Passport-Datei für BLZ {} ließ sich nicht löschen.", login.bankCode(), e);
+        }
     }
 
     /**
@@ -340,8 +377,9 @@ public class FinTsBankConnector implements BankConnector {
             if (!existed || containsCancel(e)) {
                 throw e;
             }
-            // Nur der Typ, die Meldungen könnten Dateiinhalte enthalten.
-            log.warn("Passport-Datei {} ließ sich nicht öffnen ({}).", file.getName(), e.getClass().getSimpleName());
+            // Nur BLZ und Typ: der Dateiname enthält die Benutzerkennung, die Meldungen könnten Dateiinhalte enthalten.
+            log.warn("Passport-Datei für BLZ {} ließ sich nicht öffnen ({}).", login.bankCode(),
+                    e.getClass().getSimpleName());
             throw new WrongPinException(PASSPORT_UNREADABLE);
         }
     }
