@@ -167,8 +167,8 @@ public class EnableBankingClient {
         props.load(new FileInputStream(new File("./data/ing-diba-business.properties")));
 
         String appId = props.getProperty("application-id");
-        String pemFilePath = props.getProperty("pem-file");         // <appId>.pem
         String redirect = props.getProperty("redirect-url");        // in der Application registrierte Redirect-URL
+        String pemFilePath = "./data/%s.pem".formatted(appId);      // ./data/<appId>.pem
 
         System.out.println("Application configuration: " + props);
 

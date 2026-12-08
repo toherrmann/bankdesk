@@ -141,6 +141,13 @@ class BankActionsTest {
         return finished;
     }
 
+    /** Die Zusammenfassung, die am Ende des Rundrufs als Dialog erscheint. */
+    private RoundCallReport report() {
+        ArgumentCaptor<RoundCallReport> report = ArgumentCaptor.forClass(RoundCallReport.class);
+        verify(dialogs, timeout(5000)).showRoundCall(same(stage), report.capture());
+        return report.getValue();
+    }
+
     @Test
     void kontenrundrufRuftAlleZugaengeNacheinanderAbUndFasstZusammen(FxRobot robot) throws Exception {
         BankAccess second = access(8L, "Zweitbank");
@@ -155,9 +162,13 @@ class BankActionsTest {
         order.verify(syncService).synchronize(eq(8L), any(), eq(true));
         order.verify(syncService).synchronize(eq(9L), any(), eq(true));
         assertThat(finished.get()).isEqualTo(1);
-        assertThat(statusInfo.getMessage().warning()).isFalse();
-        assertThat(statusInfo.getMessage().text())
-                .contains("Kontenrundruf abgeschlossen", "3 von 3 Bank-Zugängen", "6 Konten", "9 neue Umsätze");
+        RoundCallReport report = report();
+        assertThat(report.outcomes()).extracting(RoundCallReport.AccessOutcome::accessName)
+                .containsExactly("Testbank", "Zweitbank", "Drittbank");
+        assertThat(report.hasProblems()).isFalse();
+        assertThat(report.headline()).isEqualTo("3 von 3 Bank-Zugängen abgerufen: 6 Konten, 9 neue Umsätze.");
+        // Ergebnis im Dialog, nicht in der Statusleiste
+        assertThat(statusInfo.getMessage()).isNull();
     }
 
     @Test
@@ -172,11 +183,12 @@ class BankActionsTest {
 
         verify(syncService).synchronize(eq(9L), any(), eq(true));
         assertThat(finished.get()).isEqualTo(1);
-        assertThat(statusInfo.getMessage().warning()).isTrue();
-        assertThat(statusInfo.getMessage().text()).contains("2 von 3", "„Zweitbank“: fehlgeschlagen");
-        // Fehlerdialog des Runners schließen
-        robot.interact(() -> javafx.stage.Window.getWindows().stream()
-                .filter(w -> w != stage && w.isShowing()).toList().forEach(javafx.stage.Window::hide));
+        RoundCallReport report = report();
+        assertThat(report.hasProblems()).isTrue();
+        assertThat(report.headline()).startsWith("2 von 3");
+        assertThat(report.messages()).containsExactly("„Zweitbank“: fehlgeschlagen – Bank nicht erreichbar");
+        // Kein einzelner Fehlerdialog des Runners: der Fehler steht in der Zusammenfassung
+        assertThat(javafx.stage.Window.getWindows()).allMatch(w -> w == stage || !w.isShowing());
     }
 
     @Test
@@ -201,7 +213,9 @@ class BankActionsTest {
         order.verify(dialogs).askPin(any(), eq(second), isNull(), anyBoolean());
         verify(syncService, times(1)).synchronize(eq(8L), any(), anyBoolean());
         assertThat(finished.get()).isEqualTo(1);
-        assertThat(statusInfo.getMessage().text()).contains("1 von 2", "„Zweitbank“: abgebrochen");
+        RoundCallReport report = report();
+        assertThat(report.headline()).startsWith("1 von 2");
+        assertThat(report.messages()).containsExactly("„Zweitbank“: abgebrochen");
     }
 
     @Test

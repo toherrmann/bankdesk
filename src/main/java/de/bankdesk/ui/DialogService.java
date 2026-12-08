@@ -105,6 +105,16 @@ public class DialogService {
         showAndWait(owner, root, "Umsatz");
     }
 
+    /** Zeigt die Zusammenfassung eines Kontenrundrufs an (nur Anzeige). */
+    public void showRoundCall(Window owner, RoundCallReport report) {
+        FXMLLoader loader = loader("/fxml/roundcall-dialog.fxml");
+        Parent root = load(loader);
+        RoundCallDialogController controller = loader.getController();
+        controller.init(report);
+
+        showAndWait(owner, root, "Kontenrundruf");
+    }
+
     /** Neuer Kontenplan ({@code existing == null}) oder umbenennen. Ergebnis ist die ID; leer = abgebrochen. */
     public Optional<Long> editChart(Window owner, ChartOfAccountsView existing) {
         FXMLLoader loader = loader("/fxml/chart-dialog.fxml");
