@@ -54,14 +54,44 @@ class FinTsBankConnectorTest {
         Path passport = connector.passportPath("12345678", "kunde");
         Files.writeString(passport, "kein gültiger Passport");
 
-        BankLogin login = new BankLogin("12345678", "kunde", "falsch".toCharArray(), null);
-        assertThatThrownBy(() -> connector.synchronize(login, new BankEndpoint("https://fints.example.invalid/fints"),
-                SyncRequest.accountsAndBalances()))
-                .isInstanceOf(WrongPinException.class)
-                .hasMessage(FinTsBankConnector.PASSPORT_UNREADABLE)
-                .hasNoCause();
+        ch.qos.logback.classic.Logger logger =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(FinTsBankConnector.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> logs =
+                new ch.qos.logback.core.read.ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            BankLogin login = new BankLogin("12345678", "kunde", "falsch".toCharArray(), null);
+            assertThatThrownBy(() -> connector.synchronize(login, new BankEndpoint("https://fints.example.invalid/fints"),
+                    SyncRequest.accountsAndBalances()))
+                    .isInstanceOf(WrongPinException.class)
+                    .hasMessage(FinTsBankConnector.PASSPORT_UNREADABLE)
+                    .hasNoCause();
+        } finally {
+            logger.detachAppender(logs);
+        }
         assertThat(passport).exists();
         verifyNoInteractions(interaction);
+        // Der Dateiname enthält die Benutzerkennung; ins Log gehört nur die BLZ (security.md).
+        assertThat(logs.list).extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                .anyMatch(m -> m.contains("12345678"))
+                .noneMatch(m -> m.contains("kunde"));
+    }
+
+    @Test
+    void passportOhneSystemIdErkennen() {
+        org.kapott.hbci.passport.HBCIPassportInternal passport = mock(org.kapott.hbci.passport.HBCIPassportInternal.class);
+
+        when(passport.getSysId()).thenReturn("0");
+        assertThat(FinTsBankConnector.withoutSystemId(passport)).isTrue();
+        when(passport.getSysId()).thenReturn(null);
+        assertThat(FinTsBankConnector.withoutSystemId(passport)).isTrue();
+        when(passport.getSysId()).thenReturn(" ");
+        assertThat(FinTsBankConnector.withoutSystemId(passport)).isTrue();
+        when(passport.getSysId()).thenReturn("DDDA10000000000000000000000A3A");
+        assertThat(FinTsBankConnector.withoutSystemId(passport)).isFalse();
+        // Kein Passport (Datei ließ sich nicht öffnen): nichts löschen
+        assertThat(FinTsBankConnector.withoutSystemId(null)).isFalse();
     }
 
     private static Konto konto(String iban, String blz, String bic) {
