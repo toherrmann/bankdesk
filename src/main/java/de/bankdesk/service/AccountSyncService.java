@@ -188,11 +188,24 @@ public class AccountSyncService {
                 // Vormerkungen nur im Speicher, nie in der Datenbank (siehe PendingBookingService)
                 pendingBookings.replace(account.getId(), data.pendingBookings(), account.getCurrency());
             }
-            accountResults.add(new SyncSummary.AccountResult(iban, account.getName(), isNew,
-                    data.balance() == null ? null : data.balance().amount(), account.getCurrency(), accountNewBookings,
+            String balanceCurrency = data.balance() == null || data.balance().currency() == null
+                    ? account.getCurrency() : data.balance().currency();
+            accountResults.add(new SyncSummary.AccountResult(iban, displayName(account), isNew,
+                    data.balance() == null ? null : data.balance().amount(), balanceCurrency, accountNewBookings,
                     data.pendingBookings() == null ? 0 : data.pendingBookings().size()));
         }
         return new SyncSummary(result.accounts().size(), newAccounts, newBookings, warnings, accountResults);
+    }
+
+    /** Anzeigename wie {@link AccountView#displayName()}: Bezeichnung, sonst Kontoart, sonst IBAN. */
+    private static String displayName(Account account) {
+        if (account.getName() != null && !account.getName().isBlank()) {
+            return account.getName();
+        }
+        if (account.getAccountType() != null && !account.getAccountType().isBlank()) {
+            return account.getAccountType();
+        }
+        return Ibans.format(account.getIban());
     }
 
     private int storeBookings(Account account, List<BookingData> bookings, List<String> warnings) {

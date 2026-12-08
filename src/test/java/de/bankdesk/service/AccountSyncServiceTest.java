@@ -135,6 +135,19 @@ class AccountSyncServiceTest {
     }
 
     @Test
+    void ergebnisJeKontoOhneBezeichnungMitKontoartOderIbanUndSaldowaehrungDerBank() {
+        bankReturns(new AccountData(IBAN_GIRO, null, " ", "Girokonto", null, null,
+                        new BalanceData(new BigDecimal("10.00"), "USD", null), null),
+                new AccountData(IBAN_TAGESGELD, null, null, null, "EUR", null, null, null));
+
+        SyncSummary summary = service.synchronize(access.getId(), entered("1234"), false);
+
+        assertThat(summary.accountResults()).extracting(SyncSummary.AccountResult::name, SyncSummary.AccountResult::currency)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Girokonto", "USD"),
+                        org.assertj.core.groups.Tuple.tuple(de.bankdesk.domain.Ibans.format(IBAN_TAGESGELD), "EUR"));
+    }
+
+    @Test
     void zweiterAbrufAktualisiertSaldoStattKontoDoppeltAnzulegen() {
         bankReturns(giro(new BigDecimal("100.00"), null));
         service.synchronize(access.getId(), entered("1234"), false);
