@@ -63,7 +63,8 @@ public record BookingFilter(LocalDate from, LocalDate to, BigDecimal minAmount, 
         if (direction == Direction.OUTGOING && row.amount().signum() >= 0) {
             return false;
         }
-        return text == null || contains(row.counterparty()) || contains(row.purpose());
+        return text == null || contains(row.counterparty()) || contains(row.purpose())
+                || contains(row.displayPurpose());
     }
 
     private boolean contains(String value) {

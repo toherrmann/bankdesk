@@ -257,6 +257,10 @@ public class AccountSyncService {
         entry.setCounterparty(data.counterpartyName());
         entry.setCounterpartyIban(data.counterpartyIban());
         entry.setPurpose(truncate(data.purpose(), 2000));
+        if (data.purposeLines() != null) {
+            entry.setPurposeLines(truncate(String.join("\n", data.purposeLines().stream()
+                    .filter(java.util.Objects::nonNull).toList()), 2000));
+        }
         entry.setBankReference(data.bankReference());
         entry.setFingerprint(fingerprint);
         return entry;

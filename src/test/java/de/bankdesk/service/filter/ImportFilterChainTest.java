@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,12 +20,13 @@ class ImportFilterChainTest {
         }
 
         @Override
-        public void apply(List<FilterableBooking> bookings, ImportFilterContext context) {
+        public int apply(List<FilterableBooking> bookings, ImportFilterContext context) {
             calls.add(id);
             if (fail) {
                 throw new IllegalStateException("kaputt");
             }
             bookings.forEach(b -> b.setLedgerAccountNumber(b.ledgerAccountNumber() == null ? "1" : b.ledgerAccountNumber() + "1"));
+            return bookings.size();
         }
     }
 
@@ -35,9 +37,10 @@ class ImportFilterChainTest {
                 new Recording("b", calls, true), new Recording("c", calls, false)));
         BookingEntry entry = new BookingEntry();
 
-        chain.apply(List.of(entry), CONTEXT);
+        Map<String, Integer> changed = chain.apply(List.of(entry), CONTEXT);
 
         assertThat(calls).containsExactly("a", "b", "c");
+        assertThat(changed).containsExactly(Map.entry("a", 1), Map.entry("c", 1));
         assertThat(entry.getLedgerAccountNumber()).isEqualTo("11");
     }
 

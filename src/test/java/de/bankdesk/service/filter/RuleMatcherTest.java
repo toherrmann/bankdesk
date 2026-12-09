@@ -82,4 +82,19 @@ class RuleMatcherTest {
         assertThat(matches(RuleField.COUNTERPARTY_IBAN, RuleOperator.REGEX, ".*", noIban)).isFalse();
         assertThat(matches(RuleField.ANY_TEXT, RuleOperator.CONTAINS, "x", noIban)).isFalse();
     }
+
+    @Test
+    void verwendungszweckPasstAuchUeberDenAufbereitetenText() {
+        BookingEntry entry = new BookingEntry();
+        entry.setAmount(new BigDecimal("-950.00"));
+        entry.setCounterparty("Hausverwaltung");
+        entry.setPurpose("SVWZ+Miete Dezem ber");
+        entry.setDisplayPurpose("Miete Dezember");
+        FilterableBooking booking = new FilterableBooking(entry);
+
+        assertThat(matches(RuleField.PURPOSE, RuleOperator.CONTAINS, "dezember", booking)).isTrue();
+        assertThat(matches(RuleField.PURPOSE, RuleOperator.EQUALS, "miete dezember", booking)).isTrue();
+        assertThat(matches(RuleField.ANY_TEXT, RuleOperator.CONTAINS, "hausverwaltung miete dezember", booking)).isTrue();
+        assertThat(matches(RuleField.PURPOSE, RuleOperator.CONTAINS, "SVWZ+", booking)).isTrue();
+    }
 }

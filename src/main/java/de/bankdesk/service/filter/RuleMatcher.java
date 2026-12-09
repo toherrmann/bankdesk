@@ -38,17 +38,24 @@ public final class RuleMatcher {
         }
     }
 
-    /** Passt der Umsatz zur Bedingung und zur Richtung? */
+    /**
+     * Passt der Umsatz zur Bedingung und zur Richtung? Beim Verwendungszweck zählt das Original oder der
+     * aufbereitete Text (ohne SEPA-Kürzel, Wörter über Zeilengrenzen zusammengesetzt).
+     */
     public boolean matches(FilterableBooking booking) {
         if (!direction.matches(booking.amount())) {
             return false;
         }
-        String value = switch (field) {
-            case COUNTERPARTY -> booking.counterparty();
-            case COUNTERPARTY_IBAN -> booking.counterpartyIban();
-            case PURPOSE -> booking.purpose();
-            case ANY_TEXT -> join(booking.counterparty(), booking.purpose());
+        return switch (field) {
+            case COUNTERPARTY -> matches(booking.counterparty());
+            case COUNTERPARTY_IBAN -> matches(booking.counterpartyIban());
+            case PURPOSE -> matches(booking.purpose()) || matches(booking.displayPurpose());
+            case ANY_TEXT -> matches(join(booking.counterparty(), booking.purpose()))
+                    || matches(join(booking.counterparty(), booking.displayPurpose()));
         };
+    }
+
+    private boolean matches(String value) {
         if (value == null || value.isBlank()) {
             return false;
         }

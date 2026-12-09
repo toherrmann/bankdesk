@@ -4,11 +4,14 @@ import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BookingRow;
+import de.bankdesk.service.filter.SepaPurpose;
 import javafx.fxml.FXML;
+import javafx.geometry.VPos;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputControl;
+import javafx.scene.layout.GridPane;
 import javafx.stage.Stage;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
@@ -31,6 +34,7 @@ public class BookingDetailsDialogController {
     @FXML private TextField counterpartyField;
     @FXML private TextField counterpartyIbanField;
     @FXML private TextArea purposeArea;
+    @FXML private GridPane sepaGrid;
     @FXML private TextField categoryField;
     @FXML private TextField bankReferenceField;
     @FXML private TextField sourceField;
@@ -49,12 +53,60 @@ public class BookingDetailsDialogController {
         set(counterpartyField, booking.counterparty());
         set(counterpartyIbanField, booking.counterpartyIban() == null || booking.counterpartyIban().isBlank()
                 ? null : Ibans.format(booking.counterpartyIban()));
-        set(purposeArea, booking.purpose());
+        set(purposeArea, booking.displayPurpose());
+        showSepaDetails(booking);
         set(categoryField, booking.category());
         set(bankReferenceField, booking.bankReference());
         set(sourceField, booking.pending() ? PENDING_SOURCE
                 : booking.source() == null ? null : booking.source().label());
         set(ledgerAccountField, ledgerAccount(booking));
+    }
+
+    /**
+     * Angaben des strukturierten SEPA-Verwendungszwecks, nur gefüllte, und der Originaltext, wenn er vom
+     * aufbereiteten abweicht.
+     */
+    private void showSepaDetails(BookingRow booking) {
+        sepaGrid.getChildren().clear();
+        SepaPurpose details = booking.purposeDetails();
+        if (details != null) {
+            addRow("Ende-zu-Ende-Referenz", details.endToEndRef());
+            addRow("Kundenreferenz", details.customerRef());
+            addRow("Mandatsreferenz", details.mandateRef());
+            addRow("Gläubiger-ID", details.creditorId());
+            addRow("Abweichender Auftraggeber", details.ultimateDebtor());
+            addRow("Abweichender Empfänger", details.ultimateCreditor());
+            if (booking.purpose() != null && !booking.purpose().equals(details.text())) {
+                TextArea original = new TextArea(booking.purpose());
+                original.setId("originalPurposeArea");
+                original.setEditable(false);
+                original.setWrapText(true);
+                original.setPrefRowCount(3);
+                original.getStyleClass().add("readonly");
+                addRow("Originaltext", original);
+            }
+        }
+        boolean any = !sepaGrid.getChildren().isEmpty();
+        sepaGrid.setVisible(any);
+        sepaGrid.setManaged(any);
+    }
+
+    private void addRow(String label, String value) {
+        if (value != null && !value.isBlank()) {
+            TextField field = new TextField(value);
+            field.setEditable(false);
+            field.getStyleClass().add("readonly");
+            addRow(label, field);
+        }
+    }
+
+    private void addRow(String label, TextInputControl field) {
+        int row = sepaGrid.getChildren().size() / 2;
+        Label name = new Label(label);
+        name.getStyleClass().add("field-label");
+        GridPane.setValignment(name, VPos.TOP);
+        sepaGrid.add(name, 0, row);
+        sepaGrid.add(field, 1, row);
     }
 
     /** Quelle einer Vormerkung (siehe {@link BookingRow#pending()}). */
