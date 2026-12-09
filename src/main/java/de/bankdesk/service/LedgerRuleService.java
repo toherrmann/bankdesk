@@ -3,12 +3,10 @@ package de.bankdesk.service;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.BookingEntry;
 import de.bankdesk.domain.Ibans;
-import de.bankdesk.domain.LedgerAccount;
 import de.bankdesk.domain.LedgerRule;
 import de.bankdesk.domain.RuleDirection;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BookingRepository;
-import de.bankdesk.repo.LedgerAccountRepository;
 import de.bankdesk.repo.LedgerRuleRepository;
 import de.bankdesk.service.filter.ImportFilterChain;
 import de.bankdesk.service.filter.ImportFilterContext;
@@ -20,9 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
-import java.util.Optional;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.regex.PatternSyntaxException;
 
 /**
@@ -36,41 +31,15 @@ public class LedgerRuleService {
 
     private final LedgerRuleRepository rules;
     private final AccountRepository accounts;
-    private static final Pattern NUMBER = Pattern.compile("\\d{1,10}");
-
     private final BookingRepository bookings;
-    private final LedgerAccountRepository ledgerAccounts;
     private final ImportFilterChain filters;
 
     public LedgerRuleService(LedgerRuleRepository rules, AccountRepository accounts, BookingRepository bookings,
-                             LedgerAccountRepository ledgerAccounts, ImportFilterChain filters) {
+                             ImportFilterChain filters) {
         this.rules = rules;
         this.accounts = accounts;
         this.bookings = bookings;
-        this.ledgerAccounts = ledgerAccounts;
         this.filters = filters;
-    }
-
-    /**
-     * Bezeichnung des Sachkontos zur (auch unvollständig) eingegebenen Nummer, für die Anzeige im Regel-Dialog.
-     * Mit Kontenplan nur aus diesem Plan; ohne (Regel für alle Konten oder Konto ohne Plan) aus allen Plänen,
-     * dann mit dem Namen des Plans, z. B. {@code Miete (SKR03) · Grundstücksaufwendungen (SKR04)}.
-     *
-     * @return leer, wenn die Eingabe keine Nummer ist oder kein Sachkonto sie hat
-     */
-    @Transactional(readOnly = true)
-    public Optional<String> ledgerAccountName(Long chartId, String input) {
-        String number = input == null ? "" : input.strip();
-        if (!NUMBER.matcher(number).matches()) {
-            return Optional.empty();
-        }
-        if (chartId != null) {
-            return ledgerAccounts.findByChartOfAccountsIdAndNumber(chartId, number).map(LedgerAccount::getName);
-        }
-        String names = ledgerAccounts.findByNumberOrderByChartOfAccountsNameAsc(number).stream()
-                .map(l -> l.getName() + " (" + l.getChartOfAccounts().getName() + ")")
-                .collect(Collectors.joining(" · "));
-        return names.isEmpty() ? Optional.empty() : Optional.of(names);
     }
 
     /** Alle Regeln in ihrer Reihenfolge. */

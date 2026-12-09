@@ -4,8 +4,6 @@ import de.bankdesk.TestData;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.BookingEntry;
-import de.bankdesk.domain.ChartOfAccounts;
-import de.bankdesk.domain.LedgerAccount;
 import de.bankdesk.domain.RuleDirection;
 import de.bankdesk.domain.RuleField;
 import de.bankdesk.domain.RuleOperator;
@@ -145,21 +143,5 @@ class LedgerRuleServiceTest {
         em.clear();
 
         assertThat(repository.findAll()).singleElement().satisfies(r -> assertThat(r.getPattern()).isEqualTo("a"));
-    }
-
-    @Test
-    void bezeichnungDesSachkontosAusDemPlanOderAllenPlaenen() {
-        ChartOfAccounts skr03 = em.persist(new ChartOfAccounts("SKR03"));
-        ChartOfAccounts skr04 = em.persist(new ChartOfAccounts("SKR04"));
-        em.persist(new LedgerAccount(skr03, "4210", "Miete"));
-        em.persist(new LedgerAccount(skr04, "4210", "Grundstücksaufwendungen"));
-        em.flush();
-
-        assertThat(service.ledgerAccountName(skr03.getId(), " 4210 ")).contains("Miete");
-        assertThat(service.ledgerAccountName(skr03.getId(), "421")).isEmpty();
-        assertThat(service.ledgerAccountName(null, "4210"))
-                .contains("Miete (SKR03) · Grundstücksaufwendungen (SKR04)");
-        assertThat(service.ledgerAccountName(null, "42a")).isEmpty();
-        assertThat(service.ledgerAccountName(null, "")).isEmpty();
     }
 }

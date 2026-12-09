@@ -47,7 +47,7 @@ import static org.mockito.Mockito.when;
 class BookingsControllerTest {
 
     private static final AccountView GIRO = new AccountView(7L, 1L, "Testbank", "Girokonto", "Girokonto",
-            "DE40123456780000123456", null, "EUR", null, new BigDecimal("2246.50"), null, null, null, null);
+            "DE40123456780000123456", null, "EUR", null, new BigDecimal("2246.50"), null, null, 5L, "SKR03");
 
     private final AccountService accountService = mock(AccountService.class);
     private final BookingQueryService bookingQueryService = mock(BookingQueryService.class);
@@ -205,6 +205,30 @@ class BookingsControllerTest {
         double available = editor.getWidth() - editor.getInsets().getLeft() - editor.getInsets().getRight();
         assertThat(available).isGreaterThan(digits.getLayoutBounds().getWidth());
         robot.interact(() -> table.edit(-1, null));
+    }
+
+    @Test
+    void zeigtBezeichnungDesSachkontosSchonWaehrendDerEingabe(FxRobot robot) {
+        when(ledgerAccountService.ledgerAccountName(org.mockito.ArgumentMatchers.anyLong(), anyString()))
+                .thenReturn(Optional.empty());
+        when(ledgerAccountService.ledgerAccountName(5L, "4210")).thenReturn(Optional.of("Miete"));
+        TableView<BookingRow> table = table(robot);
+        @SuppressWarnings("unchecked")
+        TableColumn<BookingRow, String> number = (TableColumn<BookingRow, String>) table.getColumns().get(4);
+        @SuppressWarnings("unchecked")
+        TableColumn<BookingRow, String> name = (TableColumn<BookingRow, String>) table.getColumns().get(5);
+        robot.interact(() -> table.edit(1, number));
+        WaitForAsyncUtils.waitForFxEvents();
+        TextField editor = robot.lookup(".table-cell .text-field").queryAs(TextField.class);
+
+        robot.interact(() -> editor.setText("421"));
+        assertThat(name.getCellData(1)).isNull();
+        robot.interact(() -> editor.setText("4210"));
+        assertThat(name.getCellData(1)).isEqualTo("Miete");
+        assertThat(name.getCellData(0)).isNull();
+
+        robot.interact(() -> table.edit(-1, null));
+        assertThat(name.getCellData(1)).isNull();
     }
 
     @Test

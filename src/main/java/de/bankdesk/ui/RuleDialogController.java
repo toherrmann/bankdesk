@@ -4,6 +4,7 @@ import de.bankdesk.domain.RuleDirection;
 import de.bankdesk.domain.RuleField;
 import de.bankdesk.domain.RuleOperator;
 import de.bankdesk.service.AccountView;
+import de.bankdesk.service.LedgerAccountService;
 import de.bankdesk.service.LedgerRuleForm;
 import de.bankdesk.service.LedgerRuleService;
 import de.bankdesk.service.LedgerRuleView;
@@ -43,6 +44,7 @@ public class RuleDialogController {
     }
 
     private final LedgerRuleService service;
+    private final LedgerAccountService ledgerAccounts;
 
     @FXML private Label titleLabel;
     @FXML private TextField nameField;
@@ -59,8 +61,9 @@ public class RuleDialogController {
     private Long ruleId;
     private Long savedId;
 
-    public RuleDialogController(LedgerRuleService service) {
+    public RuleDialogController(LedgerRuleService service, LedgerAccountService ledgerAccounts) {
         this.service = service;
+        this.ledgerAccounts = ledgerAccounts;
     }
 
     @FXML
@@ -75,7 +78,7 @@ public class RuleDialogController {
 
     private void showLedgerAccountName() {
         AccountChoice choice = accountBox.getValue();
-        ledgerNameLabel.setText(service.ledgerAccountName(choice == null ? null : choice.chartId(),
+        ledgerNameLabel.setText(ledgerAccounts.ledgerAccountName(choice == null ? null : choice.chartId(),
                 ledgerField.getText()).orElse(""));
     }
 

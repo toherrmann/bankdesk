@@ -4,6 +4,7 @@ import de.bankdesk.domain.RuleDirection;
 import de.bankdesk.domain.RuleField;
 import de.bankdesk.domain.RuleOperator;
 import de.bankdesk.service.AccountView;
+import de.bankdesk.service.LedgerAccountService;
 import de.bankdesk.service.LedgerRuleForm;
 import de.bankdesk.service.LedgerRuleService;
 import de.bankdesk.service.LedgerRuleView;
@@ -35,11 +36,12 @@ class RuleDialogControllerTest {
             null, null, null, null, 5L, "SKR03");
 
     private final LedgerRuleService service = mock(LedgerRuleService.class);
+    private final LedgerAccountService ledgerAccounts = mock(LedgerAccountService.class);
 
     private RuleDialogController open(FxRobot robot) {
         RuleDialogController[] result = new RuleDialogController[1];
         robot.interact(() -> result[0] = FxTestSupport.show(new Stage(), "/fxml/rule-dialog.fxml",
-                new RuleDialogController(service)));
+                new RuleDialogController(service, ledgerAccounts)));
         return result[0];
     }
 
@@ -88,9 +90,9 @@ class RuleDialogControllerTest {
 
     @Test
     void zeigtBezeichnungDesSachkontosSchonWaehrendDerEingabe(FxRobot robot) {
-        when(service.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
-        when(service.ledgerAccountName(null, "4210")).thenReturn(Optional.of("Miete (SKR03) · Raumkosten (Privat)"));
-        when(service.ledgerAccountName(5L, "4210")).thenReturn(Optional.of("Miete"));
+        when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
+        when(ledgerAccounts.ledgerAccountName(null, "4210")).thenReturn(Optional.of("Miete (SKR03) · Raumkosten (Privat)"));
+        when(ledgerAccounts.ledgerAccountName(5L, "4210")).thenReturn(Optional.of("Miete"));
         RuleDialogController controller = open(robot);
         robot.interact(() -> controller.init(List.of(GIRO), null));
         TextField ledger = robot.lookup("#ledgerField").queryAs(TextField.class);

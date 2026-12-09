@@ -9,7 +9,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /** Ordnet Umsätzen ein Sachkonto zu; die Bezeichnung kommt aus dem Kontenplan des Bankkontos. */
 @Service
@@ -57,5 +59,27 @@ public class LedgerAccountService {
                 : ledgerAccounts.findByChartOfAccountsIdAndNumber(chart.getId(), number)
                         .map(LedgerAccount::getName).orElse(null);
         return BookingRow.of(entry, name);
+    }
+
+    /**
+     * Bezeichnung des Sachkontos zur (auch unvollständig) eingegebenen Nummer, für die Anzeige während der
+     * Eingabe (Regel-Dialog, Umsatztabelle). Mit Kontenplan nur aus diesem Plan; ohne aus allen Plänen,
+     * dann mit dem Namen des Plans, z. B. {@code Miete (SKR03) · Grundstücksaufwendungen (SKR04)}.
+     *
+     * @return leer, wenn die Eingabe keine Nummer ist oder kein Sachkonto sie hat
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> ledgerAccountName(Long chartId, String input) {
+        String number = input == null ? "" : input.strip();
+        if (!NUMBER.matcher(number).matches()) {
+            return Optional.empty();
+        }
+        if (chartId != null) {
+            return ledgerAccounts.findByChartOfAccountsIdAndNumber(chartId, number).map(LedgerAccount::getName);
+        }
+        String names = ledgerAccounts.findByNumberOrderByChartOfAccountsNameAsc(number).stream()
+                .map(l -> l.getName() + " (" + l.getChartOfAccounts().getName() + ")")
+                .collect(Collectors.joining(" · "));
+        return names.isEmpty() ? Optional.empty() : Optional.of(names);
     }
 }
