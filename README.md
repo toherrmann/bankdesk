@@ -8,7 +8,7 @@ Es wurde Claude benutzt.
 
 Umsätze lassen sich zusätzlich aus CSV-Dateien importieren (z. B. ältere Umsätze aus dem Export des Online-Bankings, wenn die Bank per FinTS nur 90 Tage liefert). Erkannt werden das BankDesk-Standardformat (`Buchungstag;Valuta;Betrag;Währung;Empfänger/Auftraggeber;IBAN;Verwendungszweck;Kategorie;Sachkonto`) und über eine Spaltenzuordnung die Exporte der Banken. Übernommen werden nur Tage, an denen das Konto noch keine Umsätze hat.
 
-Regeln (Bereich „Regeln“) ordnen neuen Umsätzen beim Abruf und Import automatisch ein Sachkonto zu, z. B. „Verwendungszweck enthält Miete → 4210“; sie gelten für alle Konten oder nur für ein Bankkonto und lassen sich nachträglich auf vorhandene Umsätze anwenden. Technisch sind sie der erste einer erweiterbaren Kette von Import-Filtern.
+Regeln (Bereich „Regeln“) ordnen neuen Umsätzen beim Abruf und Import automatisch ein Sachkonto zu, z. B. „Verwendungszweck enthält Miete → 4210“; sie gelten für alle Konten oder nur für ein Bankkonto und lassen sich nachträglich auf vorhandene Umsätze anwenden. Technisch gehören sie zu einer erweiterbaren Kette von Import-Filtern; ein weiterer Filter bereitet den Verwendungszweck auf (ohne SEPA-Kürzel wie `SVWZ+` oder `EREF+NOTPROVIDED`, Referenzen und Mandat im Detaildialog).
 
 Beim Anlegen eines Bank-Zugangs schlägt BankDesk Bankname und FinTS-URL anhand der BLZ (oder einer eingefügten IBAN) vor – aus der Bankliste `blz.properties` von hbci4j, wie in Hibiscus. Die URL bitte trotzdem mit den Angaben der Bank vergleichen.
 

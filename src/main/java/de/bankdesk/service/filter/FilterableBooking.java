@@ -6,6 +6,7 @@ import de.bankdesk.service.LedgerAccountService;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Sicht eines {@link ImportFilter} auf einen Umsatz: alle Felder lesbar, schreibbar nur die freigegebenen
@@ -54,6 +55,38 @@ public final class FilterableBooking {
 
     public BookingSource source() {
         return entry.getSource();
+    }
+
+    /** Originalzeilen des Verwendungszwecks (MT940), sonst {@code null}. */
+    public List<String> purposeLines() {
+        String lines = entry.getPurposeLines();
+        return lines == null ? null : List.of(lines.split("\n", -1));
+    }
+
+    /** Aufbereiteter Verwendungszweck oder {@code null}, solange kein Filter ihn gesetzt hat. */
+    public String displayPurpose() {
+        return entry.getDisplayPurpose();
+    }
+
+    /** Aufbereiteter Verwendungszweck und SEPA-Angaben, wie zuletzt gesetzt. */
+    public SepaPurpose purposeDetails() {
+        return new SepaPurpose(entry.getDisplayPurpose(), entry.getEndToEndRef(), entry.getCustomerRef(),
+                entry.getMandateRef(), entry.getCreditorId(), entry.getUltimateDebtor(), entry.getUltimateCreditor());
+    }
+
+    /** Setzt den aufbereiteten Verwendungszweck und die SEPA-Angaben (auf die Spaltenlängen gekürzt). */
+    public void setPurposeDetails(SepaPurpose details) {
+        entry.setDisplayPurpose(cut(details.text(), 2000));
+        entry.setEndToEndRef(cut(details.endToEndRef(), 140));
+        entry.setCustomerRef(cut(details.customerRef(), 140));
+        entry.setMandateRef(cut(details.mandateRef(), 140));
+        entry.setCreditorId(cut(details.creditorId(), 140));
+        entry.setUltimateDebtor(cut(details.ultimateDebtor(), 140));
+        entry.setUltimateCreditor(cut(details.ultimateCreditor(), 140));
+    }
+
+    private static String cut(String value, int max) {
+        return value == null || value.length() <= max ? value : value.substring(0, max);
     }
 
     public String ledgerAccountNumber() {

@@ -3,7 +3,6 @@ package de.bankdesk.service;
 import de.bankdesk.TestData;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.BankAccess;
-import de.bankdesk.domain.BookingEntry;
 import de.bankdesk.domain.RuleDirection;
 import de.bankdesk.domain.RuleField;
 import de.bankdesk.domain.RuleOperator;
@@ -17,8 +16,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
-
-import java.time.LocalDate;
 
 import static de.bankdesk.TestData.IBAN_GIRO;
 import static de.bankdesk.TestData.IBAN_TAGESGELD;
@@ -49,13 +46,6 @@ class LedgerRuleServiceTest {
     private static LedgerRuleForm form(Long accountId, String pattern, String number) {
         return new LedgerRuleForm(null, accountId, RuleField.PURPOSE, RuleOperator.CONTAINS, pattern, RuleDirection.ANY,
                 number, true);
-    }
-
-    private BookingEntry booking(Account account, String purpose, String ledger) {
-        BookingEntry entry = TestData.booking(account, LocalDate.of(2026, 11, 3), "-10.00", purpose + ledger);
-        entry.setPurpose(purpose);
-        entry.setLedgerAccountNumber(ledger);
-        return em.persist(entry);
     }
 
     @Test
@@ -106,29 +96,6 @@ class LedgerRuleServiceTest {
 
         service.delete(a);
         assertThat(service.rules()).extracting(LedgerRuleView::id).containsExactly(c, b);
-    }
-
-    @Test
-    void nachtraeglichAnwendenKontoregelVorAllgemeinerRegel() {
-        service.save(null, form(null, "miete", "4210"));
-        service.save(null, form(giro.getId(), "miete", "4220"));
-        service.save(null, new LedgerRuleForm(null, null, RuleField.PURPOSE, RuleOperator.CONTAINS, "strom",
-                RuleDirection.ANY, "4240", false));
-        BookingEntry giroRent = booking(giro, "Miete", null);
-        BookingEntry savingsRent = booking(savings, "Miete", null);
-        BookingEntry manual = booking(giro, "Miete", "6310");
-        BookingEntry power = booking(giro, "Strom", null);
-        em.flush();
-
-        int assigned = service.applyToExisting();
-        em.flush();
-        em.clear();
-
-        assertThat(assigned).isEqualTo(2);
-        assertThat(em.find(BookingEntry.class, giroRent.getId()).getLedgerAccountNumber()).isEqualTo("4220");
-        assertThat(em.find(BookingEntry.class, savingsRent.getId()).getLedgerAccountNumber()).isEqualTo("4210");
-        assertThat(em.find(BookingEntry.class, manual.getId()).getLedgerAccountNumber()).isEqualTo("6310");
-        assertThat(em.find(BookingEntry.class, power.getId()).getLedgerAccountNumber()).isNull();
     }
 
     @Test

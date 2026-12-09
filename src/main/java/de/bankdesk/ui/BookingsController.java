@@ -184,7 +184,7 @@ public class BookingsController {
         dateColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().bookingDate()));
         dateColumn.setCellFactory(c -> dateCell());
         counterpartyColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().counterparty()));
-        purposeColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().purpose()));
+        purposeColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().displayPurpose()));
         amountColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().amount()));
         amountColumn.setCellFactory(c -> new AmountCell<>(BookingRow::currency));
         ledgerNumberColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().ledgerAccountNumber()));

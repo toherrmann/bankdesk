@@ -17,6 +17,7 @@ import de.bankdesk.service.BookingImportService.BookingImportResult;
 import de.bankdesk.service.BookingImportService.ImportStatus;
 import de.bankdesk.service.filter.ImportFilterChain;
 import de.bankdesk.service.filter.LedgerRuleFilter;
+import de.bankdesk.service.filter.PurposeCleanupFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Testdaten sind erfunden. */
 @DataJpaTest
-@Import({BookingImportService.class, ImportFilterChain.class, LedgerRuleFilter.class, FixedClockConfig.class})
+@Import({BookingImportService.class, ImportFilterChain.class, LedgerRuleFilter.class, PurposeCleanupFilter.class, FixedClockConfig.class})
 class BookingImportServiceTest {
 
     @Autowired private BookingImportService service;

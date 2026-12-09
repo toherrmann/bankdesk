@@ -8,6 +8,7 @@ import de.bankdesk.service.BookingCsvReader;
 import de.bankdesk.service.BookingImportService;
 import de.bankdesk.service.BookingImportService.BookingImportResult;
 import de.bankdesk.service.BookingQueryService;
+import de.bankdesk.domain.BookingSource;
 import de.bankdesk.service.BookingRow;
 import de.bankdesk.service.LedgerAccountService;
 import de.bankdesk.service.ValidationException;
@@ -133,6 +134,17 @@ class BookingsControllerTest {
         robot.clickOn(field).write("100");
         assertThat(robot.lookup("#minAmountField").query().getStyleClass()).doesNotContain("invalid");
         assertThat(table(robot).getItems()).extracting(BookingRow::id).containsExactly(2L, 1L);
+    }
+
+    @Test
+    void verwendungszweckSpalteZeigtDenAufbereitetenText(FxRobot robot) {
+        BookingRow row = new BookingRow(9, LocalDate.of(2026, 11, 20), null, new BigDecimal("-1.00"), "EUR", "X",
+                null, "EREF+NOTPROVIDED SVWZ+Miete", null, null, null, null, BookingSource.BANK, false,
+                new de.bankdesk.service.filter.SepaPurpose("Miete", null, null, null, null, null, null));
+        @SuppressWarnings("unchecked")
+        TableColumn<BookingRow, String> purpose = (TableColumn<BookingRow, String>) table(robot).getColumns().get(2);
+
+        assertThat(purpose.getCellObservableValue(row).getValue()).isEqualTo("Miete");
     }
 
     @Test

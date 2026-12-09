@@ -20,6 +20,10 @@ public interface ImportFilter {
     /** Bezeichnung für die Oberfläche. */
     String name();
 
-    /** Bearbeitet die Umsätze eines Kontos. */
-    void apply(List<FilterableBooking> bookings, ImportFilterContext context);
+    /**
+     * Bearbeitet die Umsätze eines Kontos.
+     *
+     * @return Anzahl der Umsätze, die der Filter geändert hat (für die Rückmeldung an den Benutzer)
+     */
+    int apply(List<FilterableBooking> bookings, ImportFilterContext context);
 }

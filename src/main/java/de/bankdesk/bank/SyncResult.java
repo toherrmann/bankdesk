@@ -41,8 +41,20 @@ public record SyncResult(List<AccountData> accounts, List<String> warnings, Stri
     }
 
     /** Ein Umsatz laut Bank (gebucht oder vorgemerkt). Negative Beträge sind Ausgänge. */
+    /**
+     * Ein Umsatz der Bank. {@code purpose} ist der Verwendungszweck, wie er in den Fingerprint eingeht (Zeilen mit
+     * Leerzeichen verbunden); {@code purposeLines} die Originalzeilen (MT940, sonst {@code null}), aus denen der
+     * Import-Filter den Text ohne zerrissene Wörter zusammensetzt.
+     */
     public record BookingData(LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,
                               String counterpartyName, String counterpartyIban, String purpose,
-                              String bankReference) {
+                              String bankReference, List<String> purposeLines) {
+
+        /** Ohne Originalzeilen (Mock, CAMT). */
+        public BookingData(LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,
+                           String counterpartyName, String counterpartyIban, String purpose, String bankReference) {
+            this(bookingDate, valueDate, amount, currency, counterpartyName, counterpartyIban, purpose, bankReference,
+                    null);
+        }
     }
 }

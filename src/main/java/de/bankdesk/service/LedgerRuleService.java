@@ -1,17 +1,12 @@
 package de.bankdesk.service;
 
 import de.bankdesk.domain.Account;
-import de.bankdesk.domain.BookingEntry;
 import de.bankdesk.domain.Ibans;
 import de.bankdesk.domain.LedgerRule;
 import de.bankdesk.domain.RuleDirection;
 import de.bankdesk.repo.AccountRepository;
-import de.bankdesk.repo.BookingRepository;
 import de.bankdesk.repo.LedgerRuleRepository;
-import de.bankdesk.service.filter.ImportFilterChain;
-import de.bankdesk.service.filter.ImportFilterContext;
 import de.bankdesk.service.filter.RuleMatcher;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,25 +16,19 @@ import java.util.NoSuchElementException;
 import java.util.regex.PatternSyntaxException;
 
 /**
- * Sachkonten-Regeln pflegen (Import-Filter {@code LedgerRuleFilter}) und die Import-Filter nachträglich auf
- * vorhandene Umsätze anwenden.
+ * Sachkonten-Regeln pflegen (Import-Filter {@code LedgerRuleFilter}); nachträglich angewendet werden sie über
+ * {@link ImportFilterService}.
  */
-@Slf4j
 @Service
 @Transactional
 public class LedgerRuleService {
 
     private final LedgerRuleRepository rules;
     private final AccountRepository accounts;
-    private final BookingRepository bookings;
-    private final ImportFilterChain filters;
 
-    public LedgerRuleService(LedgerRuleRepository rules, AccountRepository accounts, BookingRepository bookings,
-                             ImportFilterChain filters) {
+    public LedgerRuleService(LedgerRuleRepository rules, AccountRepository accounts) {
         this.rules = rules;
         this.accounts = accounts;
-        this.bookings = bookings;
-        this.filters = filters;
     }
 
     /** Alle Regeln in ihrer Reihenfolge. */
@@ -137,22 +126,6 @@ public class LedgerRuleService {
         for (int i = 0; i < ordered.size(); i++) {
             ordered.get(i).setPosition(i + 1);
         }
-    }
-
-    /**
-     * Wendet die Import-Filter auf alle vorhandenen Umsätze ohne Sachkonto an.
-     *
-     * @return Anzahl der Umsätze, die dabei ein Sachkonto bekommen haben
-     */
-    public int applyToExisting() {
-        int assigned = 0;
-        for (Account account : accounts.findAll()) {
-            List<BookingEntry> open = bookings.findByAccountIdAndLedgerAccountNumberIsNull(account.getId());
-            filters.apply(open, new ImportFilterContext(account.getId(), ImportFilterContext.Trigger.REAPPLY));
-            assigned += (int) open.stream().filter(b -> b.getLedgerAccountNumber() != null).count();
-        }
-        log.info("Import-Filter nachträglich angewendet: {} Umsätze mit Sachkonto.", assigned);
-        return assigned;
     }
 
     private LedgerRule rule(long id) {

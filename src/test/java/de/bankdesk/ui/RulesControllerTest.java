@@ -4,6 +4,7 @@ import de.bankdesk.domain.RuleDirection;
 import de.bankdesk.domain.RuleField;
 import de.bankdesk.domain.RuleOperator;
 import de.bankdesk.service.AccountService;
+import de.bankdesk.service.ImportFilterService;
 import de.bankdesk.service.LedgerRuleService;
 import de.bankdesk.service.LedgerRuleView;
 import javafx.scene.control.Button;
@@ -16,7 +17,9 @@ import org.testfx.api.FxRobot;
 import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -38,6 +41,7 @@ class RulesControllerTest {
             RuleField.COUNTERPARTY, RuleOperator.STARTS_WITH, "Stadtwerke", RuleDirection.ANY, "4240", false);
 
     private final LedgerRuleService service = mock(LedgerRuleService.class);
+    private final ImportFilterService importFilters = mock(ImportFilterService.class);
     private final AccountService accountService = mock(AccountService.class);
     private final DialogService dialogs = mock(DialogService.class);
     private final StatusInfo statusInfo = new StatusInfo();
@@ -47,7 +51,7 @@ class RulesControllerTest {
     void start(Stage stage) {
         when(service.rules()).thenReturn(List.of(MIETE, STROM));
         RulesController controller = FxTestSupport.show(stage, "/fxml/rules.fxml",
-                new RulesController(service, accountService, dialogs, statusInfo));
+                new RulesController(service, importFilters, accountService, dialogs, statusInfo));
         controller.setOnDataChanged(dataChanged::incrementAndGet);
     }
 
@@ -113,12 +117,16 @@ class RulesControllerTest {
     }
 
     @Test
-    void regelnAnwendenMeldetErgebnisUndLaedtUmsaetze(FxRobot robot) {
-        when(service.applyToExisting()).thenReturn(5);
+    void filterAnwendenMeldetJeFilterUndLaedtUmsaetze(FxRobot robot) {
+        Map<String, Integer> changed = new LinkedHashMap<>();
+        changed.put("Verwendungszweck aufbereiten", 120);
+        changed.put("Sachkonten-Regeln", 1);
+        when(importFilters.applyToExisting()).thenReturn(changed);
 
-        robot.clickOn("Regeln anwenden");
+        robot.clickOn("Filter anwenden");
 
-        assertThat(statusInfo.getMessage().text()).contains("5 Umsätze haben ein Sachkonto bekommen");
+        assertThat(statusInfo.getMessage().text())
+                .contains("Verwendungszweck aufbereiten: 120 Umsätze · Sachkonten-Regeln: 1 Umsatz");
         assertThat(dataChanged).hasValue(1);
     }
 }

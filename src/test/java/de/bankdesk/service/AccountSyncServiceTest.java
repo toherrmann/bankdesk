@@ -24,6 +24,7 @@ import de.bankdesk.domain.RuleField;
 import de.bankdesk.domain.RuleOperator;
 import de.bankdesk.service.filter.ImportFilterChain;
 import de.bankdesk.service.filter.LedgerRuleFilter;
+import de.bankdesk.service.filter.PurposeCleanupFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -55,7 +56,7 @@ import static org.mockito.Mockito.when;
 
 @DataJpaTest
 @Import({AccountSyncService.class, AccountService.class, PinService.class, PendingBookingService.class,
-        BookingQueryService.class, ImportFilterChain.class, LedgerRuleFilter.class, FixedClockConfig.class})
+        BookingQueryService.class, ImportFilterChain.class, LedgerRuleFilter.class, PurposeCleanupFilter.class, FixedClockConfig.class})
 class AccountSyncServiceTest {
 
     @Autowired private AccountSyncService service;
@@ -191,6 +192,27 @@ class AccountSyncServiceTest {
         assertThat(first.newBookings()).isEqualTo(2);
         assertThat(second.newBookings()).isZero();
         assertThat(bookingRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void verwendungszweckWirdAusDenZeilenAufbereitetOriginalBleibtUndKeineDuplikate() {
+        List<String> lines = List.of("EREF+NOTPROVIDED", "SVWZ+Miete Dezember 2026 Wo", "hnung 3", "MREF+M-1");
+        BookingData rent = new BookingData(TODAY.minusDays(1), TODAY.minusDays(1), new BigDecimal("-950.00"), "EUR",
+                "Hausverwaltung", null, String.join(" ", lines), null, lines);
+        bankReturns(giro(null, List.of(rent)));
+
+        service.synchronize(access.getId(), entered("1234"), true);
+        SyncSummary second = service.synchronize(access.getId(), entered("1234"), true);
+
+        assertThat(second.newBookings()).isZero();
+        assertThat(bookingRepository.findAll()).singleElement().satisfies(b -> {
+            assertThat(b.getPurpose()).isEqualTo("EREF+NOTPROVIDED SVWZ+Miete Dezember 2026 Wo hnung 3 MREF+M-1");
+            assertThat(b.getPurposeLines()).isEqualTo(String.join("\n", lines));
+            assertThat(b.getDisplayPurpose()).isEqualTo("Miete Dezember 2026 Wohnung 3");
+            assertThat(b.getMandateRef()).isEqualTo("M-1");
+        });
+        assertThat(bookingQueryService.bookings(giroId())).singleElement()
+                .satisfies(row -> assertThat(row.displayPurpose()).isEqualTo("Miete Dezember 2026 Wohnung 3"));
     }
 
     @Test

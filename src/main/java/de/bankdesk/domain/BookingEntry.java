@@ -48,6 +48,36 @@ public class BookingEntry {
     /** Zugeordnetes Sachkonto (Nummer aus dem Kontenplan, ohne Fremdschlüssel); nicht Teil des Fingerprints. */
     @Column(length = 10)
     private String ledgerAccountNumber;
+    /**
+     * Originalzeilen des Verwendungszwecks (MT940, mit Zeilenumbruch verbunden), sonst {@code null}. Der
+     * Import-Filter setzt daraus den Text ohne zerrissene Wörter zusammen; nicht Teil des Fingerprints.
+     */
+    @Column(length = 2000)
+    private String purposeLines;
+    /**
+     * Aufbereiteter Verwendungszweck ohne SEPA-Kürzel (Import-Filter „Verwendungszweck aufbereiten“); {@code null},
+     * solange der Filter nicht gelaufen ist. Das Original {@link #purpose} bleibt für den Fingerprint unverändert.
+     */
+    @Column(length = 2000)
+    private String displayPurpose;
+    /** Ende-zu-Ende-Referenz ({@code EREF+}). */
+    @Column(length = 140)
+    private String endToEndRef;
+    /** Kundenreferenz ({@code KREF+}). */
+    @Column(length = 140)
+    private String customerRef;
+    /** Mandatsreferenz ({@code MREF+}). */
+    @Column(length = 140)
+    private String mandateRef;
+    /** Gläubiger-ID ({@code CRED+}). */
+    @Column(length = 140)
+    private String creditorId;
+    /** Abweichender Auftraggeber ({@code ABWA+}). */
+    @Column(length = 140)
+    private String ultimateDebtor;
+    /** Abweichender Empfänger ({@code ABWE+}). */
+    @Column(length = 140)
+    private String ultimateCreditor;
     /** Herkunft: Bankabruf oder CSV-Import. */
     @Enumerated(EnumType.STRING)
     @Column(length = 10, nullable = false)

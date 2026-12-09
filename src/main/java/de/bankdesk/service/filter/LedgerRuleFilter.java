@@ -37,21 +37,26 @@ public class LedgerRuleFilter implements ImportFilter {
     }
 
     @Override
-    public void apply(List<FilterableBooking> bookings, ImportFilterContext context) {
+    public int apply(List<FilterableBooking> bookings, ImportFilterContext context) {
         if (bookings.stream().allMatch(b -> b.ledgerAccountNumber() != null)) {
-            return;
+            return 0;
         }
         List<Compiled> compiled = compile(rules.findApplicable(context.accountId()));
         if (compiled.isEmpty()) {
-            return;
+            return 0;
         }
+        int assigned = 0;
         for (FilterableBooking booking : bookings) {
             if (booking.ledgerAccountNumber() != null) {
                 continue;
             }
-            compiled.stream().filter(rule -> rule.matcher().matches(booking)).findFirst()
-                    .ifPresent(rule -> booking.setLedgerAccountNumber(rule.ledgerAccountNumber()));
+            Compiled rule = compiled.stream().filter(r -> r.matcher().matches(booking)).findFirst().orElse(null);
+            if (rule != null) {
+                booking.setLedgerAccountNumber(rule.ledgerAccountNumber());
+                assigned++;
+            }
         }
+        return assigned;
     }
 
     private static List<Compiled> compile(List<LedgerRule> rules) {

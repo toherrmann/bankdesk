@@ -767,7 +767,10 @@ public class FinTsBankConnector implements BankConnector {
                 normalizeBlank(counterparty),
                 counterpartyIban == null ? null : normalizeIban(counterpartyIban),
                 normalizeBlank(purpose),
-                normalizeBlank(line.id));
+                normalizeBlank(line.id),
+                // Originalzeilen für den Import-Filter (Wörter über Zeilengrenzen); nur MT940 hat 27er-Zeilen.
+                // UNGEPRÜFT (gegen echte Bank): ob line.usage die Zeilen ungekürzt liefert.
+                line.isCamt || line.usage == null ? null : new ArrayList<>(line.usage));
     }
 
     private static Konto findAccount(HBCIPassport passport, String iban) {

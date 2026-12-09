@@ -52,20 +52,36 @@
                 <TextField fx:id="counterpartyIbanField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
 
                 <Label text="Verwendungszweck" styleClass="field-label" GridPane.rowIndex="4" GridPane.valignment="TOP"/>
-                <TextArea fx:id="purposeArea" editable="false" wrapText="true" prefRowCount="4" styleClass="readonly"
+                <TextArea fx:id="purposeArea" editable="false" wrapText="true" prefRowCount="3" styleClass="readonly"
                           GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+            </GridPane>
 
-                <Label text="Kategorie" styleClass="field-label" GridPane.rowIndex="5"/>
-                <TextField fx:id="categoryField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="5"/>
+            <!-- Angaben des strukturierten SEPA-Verwendungszwecks und der Originaltext; nur gefüllte Zeilen
+                 (vom Controller angelegt) -->
+            <GridPane fx:id="sepaGrid" hgap="12" vgap="10">
+                <columnConstraints>
+                    <ColumnConstraints minWidth="170" prefWidth="180"/>
+                    <ColumnConstraints hgrow="ALWAYS"/>
+                </columnConstraints>
+            </GridPane>
 
-                <Label text="Bankreferenz" styleClass="field-label" GridPane.rowIndex="6"/>
-                <TextField fx:id="bankReferenceField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="6"/>
+            <GridPane hgap="12" vgap="10">
+                <columnConstraints>
+                    <ColumnConstraints minWidth="170" prefWidth="180"/>
+                    <ColumnConstraints hgrow="ALWAYS"/>
+                </columnConstraints>
 
-                <Label text="Sachkonto" styleClass="field-label" GridPane.rowIndex="7"/>
-                <TextField fx:id="ledgerAccountField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="7"/>
+                <Label text="Kategorie" styleClass="field-label" GridPane.rowIndex="0"/>
+                <TextField fx:id="categoryField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
 
-                <Label text="Quelle" styleClass="field-label" GridPane.rowIndex="8"/>
-                <TextField fx:id="sourceField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="8"/>
+                <Label text="Bankreferenz" styleClass="field-label" GridPane.rowIndex="1"/>
+                <TextField fx:id="bankReferenceField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+
+                <Label text="Sachkonto" styleClass="field-label" GridPane.rowIndex="2"/>
+                <TextField fx:id="ledgerAccountField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+
+                <Label text="Quelle" styleClass="field-label" GridPane.rowIndex="3"/>
+                <TextField fx:id="sourceField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
             </GridPane>
         </VBox>
     </center>

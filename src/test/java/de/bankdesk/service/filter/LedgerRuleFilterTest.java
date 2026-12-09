@@ -43,8 +43,8 @@ class LedgerRuleFilterTest {
         return entry;
     }
 
-    private void apply(BookingEntry... entries) {
-        filter.apply(List.of(entries).stream().map(FilterableBooking::new).toList(), CONTEXT);
+    private int apply(BookingEntry... entries) {
+        return filter.apply(List.of(entries).stream().map(FilterableBooking::new).toList(), CONTEXT);
     }
 
     @Test
@@ -58,7 +58,7 @@ class LedgerRuleFilterTest {
         BookingEntry manual = entry("Miete Wohnung", "6310");
         BookingEntry other = entry("Strom", null);
 
-        apply(garage, flat, manual, other);
+        assertThat(apply(garage, flat, manual, other)).isEqualTo(2);
 
         assertThat(garage.getLedgerAccountNumber()).isEqualTo("4220");
         assertThat(flat.getLedgerAccountNumber()).isEqualTo("4210");

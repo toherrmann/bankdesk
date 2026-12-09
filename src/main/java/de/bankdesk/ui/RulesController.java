@@ -2,6 +2,7 @@ package de.bankdesk.ui;
 
 import de.bankdesk.domain.RuleField;
 import de.bankdesk.service.AccountService;
+import de.bankdesk.service.ImportFilterService;
 import de.bankdesk.service.LedgerRuleService;
 import de.bankdesk.service.LedgerRuleView;
 import javafx.beans.binding.Bindings;
@@ -17,14 +18,18 @@ import javafx.scene.control.TableView;
 import javafx.stage.Window;
 import org.springframework.stereotype.Component;
 
+import java.util.Map;
+import java.util.stream.Collectors;
+
 /**
- * Controller für {@code fxml/rules.fxml} (Bereich "Regeln"): Sachkonten-Regeln des Import-Filters pflegen,
- * ordnen und nachträglich auf vorhandene Umsätze anwenden. Enthält keine Fachlogik.
+ * Controller für {@code fxml/rules.fxml} (Bereich "Regeln"): Sachkonten-Regeln des Import-Filters pflegen und
+ * ordnen; „Filter anwenden“ wendet alle Import-Filter nachträglich auf die vorhandenen Umsätze an. Enthält keine Fachlogik.
  */
 @Component
 public class RulesController {
 
     private final LedgerRuleService service;
+    private final ImportFilterService importFilters;
     private final AccountService accountService;
     private final DialogService dialogs;
     private final StatusInfo statusInfo;
@@ -47,9 +52,10 @@ public class RulesController {
     @FXML private Button downButton;
     @FXML private Button deleteButton;
 
-    public RulesController(LedgerRuleService service, AccountService accountService, DialogService dialogs,
-                           StatusInfo statusInfo) {
+    public RulesController(LedgerRuleService service, ImportFilterService importFilters,
+                           AccountService accountService, DialogService dialogs, StatusInfo statusInfo) {
         this.service = service;
+        this.importFilters = importFilters;
         this.accountService = accountService;
         this.dialogs = dialogs;
         this.statusInfo = statusInfo;
@@ -96,7 +102,6 @@ public class RulesController {
         Long select = selectId != null ? selectId : selected == null ? null : selected.id();
         rules.setAll(service.rules());
         countLabel.setText(rules.size() == 1 ? "1 Regel" : rules.size() + " Regeln");
-        applyButton.setDisable(rules.isEmpty());
         ruleTable.getSelectionModel().clearSelection();
         rules.stream().filter(r -> select != null && r.id() == select).findFirst()
                 .ifPresent(r -> ruleTable.getSelectionModel().select(r));
@@ -149,13 +154,18 @@ public class RulesController {
         }
     }
 
-    /** Wendet die Import-Filter auf alle vorhandenen Umsätze ohne Sachkonto an (nur Datenbank, kein Bankaufruf). */
+    /**
+     * Wendet alle Import-Filter (Verwendungszweck aufbereiten, Sachkonten-Regeln …) auf die vorhandenen Umsätze an
+     * (nur Datenbank, kein Bankaufruf) und meldet je Filter die Anzahl geänderter Umsätze.
+     */
     @FXML
     private void onApply() {
-        int assigned = service.applyToExisting();
-        statusInfo.show("Regeln angewendet", assigned == 1 ? "1 Umsatz hat ein Sachkonto bekommen."
-                : assigned + " Umsätze haben ein Sachkonto bekommen.");
-        if (assigned > 0) {
+        Map<String, Integer> changed = importFilters.applyToExisting();
+        String summary = changed.entrySet().stream()
+                .map(e -> e.getKey() + ": " + (e.getValue() == 1 ? "1 Umsatz" : e.getValue() + " Umsätze"))
+                .collect(Collectors.joining(" · "));
+        statusInfo.show("Filter angewendet", summary.isEmpty() ? "Keine Umsätze." : summary);
+        if (changed.values().stream().anyMatch(count -> count > 0)) {
             onDataChanged.run();
         }
     }

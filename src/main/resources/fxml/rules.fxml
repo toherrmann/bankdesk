@@ -22,7 +22,7 @@
     <top>
         <HBox alignment="CENTER_LEFT" styleClass="filter-pane">
             <FontIcon iconLiteral="fas-info-circle" />
-            <Label text="Regeln ordnen neuen Umsätzen beim Abruf und Import ein Sachkonto zu, wenn sie noch keins haben. Die erste passende Regel gilt; Regeln für ein bestimmtes Konto gehen allgemeinen vor." />
+            <Label text="Regeln ordnen neuen Umsätzen beim Abruf und Import ein Sachkonto zu, wenn sie noch keins haben; die erste passende gilt, Regeln für ein Konto gehen vor. „Filter anwenden“ bereitet außerdem die Verwendungszwecke vorhandener Umsätze auf." />
         </HBox>
     </top>
 
@@ -50,7 +50,7 @@
         <HBox alignment="CENTER_LEFT" styleClass="action-bar">
             <Label fx:id="countLabel" minWidth="-Infinity" styleClass="muted-small" text="0 Regeln" />
             <Region HBox.hgrow="ALWAYS" />
-            <Button fx:id="applyButton" minWidth="-Infinity" onAction="#onApply" styleClass="primary" text="Regeln anwenden">
+            <Button fx:id="applyButton" minWidth="-Infinity" onAction="#onApply" styleClass="primary" text="Filter anwenden">
                 <graphic><FontIcon iconLiteral="fas-magic" /></graphic>
             </Button>
             <Separator orientation="VERTICAL" />
