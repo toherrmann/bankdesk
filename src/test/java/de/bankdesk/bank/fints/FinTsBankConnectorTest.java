@@ -180,6 +180,26 @@ class FinTsBankConnectorTest {
     }
 
     @Test
+    void freigeschalteteGeschaeftsvorfaelleFuerDasKonto() {
+        Konto konto = new Konto();
+        assertThat(FinTsBankConnector.allowedJobs(konto)).isNull();
+
+        konto.allowedGVs = List.of("HKSAL", "HKIPZ", "HKCCS");
+        assertThat(FinTsBankConnector.allowedJobs(konto)).containsExactly("HKCCS", "HKIPZ", "HKSAL");
+    }
+
+    @Test
+    void meldungZurEchtzeitueberweisung() {
+        assertThat(FinTsBankConnector.instantMessage(null, null, "0020 Auftrag ausgeführt."))
+                .isEqualTo("0020 Auftrag ausgeführt.");
+        assertThat(FinTsBankConnector.instantMessage("ACSC", " ", "0020 Auftrag ausgeführt."))
+                .isEqualTo("0020 Auftrag ausgeführt. (Auftragsstatus ACSC)");
+        assertThatThrownBy(() -> FinTsBankConnector.instantMessage("RJCT", "AM04", "0020 Auftrag ausgeführt."))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Echtzeitüberweisung abgelehnt (Grund AM04)");
+    }
+
+    @Test
     void ergaenztFehlendeBicAusDerBlzDerIban() {
         Konto konto = konto("DE02120300000000202051", null, null);
 

@@ -3,6 +3,7 @@ package de.bankdesk.bank.fints;
 import de.bankdesk.bank.BankConnector;
 import de.bankdesk.bank.BankEndpoint;
 import de.bankdesk.bank.BankInteraction;
+import de.bankdesk.bank.BankJobs;
 import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.SyncRequest;
 import de.bankdesk.bank.SyncResult;
@@ -14,6 +15,7 @@ import de.bankdesk.bank.TransferResult;
 import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.bank.WrongPinException;
 import org.kapott.hbci.GV.HBCIJob;
+import org.kapott.hbci.GV_Result.GVRInstUebSEPA;
 import org.kapott.hbci.GV_Result.GVRKUms;
 import org.kapott.hbci.status.HBCIMsgStatus;
 import org.kapott.hbci.exceptions.ProcessException;
@@ -48,6 +50,9 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.TreeSet;
+import java.util.Set;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
@@ -199,7 +204,8 @@ public class FinTsBankConnector implements BankConnector {
                 }
                 result.add(new AccountData(iban, normalizeBlank(konto.bic), normalizeBlank(konto.type),
                         normalizeBlank(konto.acctype), normalizeBlank(konto.curr),
-                        normalizeBlank(joinNotBlank(konto.name, konto.name2)), balance, bookings, pending));
+                        normalizeBlank(joinNotBlank(konto.name, konto.name2)), balance, bookings, pending,
+                        allowedJobs(konto)));
             }
             return new SyncResult(result, warnings, callback.chosenTanMethod());
         });
@@ -219,7 +225,10 @@ public class FinTsBankConnector implements BankConnector {
             // hbci4j 4.1.8 nachgelesen: GVUebSEPA (addConstraint "src.*", "dst.*", "btg.*", "usage")
             // und GVTermUebSEPA ("date") verwenden genau diese Namen.
             // Die Empfängerprüfung (VoP) fügt hbci4j selbst ein, das Ergebnis kommt über den Callback.
-            HBCIJob<?> job = handle.newJob(order.executionDate() == null ? "UebSEPA" : "TermUebSEPA");
+            // Echtzeit: InstUebSEPA erbt von GVUebSEPA (gleiche Parameter, Segment HKIPZ); in den Quellen von
+            // hbci4j 4.1.8 nachgelesen. UNGEPRÜFT (gegen echte Bank). Mit Termin gibt es keine Echtzeit.
+            HBCIJob<?> job = handle.newJob(order.instant() ? "InstUebSEPA"
+                    : order.executionDate() == null ? "UebSEPA" : "TermUebSEPA");
             job.setParam("src", source);
             job.setParam("dst", recipient);
             job.setParam("btg", new Value(order.amount(), order.currency()));
@@ -240,6 +249,9 @@ public class FinTsBankConnector implements BankConnector {
             }
             String message = java.util.Arrays.stream(result.getJobStatus().getRetVals())
                     .map(Object::toString).reduce((a, b) -> a + "; " + b).orElse("Auftrag angenommen.");
+            if (result instanceof GVRInstUebSEPA instant) {
+                message = instantMessage(instant.getOrderStatus(), instant.getCancellationCode(), message);
+            }
             return new TransferResult(message, callback.chosenTanMethod());
         });
     }
@@ -596,14 +608,41 @@ public class FinTsBankConnector implements BankConnector {
     }
 
     /** Segment des Saldoabrufs ({@code SaldoReq}). */
-    static final String BALANCE_SEGMENT = "HKSAL";
+    static final String BALANCE_SEGMENT = BankJobs.BALANCE;
     /** Segment des Umsatzabrufs ({@code KUmsAll}, MT940). */
-    static final String BOOKINGS_SEGMENT = "HKKAZ";
+    static final String BOOKINGS_SEGMENT = BankJobs.BOOKINGS;
 
     /**
      * Erlaubt die Bank den Geschäftsvorfall für das Konto? Laut UPD ({@code Konto.allowedGVs},
      * Segmentcodes wie "HKSAL"); ohne Liste der Bank gilt alles als erlaubt.
      */
+    /**
+     * Meldung zu einer Echtzeitüberweisung mit dem Auftragsstatus der Bank (HIIPZ). Ein Ablehnungsgrund
+     * ({@code cancellationCode}) heißt: nicht ausgeführt. UNGEPRÜFT (gegen echte Bank): welche Statuswerte die
+     * Banken liefern und ob eine Ablehnung auch ohne Fehlercode im Rückmeldungssegment kommt.
+     *
+     * @throws IllegalStateException wenn die Bank einen Ablehnungsgrund meldet
+     */
+    static String instantMessage(String orderStatus, String cancellationCode, String bankMessage) {
+        if (cancellationCode != null && !cancellationCode.isBlank()) {
+            throw new IllegalStateException("Echtzeitüberweisung abgelehnt (Grund " + cancellationCode.strip()
+                    + "): " + bankMessage);
+        }
+        return orderStatus == null || orderStatus.isBlank() ? bankMessage
+                : bankMessage + " (Auftragsstatus " + orderStatus.strip() + ")";
+    }
+
+    /**
+     * Freigeschaltete Geschäftsvorfälle laut UPD (Segmentcodes); {@code null}, wenn die Bank keine Liste liefert.
+     * GEPRÜFT (DKB, Deutsche Bank, Commerzbank, flatex, 09.12.2026, offline aus den Passports): alle melden
+     * {@code UPA.usage=0}, nur die aufgeführten Geschäftsvorfälle sind erlaubt.
+     */
+    static Set<String> allowedJobs(Konto konto) {
+        List<?> allowed = konto.allowedGVs;
+        return allowed == null ? null
+                : allowed.stream().map(String::valueOf).collect(Collectors.toCollection(TreeSet::new));
+    }
+
     static boolean allows(Konto konto, String segment) {
         List<?> allowed = konto.allowedGVs;
         return allowed == null || allowed.contains(segment);

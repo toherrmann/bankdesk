@@ -2,6 +2,7 @@ package de.bankdesk.service;
 
 import de.bankdesk.bank.BankConnector;
 import de.bankdesk.bank.BankEndpoint;
+import de.bankdesk.bank.BankJobs;
 import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.TransferOrder;
 import de.bankdesk.bank.TransferResult;
@@ -53,6 +54,9 @@ public class TransferService {
     private final TransactionTemplate tx;
     private final Clock clock;
 
+    /** Meldung für Konten, für die die Bank laut UPD keine Überweisung freigeschaltet hat (z. B. flatex). */
+    public static final String NO_TRANSFER = "Für dieses Konto erlaubt die Bank keine Überweisung per FinTS.";
+
     public TransferService(AccountRepository accountRepository, TransferRepository transferRepository,
                            BankConnector connector, PinService pins, PlatformTransactionManager transactionManager,
                            Clock clock) {
@@ -70,8 +74,13 @@ public class TransferService {
 
         Account account = form.accountId() == null ? null
                 : tx.execute(s -> accountRepository.findWithBankAccessById(form.accountId()).orElse(null));
+        AccountView view = account == null ? null : AccountView.of(account);
         if (account == null) {
             errors.add("Bitte ein Auftraggeberkonto wählen.");
+        } else if (!view.allows(BankJobs.TRANSFER)) {
+            errors.add(NO_TRANSFER);
+        } else if (form.instant() && !view.allows(BankJobs.INSTANT_TRANSFER)) {
+            errors.add("Für dieses Konto erlaubt die Bank keine Echtzeitüberweisung.");
         }
 
         String name = trim(form.recipientName());
@@ -116,6 +125,9 @@ public class TransferService {
         if (date != null && !date.isAfter(LocalDate.now(clock))) {
             errors.add("Der Termin muss in der Zukunft liegen (für heute: ohne Termin überweisen).");
         }
+        if (date != null && form.instant()) {
+            errors.add("Echtzeitüberweisungen sind nur ohne Termin möglich.");
+        }
 
         if (!errors.isEmpty()) {
             throw new ValidationException(errors);
@@ -123,8 +135,8 @@ public class TransferService {
         BankAccess access = account.getBankAccess();
         String owner = account.getOwnerName() != null && !account.getOwnerName().isBlank()
                 ? account.getOwnerName() : access.getName();
-        return new TransferPreview(account.getId(), AccountView.of(account).displayName(), account.getIban(), owner,
-                name, iban, bic.isEmpty() ? null : bic, amount, "EUR", purpose, date);
+        return new TransferPreview(account.getId(), view.displayName(), account.getIban(), owner,
+                name, iban, bic.isEmpty() ? null : bic, amount, "EUR", purpose, date, form.instant());
     }
 
     /**
@@ -149,7 +161,8 @@ public class TransferService {
                         new BankEndpoint(access.getFintsUrl()),
                         new TransferOrder(preview.sourceIban(), preview.ownerName(), preview.recipientName(),
                                 preview.recipientIban(), preview.recipientBic(), preview.amount(),
-                                preview.currency(), preview.purpose(), preview.executionDate()));
+                                preview.currency(), preview.purpose(), preview.executionDate(),
+                                preview.instant()));
             } catch (UserCancelledException e) {
                 finish(transferId, TransferStatus.ABGEBROCHEN, "Vom Benutzer abgebrochen.");
                 throw e;
@@ -178,6 +191,7 @@ public class TransferService {
         transfer.setCurrency(preview.currency());
         transfer.setPurpose(preview.purpose());
         transfer.setExecutionDate(preview.executionDate());
+        transfer.setInstant(preview.instant());
         transfer.setStatus(TransferStatus.ENTWURF);
         transfer.setCreatedAt(LocalDateTime.now(clock));
         return transferRepository.save(transfer).getId();

@@ -6,6 +6,8 @@ import de.bankdesk.service.TransferPreview;
 import de.bankdesk.service.TransferService;
 import de.bankdesk.service.ValidationException;
 import javafx.scene.Node;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,16 @@ class TransferDialogControllerTest {
             "Erika Mustermann", "Max Mustermann", "DE89370400440532013000", null, new BigDecimal("1234.50"), "EUR",
             "Rechnung 4711", null);
 
+    /** Konto ohne Überweisungsrecht laut UPD (wie das flatex-Konto). */
+    private static final AccountView NO_TRANSFER = new AccountView(8L, 1L, "Testbank", "Verrechnung", "Giro",
+            "DE02120300000000202051", null, "EUR", "Erika Mustermann", BigDecimal.ZERO, null, null, null, null,
+            java.util.Set.of("HKSAL", "HKKAZ"));
+
+    /** Konto mit Überweisung, aber ohne Echtzeit. */
+    private static final AccountView NO_INSTANT = new AccountView(9L, 1L, "Testbank", "Tagesgeld", "Giro",
+            "DE02500105170137075030", null, "EUR", "Erika Mustermann", BigDecimal.ZERO, null, null, null, null,
+            java.util.Set.of("HKSAL", "HKKAZ", "HKCCS"));
+
     private final TransferService service = mock(TransferService.class);
     private TransferDialogController controller;
     private Stage stage;
@@ -43,7 +55,7 @@ class TransferDialogControllerTest {
     void start(Stage stage) {
         this.stage = stage;
         controller = FxTestSupport.show(stage, "/fxml/transfer-dialog.fxml", new TransferDialogController(service));
-        controller.init(List.of(GIRO), 7L);
+        controller.init(List.of(GIRO, NO_TRANSFER, NO_INSTANT), 7L);
     }
 
     private void fillForm(FxRobot robot) {
@@ -113,5 +125,73 @@ class TransferDialogControllerTest {
         assertThat(robot.lookup("#formPane").queryAs(Node.class).isVisible()).isTrue();
         assertThat(robot.lookup("#confirmPane").queryAs(Node.class).isVisible()).isFalse();
         assertThat(controller.getResult()).isEmpty();
+    }
+
+    private void select(FxRobot robot, AccountView account) {
+        @SuppressWarnings("unchecked")
+        javafx.scene.control.ComboBox<AccountView> box = robot.lookup("#accountBox").query();
+        robot.interact(() -> box.getSelectionModel().select(account));
+    }
+
+    private boolean visible(FxRobot robot, String id) {
+        return robot.lookup(id).queryAs(Node.class).isVisible();
+    }
+
+    @Test
+    void echtzeitNurBeiFreigeschaltetemKontoUndStandardmaessigAus(FxRobot robot) {
+        CheckBox instant = robot.lookup("#instantCheck").queryAs(CheckBox.class);
+        assertThat(visible(robot, "#instantCheck")).as("Freigaben unbekannt").isTrue();
+        assertThat(instant.isSelected()).isFalse();
+
+        select(robot, NO_INSTANT);
+        assertThat(visible(robot, "#instantCheck")).isFalse();
+        assertThat(visible(robot, "#accountHint")).isFalse();
+        assertThat(robot.lookup("#nextButton").queryAs(Node.class).isDisabled()).isFalse();
+    }
+
+    @Test
+    void kontoOhneUeberweisungsrechtSperrtWeiter(FxRobot robot) {
+        select(robot, NO_TRANSFER);
+
+        assertThat(visible(robot, "#accountHint")).isTrue();
+        assertThat(robot.lookup("#accountHint").queryAs(Label.class).getText()).isEqualTo(TransferService.NO_TRANSFER);
+        assertThat(robot.lookup("#nextButton").queryAs(Node.class).isDisabled()).isTrue();
+        assertThat(visible(robot, "#instantCheck")).isFalse();
+
+        select(robot, GIRO);
+        assertThat(robot.lookup("#nextButton").queryAs(Node.class).isDisabled()).isFalse();
+    }
+
+    @Test
+    void terminUndEchtzeitSchliessenSichAus(FxRobot robot) {
+        CheckBox instant = robot.lookup("#instantCheck").queryAs(CheckBox.class);
+        DatePicker date = robot.lookup("#executionDatePicker").queryAs(DatePicker.class);
+
+        robot.interact(() -> instant.setSelected(true));
+        assertThat(date.isDisabled()).isTrue();
+        robot.interact(() -> instant.setSelected(false));
+        robot.interact(() -> date.setValue(java.time.LocalDate.of(2027, 1, 15)));
+        assertThat(instant.isDisabled()).isTrue();
+    }
+
+    @Test
+    void bestaetigungZeigtEchtzeitDeutlich(FxRobot robot) {
+        TransferPreview instantPreview = new TransferPreview(7L, "Girokonto", "DE40123456780000123456",
+                "Erika Mustermann", "Max Mustermann", "DE89370400440532013000", null, new BigDecimal("10.00"),
+                "EUR", "Test", null, true);
+        when(service.prepare(any())).thenReturn(instantPreview);
+        fillForm(robot);
+        robot.clickOn("#instantCheck");
+
+        robot.clickOn("#nextButton");
+
+        ArgumentCaptor<TransferForm> form = ArgumentCaptor.forClass(TransferForm.class);
+        verify(service).prepare(form.capture());
+        assertThat(form.getValue().instant()).isTrue();
+        Label confirmDate = robot.lookup("#confirmDate").queryAs(Label.class);
+        assertThat(confirmDate.getText()).isEqualTo("Echtzeit – sofort und unwiderruflich");
+        assertThat(confirmDate.getStyleClass()).contains("confirm-instant");
+        assertThat(robot.lookup("#confirmButton").queryAs(javafx.scene.control.Button.class).getText())
+                .isEqualTo("Echtzeitüberweisung freigeben");
     }
 }

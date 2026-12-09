@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Ergebnis eines Abrufs.
@@ -25,15 +26,24 @@ public record SyncResult(List<AccountData> accounts, List<String> warnings, Stri
      * @param bookings        gebuchte Umsätze; {@code null}, wenn keine Umsätze abgerufen wurden
      * @param pendingBookings vorgemerkte Umsätze (noch nicht gebucht, können sich bis zur Buchung ändern);
      *                        {@code null}, wenn keine Umsätze abgerufen wurden
+     * @param allowedJobs     für das Konto freigeschaltete Geschäftsvorfälle (Segmentcodes aus den UPD, siehe
+     *                        {@link de.bankdesk.bank.BankJobs}); {@code null}, wenn die Bank keine Liste liefert
      */
     public record AccountData(String iban, String bic, String name, String accountType, String currency,
                               String ownerName, BalanceData balance, List<BookingData> bookings,
-                              List<BookingData> pendingBookings) {
+                              List<BookingData> pendingBookings, Set<String> allowedJobs) {
+
+        /** Ohne Angabe der freigeschalteten Geschäftsvorfälle. */
+        public AccountData(String iban, String bic, String name, String accountType, String currency,
+                           String ownerName, BalanceData balance, List<BookingData> bookings,
+                           List<BookingData> pendingBookings) {
+            this(iban, bic, name, accountType, currency, ownerName, balance, bookings, pendingBookings, null);
+        }
 
         /** Ohne Vormerkungen. */
         public AccountData(String iban, String bic, String name, String accountType, String currency,
                            String ownerName, BalanceData balance, List<BookingData> bookings) {
-            this(iban, bic, name, accountType, currency, ownerName, balance, bookings, null);
+            this(iban, bic, name, accountType, currency, ownerName, balance, bookings, null, null);
         }
     }
 
