@@ -28,6 +28,9 @@
                 <VBox spacing="6">
                     <Label text="Auftraggeberkonto" styleClass="field-label-strong"/>
                     <ComboBox fx:id="accountBox" maxWidth="Infinity"/>
+                    <!-- Konto ohne Überweisungsrecht laut UPD (z. B. flatex) -->
+                    <Label fx:id="accountHint" styleClass="error-text" wrapText="true" minHeight="-Infinity"
+                           visible="false" managed="false"/>
                 </VBox>
 
                 <VBox spacing="6">
@@ -57,6 +60,10 @@
                         <DatePicker fx:id="executionDatePicker" promptText="sofort"/>
                     </VBox>
                 </HBox>
+
+                <!-- Nur, wenn die Bank Echtzeit für das Konto freigeschaltet hat (oder es unbekannt ist); nicht mit Termin -->
+                <CheckBox fx:id="instantCheck" minWidth="-Infinity"
+                          text="Echtzeitüberweisung (sofort gutgeschrieben, nicht rückholbar)"/>
 
                 <VBox spacing="6">
                     <Label text="Verwendungszweck" styleClass="field-label-strong"/>

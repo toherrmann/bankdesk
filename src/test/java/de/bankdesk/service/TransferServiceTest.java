@@ -1,5 +1,6 @@
 package de.bankdesk.service;
 
+import java.time.LocalDate;
 import java.util.Optional;
 import de.bankdesk.bank.WrongPinException;
 import de.bankdesk.TestData;
@@ -161,6 +162,57 @@ class TransferServiceTest {
         assertThat(stored.getStatus()).isEqualTo(TransferStatus.GESENDET);
         assertThat(stored.getExecutedAt()).isNotNull();
         assertThat(stored.getBankMessage()).isEqualTo("Auftrag ausgeführt.");
+    }
+
+    private TransferForm instantForm(LocalDate date) {
+        return new TransferForm(account.getId(), "Max Mustermann", RECIPIENT_IBAN, "", "10,00", "Test", date, true);
+    }
+
+    private void allowJobs(String jobs) {
+        account.setAllowedJobs(jobs);
+        account = accountRepository.save(account);
+    }
+
+    @Test
+    void echtzeitueberweisungLandetImAuftragUndProtokoll() {
+        allowJobs("HKCCS,HKIPZ,HKSAL");
+        AtomicReference<TransferOrder> order = new AtomicReference<>();
+        when(connector.transfer(any(), any(), any())).thenAnswer(inv -> {
+            order.set(inv.getArgument(2));
+            return new TransferResult("Ausgeführt.", null);
+        });
+
+        TransferPreview preview = service.prepare(instantForm(null));
+        TransferOutcome outcome = service.execute(preview, new PinEntry("geheim".toCharArray(), false));
+
+        assertThat(preview.instant()).isTrue();
+        assertThat(order.get().instant()).isTrue();
+        assertThat(transferRepository.findById(outcome.transferId()).orElseThrow().isInstant()).isTrue();
+    }
+
+    @Test
+    void echtzeitNurOhneTermin() {
+        assertThatThrownBy(() -> service.prepare(instantForm(TODAY.plusDays(3))))
+                .hasMessageContaining("Echtzeitüberweisungen sind nur ohne Termin möglich.");
+    }
+
+    @Test
+    void echtzeitNurWennFreigeschaltetUnbekanntIstErlaubt() {
+        assertThat(service.prepare(instantForm(null)).instant()).as("Freigaben unbekannt").isTrue();
+
+        allowJobs("HKCCS,HKSAL");
+        assertThatThrownBy(() -> service.prepare(instantForm(null)))
+                .hasMessageContaining("keine Echtzeitüberweisung");
+        assertThat(service.prepare(validForm()).instant()).isFalse();
+    }
+
+    @Test
+    void kontoOhneUeberweisungsrechtWirdAbgelehnt() {
+        allowJobs("HKKAZ,HKSAL");
+
+        assertThatThrownBy(() -> service.prepare(validForm()))
+                .isInstanceOfSatisfying(ValidationException.class,
+                        e -> assertThat(e.errors()).contains(TransferService.NO_TRANSFER));
     }
 
     @Test

@@ -43,6 +43,8 @@ public class Transfer {
     private String purpose;
     /** Ausführungstermin bei Terminüberweisungen, sonst {@code null}. */
     private LocalDate executionDate;
+    /** Echtzeitüberweisung (SEPA Instant, sofort und nicht rückholbar). */
+    private boolean instant;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)

@@ -142,7 +142,8 @@ public class BankActions {
             accessService.find(account.accessId()).ifPresent(access ->
                     runWithPin(owner, access, "Überweisung wird gesendet …", PinEntry.stored(),
                             pin -> transferService.execute(preview, pin),
-                            outcome -> statusInfo.show("Überweisung gesendet", describe(preview, outcome)),
+                            outcome -> statusInfo.show(preview.instant() ? "Echtzeitüberweisung gesendet" : "Überweisung gesendet",
+                                    describe(preview, outcome)),
                             false, done -> onFinished.run()));
         });
     }

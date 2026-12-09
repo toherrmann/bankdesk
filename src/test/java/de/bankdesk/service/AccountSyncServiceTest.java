@@ -125,6 +125,26 @@ class AccountSyncServiceTest {
     }
 
     @Test
+    void merktFreigeschalteteGeschaeftsvorfaelleUndUnbekanntBleibtNull() {
+        bankReturns(new AccountData(IBAN_GIRO, null, "Girokonto", null, "EUR", null, null, null, null,
+                java.util.Set.of("HKSAL", "HKIPZ", "HKCCS")));
+        service.synchronize(access.getId(), entered("1234"), false);
+
+        AccountView giro = accountService.accounts(access.getId()).getFirst();
+        assertThat(giro.allowedJobs()).containsExactlyInAnyOrder("HKCCS", "HKIPZ", "HKSAL");
+        assertThat(giro.allows("HKIPZ")).isTrue();
+        assertThat(giro.allows("HKCDE")).isFalse();
+        assertThat(accountRepository.findAll().getFirst().getAllowedJobs()).isEqualTo("HKCCS,HKIPZ,HKSAL");
+
+        bankReturns(new AccountData(IBAN_GIRO, null, "Girokonto", null, "EUR", null, null, null));
+        service.synchronize(access.getId(), entered("1234"), false);
+
+        AccountView unknown = accountService.accounts(access.getId()).getFirst();
+        assertThat(unknown.allowedJobs()).isNull();
+        assertThat(unknown.allows("HKCDE")).isTrue();
+    }
+
+    @Test
     void liefertDasErgebnisJeKonto() {
         bankReturns(giro(new BigDecimal("100.00"), List.of(booking(TODAY.minusDays(1), "-42.10", "Supermarkt", "Einkauf"))));
         service.synchronize(access.getId(), entered("1234"), true);

@@ -1,5 +1,6 @@
 package de.bankdesk.domain;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -50,6 +51,14 @@ public class Account {
      * jeder Abruf nur noch bis zum letzten bekannten Buchungstag zurück.
      */
     private boolean bookingHistoryComplete;
+
+    /**
+     * Für das Konto freigeschaltete Geschäftsvorfälle laut Bank (Segmentcodes aus den UPD, kommagetrennt, z. B.
+     * {@code HKCCS,HKIPZ,HKKAZ,HKSAL}); bei jedem Abruf aktualisiert. {@code null} = unbekannt (Bank liefert keine
+     * Liste oder noch kein Abruf seit dem Update).
+     */
+    @Column(length = 1000)
+    private String allowedJobs;
 
     /**
      * Kontenplan, aus dem die Bezeichnungen der Sachkonten an den Umsätzen kommen; optional.

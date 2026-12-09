@@ -3,6 +3,7 @@ package de.bankdesk.bank.mock;
 import de.bankdesk.bank.BankConnector;
 import de.bankdesk.bank.BankEndpoint;
 import de.bankdesk.bank.BankInteraction;
+import de.bankdesk.bank.BankJobs;
 import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.PayeeCheck;
 import de.bankdesk.bank.SyncRequest;
@@ -31,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 
 /**
@@ -97,11 +99,13 @@ public class MockBankConnector implements BankConnector {
                 new AccountData(giro, "MOCKDEM1XXX", "Girokonto", "Girokonto", "EUR", "Erika Mustermann",
                         request.balances() ? new BalanceData(new BigDecimal("2345.67"), "EUR", now) : null,
                         request.bookings() ? giroBookings(today, sinceOrDefault(request, giro, today)) : null,
-                        request.bookings() ? giroPending(today) : null),
+                        request.bookings() ? giroPending(today) : null,
+                        Set.of(BankJobs.BALANCE, BankJobs.BOOKINGS, BankJobs.TRANSFER, BankJobs.INSTANT_TRANSFER)),
                 new AccountData(savings, "MOCKDEM1XXX", "Tagesgeld", "Tagesgeldkonto", "EUR",
                         "Erika Mustermann",
                         request.balances() ? new BalanceData(new BigDecimal("10000.00"), "EUR", now) : null,
-                        request.bookings() ? savingsBookings(today, sinceOrDefault(request, savings, today)) : null));
+                        request.bookings() ? savingsBookings(today, sinceOrDefault(request, savings, today)) : null,
+                        null, Set.of(BankJobs.BALANCE, BankJobs.BOOKINGS)));
         return new SyncResult(accounts, List.of(), "MOCK");
     }
 
@@ -121,14 +125,16 @@ public class MockBankConnector implements BankConnector {
             }
         }
 
-        String what = (order.executionDate() == null ? "Überweisung" : "Terminüberweisung zum "
+        String what = (order.instant() ? "Echtzeitüberweisung"
+                : order.executionDate() == null ? "Überweisung" : "Terminüberweisung zum "
                 + order.executionDate().format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
                 + " über " + Amounts.format(order.amount(), order.currency())
                 + " an " + order.recipientName() + " (" + Ibans.format(order.recipientIban()) + ")";
         interaction.askTan("Mock-Bank: " + what + " freigeben. Beliebige TAN eingeben.")
                 .orElseThrow(UserCancelledException::new);
         pause();
-        return new TransferResult("Mock-Bank: Auftrag angenommen.", "MOCK");
+        return new TransferResult(order.instant() ? "Mock-Bank: Echtzeitüberweisung ausgeführt."
+                : "Mock-Bank: Auftrag angenommen.", "MOCK");
     }
 
     @Override

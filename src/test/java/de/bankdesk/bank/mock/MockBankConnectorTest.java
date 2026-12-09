@@ -2,6 +2,7 @@ package de.bankdesk.bank.mock;
 
 import de.bankdesk.bank.BankEndpoint;
 import de.bankdesk.bank.BankInteraction;
+import de.bankdesk.bank.BankJobs;
 import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.PayeeCheck;
 import de.bankdesk.bank.SyncRequest;
@@ -64,6 +65,15 @@ class MockBankConnectorTest {
 
     private static BankLogin login() {
         return new BankLogin("12345678", "kunde", "1234".toCharArray(), null);
+    }
+
+    @Test
+    void liefertFreigabenJeKontoNurDasGirokontoKannEchtzeit() {
+        List<SyncResult.AccountData> accounts = connector.synchronize(login(), ENDPOINT,
+                SyncRequest.accountsAndBalances()).accounts();
+
+        assertThat(accounts.get(0).allowedJobs()).contains(BankJobs.TRANSFER, BankJobs.INSTANT_TRANSFER);
+        assertThat(accounts.get(1).allowedJobs()).doesNotContain(BankJobs.TRANSFER, BankJobs.INSTANT_TRANSFER);
     }
 
     @Test

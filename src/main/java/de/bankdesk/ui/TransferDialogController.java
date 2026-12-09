@@ -1,5 +1,6 @@
 package de.bankdesk.ui;
 
+import de.bankdesk.bank.BankJobs;
 import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountView;
@@ -10,6 +11,7 @@ import de.bankdesk.service.ValidationException;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
@@ -38,6 +40,8 @@ public class TransferDialogController {
     @FXML private VBox formPane;
     @FXML private VBox confirmPane;
     @FXML private ComboBox<AccountView> accountBox;
+    @FXML private Label accountHint;
+    @FXML private CheckBox instantCheck;
     @FXML private TextField recipientNameField;
     @FXML private TextField ibanField;
     @FXML private Label ibanHint;
@@ -73,6 +77,27 @@ public class TransferDialogController {
         purposeField.textProperty().addListener((o, a, text) ->
                 purposeHint.setText((text == null ? 0 : text.length()) + " / 140 Zeichen"));
         executionDatePicker.setConverter(new LocalDateStringConverter(BookingsController.DATE, BookingsController.DATE));
+        accountBox.valueProperty().addListener((o, old, account) -> updateAccount(account));
+        // Echtzeit gibt es nur ohne Termin
+        executionDatePicker.disableProperty().bind(instantCheck.selectedProperty());
+        instantCheck.disableProperty().bind(executionDatePicker.valueProperty().isNotNull());
+        updateAccount(null);
+    }
+
+    /**
+     * Freigaben des Kontos laut Bank: ohne Überweisungsrecht Hinweis und „Weiter“ gesperrt; die Echtzeit-Option
+     * nur, wenn freigeschaltet oder unbekannt (siehe {@link AccountView#allows}).
+     */
+    private void updateAccount(AccountView account) {
+        boolean transfer = account == null || account.allows(BankJobs.TRANSFER);
+        accountHint.setText(transfer ? "" : TransferService.NO_TRANSFER);
+        show(accountHint, !transfer);
+        nextButton.setDisable(!transfer);
+        boolean instant = account != null && transfer && account.allows(BankJobs.INSTANT_TRANSFER);
+        if (!instant) {
+            instantCheck.setSelected(false);
+        }
+        show(instantCheck, instant);
     }
 
     /** Wird vom {@link DialogService} nach dem Laden aufgerufen. */
@@ -94,7 +119,7 @@ public class TransferDialogController {
         AccountView account = accountBox.getValue();
         TransferForm form = new TransferForm(account == null ? null : account.id(), recipientNameField.getText(),
                 ibanField.getText(), bicField.getText(), amountField.getText(), purposeField.getText(),
-                executionDatePicker.getValue());
+                executionDatePicker.getValue(), instantCheck.isSelected());
         try {
             preview = service.prepare(form);
         } catch (ValidationException e) {
@@ -109,8 +134,14 @@ public class TransferDialogController {
         confirmIban.setText(Ibans.format(preview.recipientIban()));
         confirmBic.setText(preview.recipientBic() == null ? "–" : preview.recipientBic());
         confirmPurpose.setText(preview.purpose() == null || preview.purpose().isBlank() ? "–" : preview.purpose());
-        confirmDate.setText(preview.executionDate() == null ? "sofort"
+        confirmDate.setText(preview.instant() ? "Echtzeit – sofort und unwiderruflich"
+                : preview.executionDate() == null ? "sofort"
                 : BookingsController.DATE.format(preview.executionDate()) + " (Terminüberweisung)");
+        confirmDate.getStyleClass().remove("confirm-instant");
+        if (preview.instant()) {
+            confirmDate.getStyleClass().add("confirm-instant");
+        }
+        confirmButton.setText(preview.instant() ? "Echtzeitüberweisung freigeben" : "Überweisung freigeben");
         confirmSource.setText(preview.accountName() + " · " + Ibans.format(preview.sourceIban())
                 + " (" + preview.ownerName() + ")");
         showStep(true);

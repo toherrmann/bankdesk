@@ -173,6 +173,8 @@ public class AccountSyncService {
             account.setAccountType(data.accountType());
             account.setCurrency(data.currency());
             account.setOwnerName(data.ownerName());
+            account.setAllowedJobs(data.allowedJobs() == null ? null
+                    : String.join(",", new java.util.TreeSet<>(data.allowedJobs())));
             if (data.balance() != null) {
                 account.setBalance(data.balance().amount());
                 account.setBalanceTimestamp(data.balance().timestamp() != null ? data.balance().timestamp() : now);
