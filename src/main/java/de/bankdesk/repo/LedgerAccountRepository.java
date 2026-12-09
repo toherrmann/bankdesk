@@ -1,6 +1,7 @@
 package de.bankdesk.repo;
 
 import de.bankdesk.domain.LedgerAccount;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -13,4 +14,8 @@ public interface LedgerAccountRepository extends JpaRepository<LedgerAccount, Lo
     long countByChartOfAccountsId(Long chartOfAccountsId);
 
     Optional<LedgerAccount> findByChartOfAccountsIdAndNumber(Long chartOfAccountsId, String number);
+
+    /** Sachkonten mit dieser Nummer in allen Kontenplänen, mit Plan. */
+    @EntityGraph(attributePaths = "chartOfAccounts")
+    List<LedgerAccount> findByNumberOrderByChartOfAccountsNameAsc(String number);
 }

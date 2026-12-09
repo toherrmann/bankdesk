@@ -29,9 +29,12 @@ import java.util.function.Function;
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class RuleDialogController {
 
-    /** Eintrag der Auswahl „Gilt für“; {@code accountId == null} = alle Konten. */
-    record AccountChoice(Long accountId, String label) {
-        static final AccountChoice ALL = new AccountChoice(null, "Alle Konten");
+    /**
+     * Eintrag der Auswahl „Gilt für“; {@code accountId == null} = alle Konten. {@code chartId} ist der Kontenplan
+     * des Bankkontos (für die Bezeichnung des Sachkontos), sonst {@code null}.
+     */
+    record AccountChoice(Long accountId, Long chartId, String label) {
+        static final AccountChoice ALL = new AccountChoice(null, null, "Alle Konten");
 
         @Override
         public String toString() {
@@ -49,6 +52,7 @@ public class RuleDialogController {
     @FXML private TextField patternField;
     @FXML private ComboBox<RuleDirection> directionBox;
     @FXML private TextField ledgerField;
+    @FXML private Label ledgerNameLabel;
     @FXML private CheckBox enabledCheck;
     @FXML private Label errorLabel;
 
@@ -64,6 +68,15 @@ public class RuleDialogController {
         setUp(fieldBox, RuleField.values(), RuleField::label, RuleField.PURPOSE);
         setUp(operatorBox, RuleOperator.values(), RuleOperator::label, RuleOperator.CONTAINS);
         setUp(directionBox, RuleDirection.values(), RuleDirection::label, RuleDirection.ANY);
+        // Bezeichnung des Sachkontos schon während der Eingabe und nach Wechsel des Bankkontos (anderer Plan)
+        ledgerField.textProperty().addListener((o, old, text) -> showLedgerAccountName());
+        accountBox.valueProperty().addListener((o, old, choice) -> showLedgerAccountName());
+    }
+
+    private void showLedgerAccountName() {
+        AccountChoice choice = accountBox.getValue();
+        ledgerNameLabel.setText(service.ledgerAccountName(choice == null ? null : choice.chartId(),
+                ledgerField.getText()).orElse(""));
     }
 
     /**
@@ -73,10 +86,10 @@ public class RuleDialogController {
     void init(List<AccountView> accounts, LedgerRuleView existing) {
         List<AccountChoice> choices = new ArrayList<>();
         choices.add(AccountChoice.ALL);
-        accounts.forEach(a -> choices.add(new AccountChoice(a.id(), a.accessName() + " – " + a)));
+        accounts.forEach(a -> choices.add(new AccountChoice(a.id(), a.chartOfAccountsId(), a.accessName() + " – " + a)));
         if (existing != null && existing.accountId() != null
                 && choices.stream().noneMatch(c -> existing.accountId().equals(c.accountId()))) {
-            choices.add(new AccountChoice(existing.accountId(), existing.accountLabel()));
+            choices.add(new AccountChoice(existing.accountId(), null, existing.accountLabel()));
         }
         accountBox.getItems().setAll(choices);
         accountBox.getSelectionModel().select(AccountChoice.ALL);

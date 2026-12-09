@@ -18,6 +18,7 @@ import org.testfx.api.FxRobot;
 import org.testfx.framework.junit5.ApplicationExtension;
 
 import java.util.List;
+import java.util.Optional;
 
 import static de.bankdesk.TestData.IBAN_GIRO;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,7 +32,7 @@ import static org.mockito.Mockito.when;
 class RuleDialogControllerTest {
 
     private static final AccountView GIRO = new AccountView(9L, 1L, "Testbank", "Giro", null, IBAN_GIRO, null, "EUR",
-            null, null, null, null, null, null);
+            null, null, null, null, 5L, "SKR03");
 
     private final LedgerRuleService service = mock(LedgerRuleService.class);
 
@@ -83,5 +84,26 @@ class RuleDialogControllerTest {
 
         robot.clickOn("Speichern");
         assertThat(controller.getResult()).contains(3L);
+    }
+
+    @Test
+    void zeigtBezeichnungDesSachkontosSchonWaehrendDerEingabe(FxRobot robot) {
+        when(service.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
+        when(service.ledgerAccountName(null, "4210")).thenReturn(Optional.of("Miete (SKR03) · Raumkosten (Privat)"));
+        when(service.ledgerAccountName(5L, "4210")).thenReturn(Optional.of("Miete"));
+        RuleDialogController controller = open(robot);
+        robot.interact(() -> controller.init(List.of(GIRO), null));
+        TextField ledger = robot.lookup("#ledgerField").queryAs(TextField.class);
+        Label name = robot.lookup("#ledgerNameLabel").queryAs(Label.class);
+
+        robot.interact(() -> ledger.setText("421"));
+        assertThat(name.getText()).isEmpty();
+        robot.interact(() -> ledger.setText("4210"));
+        assertThat(name.getText()).isEqualTo("Miete (SKR03) · Raumkosten (Privat)");
+
+        @SuppressWarnings("unchecked")
+        ComboBox<RuleDialogController.AccountChoice> accounts = robot.lookup("#accountBox").queryAs(ComboBox.class);
+        robot.interact(() -> accounts.getSelectionModel().select(1));
+        assertThat(name.getText()).isEqualTo("Miete");
     }
 }
