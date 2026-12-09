@@ -8,8 +8,15 @@ import de.bankdesk.domain.BookingSource;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BankAccessRepository;
 import de.bankdesk.repo.BookingRepository;
+import de.bankdesk.repo.LedgerRuleRepository;
+import de.bankdesk.domain.LedgerRule;
+import de.bankdesk.domain.RuleDirection;
+import de.bankdesk.domain.RuleField;
+import de.bankdesk.domain.RuleOperator;
 import de.bankdesk.service.BookingImportService.BookingImportResult;
 import de.bankdesk.service.BookingImportService.ImportStatus;
+import de.bankdesk.service.filter.ImportFilterChain;
+import de.bankdesk.service.filter.LedgerRuleFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,13 +33,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Testdaten sind erfunden. */
 @DataJpaTest
-@Import({BookingImportService.class, FixedClockConfig.class})
+@Import({BookingImportService.class, ImportFilterChain.class, LedgerRuleFilter.class, FixedClockConfig.class})
 class BookingImportServiceTest {
 
     @Autowired private BookingImportService service;
     @Autowired private BankAccessRepository accessRepository;
     @Autowired private AccountRepository accountRepository;
     @Autowired private BookingRepository bookingRepository;
+    @Autowired private LedgerRuleRepository ruleRepository;
 
     private Account giro;
 
@@ -99,5 +107,29 @@ class BookingImportServiceTest {
 
         assertThat(result.created()).isEqualTo(2);
         assertThat(bookingRepository.findFingerprintsByAccountId(giro.getId())).hasSize(2);
+    }
+
+    @Test
+    void sachkontenRegelGreiftBeimImportOhneSachkontoAusDerDatei() {
+        LedgerRule rule = new LedgerRule();
+        rule.setPosition(1);
+        rule.setField(RuleField.PURPOSE);
+        rule.setOperator(RuleOperator.CONTAINS);
+        rule.setPattern("miete");
+        rule.setDirection(RuleDirection.OUTGOING);
+        rule.setLedgerAccountNumber("4210");
+        ruleRepository.save(rule);
+        LocalDate day = TODAY.minusDays(60);
+
+        service.importBookings(giro.getId(), List.of(
+                new ImportedBooking(2, day, day, new BigDecimal("-950.00"), "EUR", "Vermieter", null, "Miete Dezember",
+                        null, null),
+                new ImportedBooking(3, day, day, new BigDecimal("-950.00"), "EUR", "Vermieter", null, "Miete Januar",
+                        null, "6310")));
+
+        assertThat(bookingRepository.findAll())
+                .extracting(BookingEntry::getPurpose, BookingEntry::getLedgerAccountNumber)
+                .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("Miete Dezember", "4210"),
+                        org.assertj.core.groups.Tuple.tuple("Miete Januar", "6310"));
     }
 }

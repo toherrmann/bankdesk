@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<!-- Bereich "Regeln": Sachkonten-Regeln des Import-Filters pflegen und nachträglich anwenden. Unten die Aktionsleiste. -->
+<BorderPane xmlns="http://javafx.com/javafx/27.0.1.1" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="de.bankdesk.ui.RulesController">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css" />
+    </stylesheets>
+
+    <top>
+        <HBox alignment="CENTER_LEFT" styleClass="filter-pane">
+            <FontIcon iconLiteral="fas-info-circle" />
+            <Label text="Regeln ordnen neuen Umsätzen beim Abruf und Import ein Sachkonto zu, wenn sie noch keins haben. Die erste passende Regel gilt; Regeln für ein bestimmtes Konto gehen allgemeinen vor." />
+        </HBox>
+    </top>
+
+    <center>
+        <TableView fx:id="ruleTable">
+            <columns>
+                <TableColumn fx:id="positionColumn" prefWidth="50.0" sortable="false" text="Pos." />
+                <TableColumn fx:id="nameColumn" prefWidth="200.0" sortable="false" text="Name" />
+                <TableColumn fx:id="accountColumn" prefWidth="260.0" sortable="false" text="Gilt für" />
+                <TableColumn fx:id="conditionColumn" prefWidth="380.0" sortable="false" text="Bedingung" />
+                <TableColumn fx:id="directionColumn" prefWidth="150.0" sortable="false" text="Umsätze" />
+                <TableColumn fx:id="ledgerColumn" prefWidth="100.0" sortable="false" text="Sachkonto" />
+                <TableColumn fx:id="enabledColumn" prefWidth="70.0" sortable="false" text="Aktiv" />
+            </columns>
+            <columnResizePolicy>
+                <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN" />
+            </columnResizePolicy>
+            <placeholder>
+                <Label styleClass="muted" text="Noch keine Regeln – „Neue Regel …“ legt eine an." />
+            </placeholder>
+        </TableView>
+    </center>
+
+    <bottom>
+        <HBox alignment="CENTER_LEFT" styleClass="action-bar">
+            <Label fx:id="countLabel" minWidth="-Infinity" styleClass="muted-small" text="0 Regeln" />
+            <Region HBox.hgrow="ALWAYS" />
+            <Button fx:id="applyButton" minWidth="-Infinity" onAction="#onApply" styleClass="primary" text="Regeln anwenden">
+                <graphic><FontIcon iconLiteral="fas-magic" /></graphic>
+            </Button>
+            <Separator orientation="VERTICAL" />
+            <Button minWidth="-Infinity" onAction="#onNew" styleClass="primary" text="Neue Regel …">
+                <graphic><FontIcon iconLiteral="fas-plus" /></graphic>
+            </Button>
+            <Button fx:id="editButton" minWidth="-Infinity" onAction="#onEdit" text="Bearbeiten …">
+                <graphic><FontIcon iconLiteral="fas-pen" /></graphic>
+            </Button>
+            <Button fx:id="upButton" minWidth="-Infinity" onAction="#onUp" text="Nach oben">
+                <graphic><FontIcon iconLiteral="fas-arrow-up" /></graphic>
+            </Button>
+            <Button fx:id="downButton" minWidth="-Infinity" onAction="#onDown" text="Nach unten">
+                <graphic><FontIcon iconLiteral="fas-arrow-down" /></graphic>
+            </Button>
+            <Button fx:id="deleteButton" minWidth="-Infinity" onAction="#onDelete" styleClass="danger" text="Regel löschen">
+                <graphic><FontIcon iconLiteral="fas-trash" /></graphic>
+            </Button>
+        </HBox>
+    </bottom>
+
+</BorderPane>

@@ -14,6 +14,9 @@ public interface BookingRepository extends JpaRepository<BookingEntry, Long> {
 
     List<BookingEntry> findByAccountIdOrderByBookingDateDescIdDesc(Long accountId);
 
+    /** Umsätze des Kontos ohne Sachkonto (für das nachträgliche Anwenden der Import-Filter). */
+    List<BookingEntry> findByAccountIdAndLedgerAccountNumberIsNull(Long accountId);
+
     @Query("select b.fingerprint from BookingEntry b where b.account.id = :accountId")
     Set<String> findFingerprintsByAccountId(@Param("accountId") Long accountId);
 

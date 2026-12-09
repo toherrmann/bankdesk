@@ -15,6 +15,8 @@ import de.bankdesk.domain.Ibans;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BankAccessRepository;
 import de.bankdesk.repo.BookingRepository;
+import de.bankdesk.service.filter.ImportFilterChain;
+import de.bankdesk.service.filter.ImportFilterContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -49,19 +51,21 @@ public class AccountSyncService {
     private final BankConnector connector;
     private final PinService pins;
     private final PendingBookingService pendingBookings;
+    private final ImportFilterChain importFilters;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     public AccountSyncService(BankAccessRepository accessRepository, AccountRepository accountRepository,
                               BookingRepository bookingRepository, BankConnector connector, PinService pins,
-                              PendingBookingService pendingBookings, PlatformTransactionManager transactionManager,
-                              Clock clock) {
+                              PendingBookingService pendingBookings, ImportFilterChain importFilters,
+                              PlatformTransactionManager transactionManager, Clock clock) {
         this.accessRepository = accessRepository;
         this.accountRepository = accountRepository;
         this.bookingRepository = bookingRepository;
         this.connector = connector;
         this.pins = pins;
         this.pendingBookings = pendingBookings;
+        this.importFilters = importFilters;
         this.tx = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -237,6 +241,8 @@ public class AccountSyncService {
                 fresh.add(toEntry(account, valid.get(i), fingerprints.get(i)));
             }
         }
+        // Import-Filter (z. B. Sachkonten-Regeln) nach dem Fingerprint: sie ändern dessen Felder nicht.
+        importFilters.apply(fresh, new ImportFilterContext(account.getId(), ImportFilterContext.Trigger.BANK));
         bookingRepository.saveAll(fresh);
         return fresh.size();
     }

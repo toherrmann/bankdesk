@@ -16,10 +16,13 @@ import de.bankdesk.service.BookingTotals;
 import de.bankdesk.service.LedgerAccountService;
 import de.bankdesk.service.ValidationException;
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
@@ -83,6 +86,9 @@ public class BookingsController {
     private final FilteredList<BookingRow> filtered = new FilteredList<>(bookings);
     private Runnable onDataChanged = () -> { };
     private AccountView current;
+    /** Zeile, deren Sachkonto gerade eingegeben wird, und die Bezeichnung zur Eingabe (Vorschau). */
+    private final ObjectProperty<BookingRow> editingRow = new SimpleObjectProperty<>();
+    private final StringProperty editingName = new SimpleStringProperty();
     /** Kein Konto gewählt: Import nicht möglich. */
     private final BooleanProperty noAccount = new SimpleBooleanProperty(true);
     private boolean dividerPlaced;
@@ -183,6 +189,8 @@ public class BookingsController {
         amountColumn.setCellFactory(c -> new AmountCell<>(BookingRow::currency));
         ledgerNumberColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().ledgerAccountNumber()));
         ledgerNumberColumn.setCellFactory(c -> new TextFieldTableCell<>(new DefaultStringConverter()) {
+            private boolean previewing;
+
             @Override
             public void startEdit() {
                 // Vormerkungen sind nicht gespeichert: kein Sachkonto
@@ -190,10 +198,36 @@ public class BookingsController {
                     return;
                 }
                 super.startEdit();
+                // Bezeichnung schon während der Eingabe in der Spalte „Kontobezeichnung“ zeigen
+                if (isEditing() && getGraphic() instanceof TextField field) {
+                    if (!previewing) {
+                        field.textProperty().addListener((o, old, text) -> {
+                            if (isEditing()) {
+                                previewLedgerAccountName(getTableRow().getItem(), text);
+                            }
+                        });
+                        previewing = true;
+                    }
+                    previewLedgerAccountName(getTableRow().getItem(), field.getText());
+                }
+            }
+
+            @Override
+            public void cancelEdit() {
+                super.cancelEdit();
+                editingRow.set(null);
+            }
+
+            @Override
+            public void commitEdit(String value) {
+                super.commitEdit(value);
+                editingRow.set(null);
             }
         });
         ledgerNumberColumn.setOnEditCommit(e -> assignLedgerAccount(e.getRowValue(), e.getNewValue()));
-        ledgerNameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().ledgerAccountName()));
+        ledgerNameColumn.setCellValueFactory(c -> Bindings.createStringBinding(
+                () -> c.getValue() == editingRow.get() ? editingName.get() : c.getValue().ledgerAccountName(),
+                editingRow, editingName));
 
         // Doppelklick auf einen Umsatz zeigt die Details; in der Sachkonto-Spalte startet er die Eingabe.
         bookingTable.setRowFactory(t -> {
@@ -371,6 +405,16 @@ public class BookingsController {
         searchField.clear();
         directionBox.getSelectionModel().select(Direction.ALL);
         applyFilter();
+    }
+
+    /**
+     * Bezeichnung zur gerade eingegebenen Sachkontonummer aus dem Kontenplan des Bankkontos (ohne Plan keine,
+     * wie nach dem Speichern).
+     */
+    private void previewLedgerAccountName(BookingRow row, String input) {
+        Long chartId = current == null ? null : current.chartOfAccountsId();
+        editingName.set(chartId == null ? null : ledgerAccountService.ledgerAccountName(chartId, input).orElse(null));
+        editingRow.set(row);
     }
 
     /** Speichert das eingegebene Sachkonto und ersetzt die Zeile; ungültige Eingaben werden gemeldet. */

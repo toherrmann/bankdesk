@@ -20,7 +20,7 @@ import java.util.Map;
 
 /**
  * Controller für {@code fxml/main.fxml}: schaltet über die Navigationsleiste zwischen den Bereichen
- * Bank-Zugänge, Konten, Umsätze und Kontenpläne um (über {@code fx:include} eingebunden, immer genau einer sichtbar),
+ * Bank-Zugänge, Konten, Umsätze, Kontenpläne und Regeln um (über {@code fx:include} eingebunden, immer genau einer sichtbar),
  * verbindet sie miteinander und zeigt in der Statusleiste den Fortschritt laufender Bankaufrufe sowie
  * Hinweise aus {@link StatusInfo}.
  */
@@ -36,6 +36,7 @@ public class MainController {
     @FXML private ToggleButton accountsNav;
     @FXML private ToggleButton bookingsNav;
     @FXML private ToggleButton chartsNav;
+    @FXML private ToggleButton rulesNav;
     @FXML private Label modeLabel;
     @FXML private ProgressIndicator progress;
     @FXML private Label statusLabel;
@@ -48,12 +49,14 @@ public class MainController {
     @FXML private Node accounts;
     @FXML private Node bookings;
     @FXML private Node charts;
+    @FXML private Node rules;
 
     // Controller der eingebundenen FXML-Dateien (fx:id + "Controller")
     @FXML private BankAccessController bankAccessController;
     @FXML private AccountsController accountsController;
     @FXML private BookingsController bookingsController;
     @FXML private ChartsOfAccountsController chartsController;
+    @FXML private RulesController rulesController;
 
     private Map<Toggle, Node> views;
     private SequentialTransition statusInfoFade;
@@ -75,7 +78,8 @@ public class MainController {
         modeLabel.setText(fints ? "FinTS – echte Bank" : "Mock-Bank (Testdaten)");
         modeLabel.getStyleClass().add(fints ? "mode-live" : "mode-mock");
 
-        views = Map.of(accessNav, bankAccess, accountsNav, accounts, bookingsNav, bookings, chartsNav, charts);
+        views = Map.of(accessNav, bankAccess, accountsNav, accounts, bookingsNav, bookings, chartsNav, charts,
+                rulesNav, rules);
         navGroup.selectedToggleProperty().addListener((obs, previous, selected) -> {
             if (selected == null) {
                 // Ein Bereich bleibt immer gewählt: erneutes Klicken auf den aktiven Button ignorieren
@@ -105,6 +109,8 @@ public class MainController {
             accountsController.reload();
             bookingsController.reloadTree();
         });
+        // Nachträglich angewendete Regeln ändern die Sachkonten der Umsätze.
+        rulesController.setOnDataChanged(bookingsController::reloadTree);
     }
 
     /** Hinweise aus {@link StatusInfo}: einige Sekunden voll sichtbar, dann ausblenden (wie faktura). */
@@ -155,6 +161,8 @@ public class MainController {
             bookingsController.reloadTree();
         } else if (selected == chartsNav) {
             chartsController.reload(null);
+        } else if (selected == rulesNav) {
+            rulesController.reload(null);
         }
     }
 }

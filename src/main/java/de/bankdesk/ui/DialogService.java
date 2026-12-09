@@ -13,6 +13,7 @@ import de.bankdesk.service.ChartImportResult;
 import de.bankdesk.service.ChartOfAccountsCsv;
 import de.bankdesk.service.ChartOfAccountsView;
 import de.bankdesk.service.LedgerAccountView;
+import de.bankdesk.service.LedgerRuleView;
 import de.bankdesk.service.PinEntry;
 import de.bankdesk.service.TransferPreview;
 import javafx.fxml.FXMLLoader;
@@ -160,6 +161,17 @@ public class DialogService {
         controller.init(chart, existing);
 
         showAndWait(owner, root, existing == null ? "Neues Sachkonto" : "Sachkonto bearbeiten");
+        return controller.getResult();
+    }
+
+    /** Neue Sachkonten-Regel ({@code existing == null}) oder bearbeiten. Ergebnis ist die ID; leer = abgebrochen. */
+    public Optional<Long> editRule(Window owner, List<AccountView> accounts, LedgerRuleView existing) {
+        FXMLLoader loader = loader("/fxml/rule-dialog.fxml");
+        Parent root = load(loader);
+        RuleDialogController controller = loader.getController();
+        controller.init(accounts, existing);
+
+        showAndWait(owner, root, existing == null ? "Neue Regel" : "Regel bearbeiten");
         return controller.getResult();
     }
 

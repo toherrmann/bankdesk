@@ -113,4 +113,17 @@ class LedgerAccountServiceTest {
                 .isInstanceOf(ValidationException.class);
         assertThat(em.find(BookingEntry.class, booking.getId()).getLedgerAccountNumber()).isNull();
     }
+
+    @Test
+    void bezeichnungWaehrendDerEingabeAusDemPlanOderAllenPlaenen() {
+        long skr03 = giro.getChartOfAccounts().getId();
+
+        assertThat(service.ledgerAccountName(skr03, " 4210 ")).contains("Miete");
+        assertThat(service.ledgerAccountName(skr03, "421")).isEmpty();
+        assertThat(service.ledgerAccountName(skr03, "6310")).isEmpty();
+        assertThat(service.ledgerAccountName(null, "4210"))
+                .contains("Miete (SKR03) · Grundstücksaufwendungen (SKR04)");
+        assertThat(service.ledgerAccountName(null, "42a")).isEmpty();
+        assertThat(service.ledgerAccountName(null, null)).isEmpty();
+    }
 }
