@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<!-- Sachkonten-Regel anlegen oder bearbeiten. Gespeichert wird im Dialog; Fehler bleiben sichtbar. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="de.bankdesk.ui.RuleDialogController"
+            prefWidth="600">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css"/>
+    </stylesheets>
+
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-filter"/>
+            <VBox spacing="2">
+                <Label fx:id="titleLabel" text="Neue Regel" styleClass="dialog-title"/>
+                <Label text="Ordnet Umsätzen ohne Sachkonto beim Abruf und Import ein Sachkonto zu" styleClass="muted-small"/>
+            </VBox>
+        </HBox>
+    </top>
+
+    <center>
+        <VBox spacing="16">
+            <padding>
+                <Insets top="22" right="28" bottom="24" left="28"/>
+            </padding>
+
+            <GridPane hgap="12" vgap="10">
+                <columnConstraints>
+                    <ColumnConstraints minWidth="110" prefWidth="120"/>
+                    <ColumnConstraints hgrow="ALWAYS"/>
+                </columnConstraints>
+
+                <Label text="Name" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
+                <TextField fx:id="nameField" promptText="optional, z. B. Miete Wohnung"
+                           GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+
+                <Label text="Gilt für" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
+                <ComboBox fx:id="accountBox" maxWidth="Infinity" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+
+                <Label text="Wenn" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="2"/>
+                <HBox spacing="8" GridPane.columnIndex="1" GridPane.rowIndex="2">
+                    <ComboBox fx:id="fieldBox" minWidth="-Infinity"/>
+                    <ComboBox fx:id="operatorBox" minWidth="-Infinity"/>
+                </HBox>
+
+                <Label text="Text" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="3"/>
+                <TextField fx:id="patternField" promptText="z. B. Miete" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+
+                <Label text="Umsätze" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="4"/>
+                <ComboBox fx:id="directionBox" minWidth="-Infinity" GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+
+                <Label text="Sachkonto" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="5"/>
+                <TextField fx:id="ledgerField" prefColumnCount="10" promptText="z. B. 4210" maxWidth="140"
+                           GridPane.columnIndex="1" GridPane.rowIndex="5"/>
+
+                <CheckBox fx:id="enabledCheck" text="Regel aktiv" selected="true" minWidth="-Infinity"
+                          GridPane.columnIndex="1" GridPane.rowIndex="6"/>
+            </GridPane>
+
+            <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"
+                   visible="false" managed="false"/>
+        </VBox>
+    </center>
+
+    <bottom>
+        <HBox styleClass="dialog-buttons">
+            <Button text="Abbrechen" cancelButton="true" styleClass="secondary" onAction="#onCancel">
+                <graphic><FontIcon iconLiteral="fas-times"/></graphic>
+            </Button>
+            <Button text="Speichern" defaultButton="true" styleClass="primary" onAction="#onSave">
+                <graphic><FontIcon iconLiteral="fas-check"/></graphic>
+            </Button>
+        </HBox>
+    </bottom>
+
+</BorderPane>

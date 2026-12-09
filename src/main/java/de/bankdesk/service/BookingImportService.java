@@ -5,6 +5,8 @@ import de.bankdesk.domain.BookingEntry;
 import de.bankdesk.domain.BookingSource;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BookingRepository;
+import de.bankdesk.service.filter.ImportFilterChain;
+import de.bankdesk.service.filter.ImportFilterContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -63,11 +65,14 @@ public class BookingImportService {
 
     private final AccountRepository accounts;
     private final BookingRepository bookings;
+    private final ImportFilterChain importFilters;
     private final Clock clock;
 
-    public BookingImportService(AccountRepository accounts, BookingRepository bookings, Clock clock) {
+    public BookingImportService(AccountRepository accounts, BookingRepository bookings,
+                                ImportFilterChain importFilters, Clock clock) {
         this.accounts = accounts;
         this.bookings = bookings;
+        this.importFilters = importFilters;
         this.clock = clock;
     }
 
@@ -113,6 +118,8 @@ public class BookingImportService {
                 entries.add(toEntry(account, fresh.get(i), fingerprints.get(i)));
             }
         }
+        // Import-Filter nach dem Fingerprint; ein Sachkonto aus der Datei bleibt erhalten.
+        importFilters.apply(entries, new ImportFilterContext(accountId, ImportFilterContext.Trigger.IMPORT));
         bookings.saveAll(entries);
         log.info("Konto {}: {} Umsätze importiert, {} übersprungen.", accountId, entries.size(),
                 imported.size() - entries.size());

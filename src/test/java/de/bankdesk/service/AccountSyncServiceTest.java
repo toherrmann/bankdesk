@@ -18,6 +18,12 @@ import de.bankdesk.domain.BookingEntry;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BankAccessRepository;
 import de.bankdesk.repo.BookingRepository;
+import de.bankdesk.repo.LedgerRuleRepository;
+import de.bankdesk.domain.LedgerRule;
+import de.bankdesk.domain.RuleField;
+import de.bankdesk.domain.RuleOperator;
+import de.bankdesk.service.filter.ImportFilterChain;
+import de.bankdesk.service.filter.LedgerRuleFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -49,7 +55,7 @@ import static org.mockito.Mockito.when;
 
 @DataJpaTest
 @Import({AccountSyncService.class, AccountService.class, PinService.class, PendingBookingService.class,
-        BookingQueryService.class, FixedClockConfig.class})
+        BookingQueryService.class, ImportFilterChain.class, LedgerRuleFilter.class, FixedClockConfig.class})
 class AccountSyncServiceTest {
 
     @Autowired private AccountSyncService service;
@@ -57,6 +63,7 @@ class AccountSyncServiceTest {
     @Autowired private BankAccessRepository accessRepository;
     @Autowired private AccountRepository accountRepository;
     @Autowired private BookingRepository bookingRepository;
+    @Autowired private LedgerRuleRepository ruleRepository;
     @Autowired private PendingBookingService pendingBookings;
     @Autowired private BookingQueryService bookingQueryService;
     @MockitoBean private BankConnector connector;
@@ -184,6 +191,30 @@ class AccountSyncServiceTest {
         assertThat(first.newBookings()).isEqualTo(2);
         assertThat(second.newBookings()).isZero();
         assertThat(bookingRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void sachkontenRegelOrdnetNeueUmsaetzeZuUndErneuterAbrufBleibtOhneDuplikate() {
+        LedgerRule rule = new LedgerRule();
+        rule.setPosition(1);
+        rule.setField(RuleField.COUNTERPARTY);
+        rule.setOperator(RuleOperator.STARTS_WITH);
+        rule.setPattern("hausverwaltung");
+        rule.setLedgerAccountNumber("4210");
+        ruleRepository.save(rule);
+        List<BookingData> bookings = List.of(
+                booking(TODAY.minusDays(2), "-950.00", "Hausverwaltung Muster", "Miete"),
+                booking(TODAY.minusDays(1), "-42.10", "Supermarkt", "Einkauf"));
+        bankReturns(giro(null, bookings));
+
+        service.synchronize(access.getId(), entered("1234"), true);
+        SyncSummary second = service.synchronize(access.getId(), entered("1234"), true);
+
+        assertThat(second.newBookings()).isZero();
+        assertThat(bookingRepository.findAll())
+                .extracting(BookingEntry::getCounterparty, BookingEntry::getLedgerAccountNumber)
+                .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("Hausverwaltung Muster", "4210"),
+                        org.assertj.core.groups.Tuple.tuple("Supermarkt", null));
     }
 
     @Test

@@ -8,6 +8,8 @@ import de.bankdesk.domain.BankAccess;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BankAccessRepository;
 import de.bankdesk.repo.BookingRepository;
+import de.bankdesk.service.filter.ImportFilterChain;
+import de.bankdesk.service.filter.LedgerRuleFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -26,7 +28,7 @@ import static org.mockito.Mockito.when;
 /** Abruf über die Mock-Bank bis in die Datenbank: weitere Abrufe dürfen nichts doppelt speichern. */
 @DataJpaTest
 @Import({AccountSyncService.class, AccountService.class, PinService.class, PendingBookingService.class, MockBankConnector.class,
-        FixedClockConfig.class})
+        ImportFilterChain.class, LedgerRuleFilter.class, FixedClockConfig.class})
 class MockSyncIntegrationTest {
 
     @Autowired private AccountSyncService service;

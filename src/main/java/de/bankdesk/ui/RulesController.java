@@ -1,0 +1,184 @@
+package de.bankdesk.ui;
+
+import de.bankdesk.domain.RuleField;
+import de.bankdesk.service.AccountService;
+import de.bankdesk.service.LedgerRuleService;
+import de.bankdesk.service.LedgerRuleView;
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.fxml.FXML;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
+import javafx.scene.control.TableView;
+import javafx.stage.Window;
+import org.springframework.stereotype.Component;
+
+/**
+ * Controller für {@code fxml/rules.fxml} (Bereich "Regeln"): Sachkonten-Regeln des Import-Filters pflegen,
+ * ordnen und nachträglich auf vorhandene Umsätze anwenden. Enthält keine Fachlogik.
+ */
+@Component
+public class RulesController {
+
+    private final LedgerRuleService service;
+    private final AccountService accountService;
+    private final DialogService dialogs;
+    private final StatusInfo statusInfo;
+
+    private final ObservableList<LedgerRuleView> rules = FXCollections.observableArrayList();
+    private Runnable onDataChanged = () -> { };
+
+    @FXML private TableView<LedgerRuleView> ruleTable;
+    @FXML private TableColumn<LedgerRuleView, String> positionColumn;
+    @FXML private TableColumn<LedgerRuleView, String> nameColumn;
+    @FXML private TableColumn<LedgerRuleView, String> accountColumn;
+    @FXML private TableColumn<LedgerRuleView, String> conditionColumn;
+    @FXML private TableColumn<LedgerRuleView, String> directionColumn;
+    @FXML private TableColumn<LedgerRuleView, String> ledgerColumn;
+    @FXML private TableColumn<LedgerRuleView, String> enabledColumn;
+    @FXML private Label countLabel;
+    @FXML private Button applyButton;
+    @FXML private Button editButton;
+    @FXML private Button upButton;
+    @FXML private Button downButton;
+    @FXML private Button deleteButton;
+
+    public RulesController(LedgerRuleService service, AccountService accountService, DialogService dialogs,
+                           StatusInfo statusInfo) {
+        this.service = service;
+        this.accountService = accountService;
+        this.dialogs = dialogs;
+        this.statusInfo = statusInfo;
+    }
+
+    /** Umsätze haben (nachträglich) Sachkonten bekommen: Umsätze neu laden. */
+    void setOnDataChanged(Runnable onDataChanged) {
+        this.onDataChanged = onDataChanged;
+    }
+
+    @FXML
+    private void initialize() {
+        positionColumn.setCellValueFactory(c -> text(String.valueOf(rules.indexOf(c.getValue()) + 1)));
+        nameColumn.setCellValueFactory(c -> text(c.getValue().name()));
+        accountColumn.setCellValueFactory(c -> text(c.getValue().accountLabel() == null ? "Alle Konten"
+                : c.getValue().accountLabel()));
+        conditionColumn.setCellValueFactory(c -> text(condition(c.getValue())));
+        directionColumn.setCellValueFactory(c -> text(c.getValue().direction().label()));
+        ledgerColumn.setCellValueFactory(c -> text(c.getValue().ledgerAccountNumber()));
+        enabledColumn.setCellValueFactory(c -> text(c.getValue().enabled() ? "ja" : "nein"));
+        ruleTable.setItems(rules);
+        ruleTable.setRowFactory(t -> {
+            TableRow<LedgerRuleView> row = new TableRow<>();
+            row.setOnMouseClicked(e -> {
+                if (e.getClickCount() == 2 && !row.isEmpty()) {
+                    onEdit();
+                }
+            });
+            return row;
+        });
+
+        var none = ruleTable.getSelectionModel().selectedItemProperty().isNull();
+        editButton.disableProperty().bind(none);
+        deleteButton.disableProperty().bind(none);
+        upButton.disableProperty().bind(none.or(ruleTable.getSelectionModel().selectedIndexProperty().isEqualTo(0)));
+        downButton.disableProperty().bind(none.or(ruleTable.getSelectionModel().selectedIndexProperty()
+                .isEqualTo(Bindings.size(rules).subtract(1))));
+        reload(null);
+    }
+
+    /** Lädt die Regeln neu und wählt die mit der ID aus (sonst die bisher gewählte, falls vorhanden). */
+    void reload(Long selectId) {
+        LedgerRuleView selected = ruleTable.getSelectionModel().getSelectedItem();
+        Long select = selectId != null ? selectId : selected == null ? null : selected.id();
+        rules.setAll(service.rules());
+        countLabel.setText(rules.size() == 1 ? "1 Regel" : rules.size() + " Regeln");
+        applyButton.setDisable(rules.isEmpty());
+        ruleTable.getSelectionModel().clearSelection();
+        rules.stream().filter(r -> select != null && r.id() == select).findFirst()
+                .ifPresent(r -> ruleTable.getSelectionModel().select(r));
+    }
+
+    /** Bedingung als Satz, z. B. {@code Verwendungszweck enthält „Miete“}. */
+    static String condition(LedgerRuleView rule) {
+        String pattern = rule.field() == RuleField.COUNTERPARTY_IBAN ? rule.pattern() : "„" + rule.pattern() + "“";
+        return rule.field().label() + " " + rule.operator().label() + " " + pattern;
+    }
+
+    // ---- Aktionen -------------------------------------------------------------------------
+
+    @FXML
+    private void onNew() {
+        dialogs.editRule(window(), accountService.allAccounts(), null).ifPresent(this::reload);
+    }
+
+    @FXML
+    private void onEdit() {
+        LedgerRuleView rule = selected();
+        if (rule != null) {
+            dialogs.editRule(window(), accountService.allAccounts(), rule).ifPresent(this::reload);
+        }
+    }
+
+    @FXML
+    private void onUp() {
+        move(-1);
+    }
+
+    @FXML
+    private void onDown() {
+        move(1);
+    }
+
+    @FXML
+    private void onDelete() {
+        LedgerRuleView rule = selected();
+        if (rule == null) {
+            return;
+        }
+        boolean confirmed = dialogs.confirm(window(), "Regel löschen", "Regel löschen?",
+                "Die Regel „" + condition(rule) + " → " + rule.ledgerAccountNumber() + "“ wird gelöscht. "
+                        + "Bereits zugeordnete Sachkonten an den Umsätzen bleiben erhalten.");
+        if (confirmed) {
+            service.delete(rule.id());
+            ruleTable.getSelectionModel().clearSelection();
+            reload(null);
+        }
+    }
+
+    /** Wendet die Import-Filter auf alle vorhandenen Umsätze ohne Sachkonto an (nur Datenbank, kein Bankaufruf). */
+    @FXML
+    private void onApply() {
+        int assigned = service.applyToExisting();
+        statusInfo.show("Regeln angewendet", assigned == 1 ? "1 Umsatz hat ein Sachkonto bekommen."
+                : assigned + " Umsätze haben ein Sachkonto bekommen.");
+        if (assigned > 0) {
+            onDataChanged.run();
+        }
+    }
+
+    // ---- Hilfsmethoden --------------------------------------------------------------------
+
+    private void move(int direction) {
+        LedgerRuleView rule = selected();
+        if (rule != null) {
+            service.move(rule.id(), direction);
+            reload(rule.id());
+        }
+    }
+
+    private LedgerRuleView selected() {
+        return ruleTable.getSelectionModel().getSelectedItem();
+    }
+
+    private Window window() {
+        return ruleTable.getScene().getWindow();
+    }
+
+    private static SimpleStringProperty text(String value) {
+        return new SimpleStringProperty(value);
+    }
+}

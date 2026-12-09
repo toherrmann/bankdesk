@@ -1,0 +1,87 @@
+package de.bankdesk.ui;
+
+import de.bankdesk.domain.RuleDirection;
+import de.bankdesk.domain.RuleField;
+import de.bankdesk.domain.RuleOperator;
+import de.bankdesk.service.AccountView;
+import de.bankdesk.service.LedgerRuleForm;
+import de.bankdesk.service.LedgerRuleService;
+import de.bankdesk.service.LedgerRuleView;
+import de.bankdesk.service.ValidationException;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.stage.Stage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.testfx.api.FxRobot;
+import org.testfx.framework.junit5.ApplicationExtension;
+
+import java.util.List;
+
+import static de.bankdesk.TestData.IBAN_GIRO;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/** Dialog „Regel“: speichert selbst, Fehler bleiben im Dialog. */
+@ExtendWith(ApplicationExtension.class)
+class RuleDialogControllerTest {
+
+    private static final AccountView GIRO = new AccountView(9L, 1L, "Testbank", "Giro", null, IBAN_GIRO, null, "EUR",
+            null, null, null, null, null, null);
+
+    private final LedgerRuleService service = mock(LedgerRuleService.class);
+
+    private RuleDialogController open(FxRobot robot) {
+        RuleDialogController[] result = new RuleDialogController[1];
+        robot.interact(() -> result[0] = FxTestSupport.show(new Stage(), "/fxml/rule-dialog.fxml",
+                new RuleDialogController(service)));
+        return result[0];
+    }
+
+    @Test
+    void neueRegelFehlerBleibtImDialogDannSpeichern(FxRobot robot) {
+        RuleDialogController controller = open(robot);
+        robot.interact(() -> controller.init(List.of(GIRO), null));
+        LedgerRuleForm expected = new LedgerRuleForm("", null, RuleField.PURPOSE, RuleOperator.CONTAINS, "Miete",
+                RuleDirection.ANY, "4210", true);
+        when(service.save(eq(null), any())).thenAnswer(call -> {
+            if (!expected.equals(call.getArgument(1))) {
+                throw new ValidationException(List.of("Bitte einen Suchtext eingeben."));
+            }
+            return 7L;
+        });
+
+        robot.clickOn("Speichern");
+        assertThat(robot.lookup("#errorLabel").queryAs(Label.class).getText()).contains("Suchtext");
+        assertThat(controller.getResult()).isEmpty();
+
+        robot.interact(() -> {
+            robot.lookup("#patternField").queryAs(TextField.class).setText("Miete");
+            robot.lookup("#ledgerField").queryAs(TextField.class).setText("4210");
+        });
+        robot.clickOn("Speichern");
+        assertThat(controller.getResult()).contains(7L);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void bearbeitenUebernimmtWerteUndKonto(FxRobot robot) {
+        RuleDialogController controller = open(robot);
+        LedgerRuleView existing = new LedgerRuleView(3L, 1, "Strom", 9L, "Giro · DE40", RuleField.COUNTERPARTY,
+                RuleOperator.STARTS_WITH, "Stadtwerke", RuleDirection.OUTGOING, "4240", false);
+        robot.interact(() -> controller.init(List.of(GIRO), existing));
+        when(service.save(3L, existing.toForm())).thenReturn(3L);
+
+        ComboBox<RuleDialogController.AccountChoice> accounts = robot.lookup("#accountBox").queryAs(ComboBox.class);
+        assertThat(accounts.getItems()).hasSize(2);
+        assertThat(accounts.getValue().accountId()).isEqualTo(9L);
+        assertThat(robot.lookup("#titleLabel").queryAs(Label.class).getText()).isEqualTo("Regel bearbeiten");
+
+        robot.clickOn("Speichern");
+        assertThat(controller.getResult()).contains(3L);
+    }
+}

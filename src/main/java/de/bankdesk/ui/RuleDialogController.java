@@ -1,0 +1,145 @@
+package de.bankdesk.ui;
+
+import de.bankdesk.domain.RuleDirection;
+import de.bankdesk.domain.RuleField;
+import de.bankdesk.domain.RuleOperator;
+import de.bankdesk.service.AccountView;
+import de.bankdesk.service.LedgerRuleForm;
+import de.bankdesk.service.LedgerRuleService;
+import de.bankdesk.service.LedgerRuleView;
+import de.bankdesk.service.ValidationException;
+import javafx.fxml.FXML;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.stage.Stage;
+import javafx.util.StringConverter;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+
+/** Controller für {@code fxml/rule-dialog.fxml}: Sachkonten-Regel anlegen oder bearbeiten. */
+@Component
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+public class RuleDialogController {
+
+    /** Eintrag der Auswahl „Gilt für“; {@code accountId == null} = alle Konten. */
+    record AccountChoice(Long accountId, String label) {
+        static final AccountChoice ALL = new AccountChoice(null, "Alle Konten");
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    private final LedgerRuleService service;
+
+    @FXML private Label titleLabel;
+    @FXML private TextField nameField;
+    @FXML private ComboBox<AccountChoice> accountBox;
+    @FXML private ComboBox<RuleField> fieldBox;
+    @FXML private ComboBox<RuleOperator> operatorBox;
+    @FXML private TextField patternField;
+    @FXML private ComboBox<RuleDirection> directionBox;
+    @FXML private TextField ledgerField;
+    @FXML private CheckBox enabledCheck;
+    @FXML private Label errorLabel;
+
+    private Long ruleId;
+    private Long savedId;
+
+    public RuleDialogController(LedgerRuleService service) {
+        this.service = service;
+    }
+
+    @FXML
+    private void initialize() {
+        setUp(fieldBox, RuleField.values(), RuleField::label, RuleField.PURPOSE);
+        setUp(operatorBox, RuleOperator.values(), RuleOperator::label, RuleOperator.CONTAINS);
+        setUp(directionBox, RuleDirection.values(), RuleDirection::label, RuleDirection.ANY);
+    }
+
+    /**
+     * @param accounts alle Bankkonten zur Auswahl „Gilt für“
+     * @param existing zu bearbeitende Regel oder {@code null} für eine neue
+     */
+    void init(List<AccountView> accounts, LedgerRuleView existing) {
+        List<AccountChoice> choices = new ArrayList<>();
+        choices.add(AccountChoice.ALL);
+        accounts.forEach(a -> choices.add(new AccountChoice(a.id(), a.accessName() + " – " + a)));
+        if (existing != null && existing.accountId() != null
+                && choices.stream().noneMatch(c -> existing.accountId().equals(c.accountId()))) {
+            choices.add(new AccountChoice(existing.accountId(), existing.accountLabel()));
+        }
+        accountBox.getItems().setAll(choices);
+        accountBox.getSelectionModel().select(AccountChoice.ALL);
+        if (existing == null) {
+            return;
+        }
+        ruleId = existing.id();
+        titleLabel.setText("Regel bearbeiten");
+        nameField.setText(existing.name());
+        choices.stream().filter(c -> c.accountId() != null && c.accountId().equals(existing.accountId())).findFirst()
+                .ifPresent(c -> accountBox.getSelectionModel().select(c));
+        fieldBox.setValue(existing.field());
+        operatorBox.setValue(existing.operator());
+        patternField.setText(existing.pattern());
+        directionBox.setValue(existing.direction());
+        ledgerField.setText(existing.ledgerAccountNumber());
+        enabledCheck.setSelected(existing.enabled());
+    }
+
+    /** ID der gespeicherten Regel; leer = abgebrochen. */
+    Optional<Long> getResult() {
+        return Optional.ofNullable(savedId);
+    }
+
+    @FXML
+    private void onSave() {
+        AccountChoice account = accountBox.getValue();
+        LedgerRuleForm form = new LedgerRuleForm(nameField.getText(), account == null ? null : account.accountId(),
+                fieldBox.getValue(), operatorBox.getValue(), patternField.getText(), directionBox.getValue(),
+                ledgerField.getText(), enabledCheck.isSelected());
+        try {
+            savedId = service.save(ruleId, form);
+        } catch (ValidationException e) {
+            errorLabel.setText(String.join("\n", e.errors()));
+            errorLabel.setVisible(true);
+            errorLabel.setManaged(true);
+            return;
+        }
+        close();
+    }
+
+    @FXML
+    private void onCancel() {
+        close();
+    }
+
+    private void close() {
+        ((Stage) nameField.getScene().getWindow()).close();
+    }
+
+    private static <T> void setUp(ComboBox<T> box, T[] values, Function<T, String> label, T selected) {
+        box.getItems().setAll(values);
+        box.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(T value) {
+                return value == null ? "" : label.apply(value);
+            }
+
+            @Override
+            public T fromString(String text) {
+                return null;
+            }
+        });
+        box.setValue(selected);
+    }
+}

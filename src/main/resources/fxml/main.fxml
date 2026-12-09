@@ -12,7 +12,7 @@
 <?import javafx.scene.layout.VBox?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<!-- Hauptfenster: blaue Kopfzeile mit Navigation (Bank-Zugänge, Konten, Umsätze, Kontenpläne), darunter der gewählte
+<!-- Hauptfenster: blaue Kopfzeile mit Navigation (Bank-Zugänge, Konten, Umsätze, Kontenpläne, Regeln), darunter der gewählte
      Bereich, unten die Statusleiste mit Fortschritt. Es ist immer genau ein Bereich sichtbar. -->
 <BorderPane prefHeight="900.0" prefWidth="1600.0" xmlns="http://javafx.com/javafx/27.0.1.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="de.bankdesk.ui.MainController">
 
@@ -46,6 +46,11 @@
                     <FontIcon iconLiteral="fas-book" />
                 </graphic>
             </ToggleButton>
+            <ToggleButton fx:id="rulesNav" minWidth="-Infinity" styleClass="nav-button" text="Regeln" toggleGroup="$navGroup">
+                <graphic>
+                    <FontIcon iconLiteral="fas-filter" />
+                </graphic>
+            </ToggleButton>
 
             <Region HBox.hgrow="ALWAYS" />
 
@@ -66,6 +71,7 @@
             <fx:include fx:id="accounts" source="accounts.fxml" />
             <fx:include fx:id="bookings" source="bookings.fxml" />
             <fx:include fx:id="charts" source="chartsofaccounts.fxml" />
+            <fx:include fx:id="rules" source="rules.fxml" />
         </StackPane>
     </center>
 
