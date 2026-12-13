@@ -1,5 +1,6 @@
 package de.bankdesk.ui;
 
+import javafx.geometry.Dimension2D;
 import javafx.geometry.Rectangle2D;
 import org.junit.jupiter.api.Test;
 
@@ -93,6 +94,20 @@ class MainWindowSizingTest {
         List<Rectangle2D> screens = List.of(new Rectangle2D(0, 0, 1920, 1080));
 
         assertThat(MainWindowSizing.largestOverlap(new Rectangle2D(3000, 0, 800, 600), screens)).isEqualTo(-1);
+    }
+
+    @Test
+    void mindestgroesseAufKleinemBildschirmBegrenzt() {
+        Dimension2D minimum = MainWindowSizing.minimumFor(new Rectangle2D(1920, 0, 1024, 600));
+
+        assertThat(minimum).isEqualTo(new Dimension2D(1024, 600));
+    }
+
+    @Test
+    void mindestgroesseAufGrossemBildschirmUnveraendert() {
+        Dimension2D minimum = MainWindowSizing.minimumFor(new Rectangle2D(0, 0, 1920, 1040));
+
+        assertThat(minimum).isEqualTo(new Dimension2D(MainWindowSizing.MIN_WIDTH, MainWindowSizing.MIN_HEIGHT));
     }
 
     @Test
