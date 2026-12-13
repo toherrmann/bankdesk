@@ -39,6 +39,8 @@ class MockSyncIntegrationTest {
     @Autowired private BookingRepository bookingRepository;
     @MockitoBean private BankInteraction interaction;
     @MockitoBean private PinStore pinStore;
+    @MockitoBean private de.bankdesk.bank.psd2.Psd2Connector psd2Connector;
+    @MockitoBean private Psd2KeyStore psd2KeyStore;
 
     @Test
     void zweiterAbrufSpeichertKeineDuplikate() {

@@ -68,6 +68,10 @@ public class BankAccessService {
         }
         BankAccess access = id == null ? new BankAccess()
                 : repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
+        if (access.isPsd2()) {
+            // Das Formular kennt nur FinTS-Felder; PSD2-Zugänge werden anders eingerichtet.
+            throw new IllegalStateException("PSD2-Zugänge lassen sich hier nicht bearbeiten.");
+        }
         if (id != null && (!bankCode(form).equals(access.getBankCode())
                 || !trim(form.userId()).equals(access.getUserId()))) {
             // Die gespeicherte PIN gehört zu den alten Zugangsdaten.
@@ -88,9 +92,12 @@ public class BankAccessService {
         repository.findById(id).ifPresent(access -> {
             String bankCode = access.getBankCode();
             String userId = access.getUserId();
+            boolean psd2 = access.isPsd2();
             repository.deleteWithDependentsById(id);
-            connector.deleteLocalData(bankCode, userId);
-            pins.forgetLater(bankCode, userId);
+            if (!psd2) {
+                connector.deleteLocalData(bankCode, userId);
+                pins.forgetLater(bankCode, userId);
+            }
             log.info("Bank-Zugang {} gelöscht.", id);
         });
     }
@@ -98,13 +105,19 @@ public class BankAccessService {
     /**
      * Löscht die lokal gespeicherten Bankdaten eines Zugangs (hbci4j-Passport), z. B. wenn sie
      * sich nach einer PIN-Änderung nicht mehr öffnen lassen. Konten und Umsätze bleiben erhalten;
-     * beim nächsten Abruf werden die Bankdaten neu angelegt.
+     * beim nächsten Abruf werden die Bankdaten neu angelegt. Bei PSD2 wird die Session verworfen; der nächste Abruf
+     * verlangt eine neue Freigabe.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public void resetLocalData(long id) {
         BankAccess access = repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
-        connector.deleteLocalData(access.getBankCode(), access.getUserId());
+        if (access.isPsd2()) {
+            access.setPsd2SessionId(null);
+            access.setPsd2ValidUntil(null);
+        } else {
+            connector.deleteLocalData(access.getBankCode(), access.getUserId());
+        }
         log.info("Lokale Bankdaten von Zugang {} zurückgesetzt.", id);
     }
 
@@ -118,6 +131,9 @@ public class BankAccessService {
     public void forgetPin(long id) {
         BankAccess access = repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
+        if (access.isPsd2()) {
+            return; // PSD2 kennt keine PIN
+        }
         pins.forgetLater(access.getBankCode(), access.getUserId());
         log.info("Gespeicherte PIN von Zugang {} wird gelöscht.", id);
     }

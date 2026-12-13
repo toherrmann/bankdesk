@@ -2,6 +2,7 @@ package de.bankdesk.service;
 
 import de.bankdesk.TestData;
 import de.bankdesk.bank.BankConnector;
+import de.bankdesk.domain.AccessType;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BankAccessRepository;
@@ -13,9 +14,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @DataJpaTest
 @Import(BankAccessService.class)
@@ -129,5 +132,37 @@ class BankAccessServiceTest {
         service.save(null, new BankAccessForm("A", "12345678", "u", "https://a.example.invalid"));
 
         assertThat(service.findAll()).extracting(BankAccess::getName).containsExactly("A", "B");
+    }
+
+    private BankAccess psd2Access() {
+        BankAccess access = new BankAccess();
+        access.setName("ING Geschäft");
+        access.setAccessType(AccessType.PSD2);
+        access.setPsd2ApplicationId("app-123");
+        access.setPsd2SessionId("sess-1");
+        access.setPsd2ValidUntil(java.time.LocalDateTime.of(2027, 3, 1, 0, 0));
+        return accessRepository.save(access);
+    }
+
+    @Test
+    void psd2ZugangLoeschenOhnePassportUndPin() {
+        BankAccess access = psd2Access();
+
+        service.delete(access.getId());
+
+        assertThat(accessRepository.findById(access.getId())).isEmpty();
+        verifyNoInteractions(connector, pins);
+    }
+
+    @Test
+    void psd2ZuruecksetzenVerwirftDieSession() {
+        BankAccess access = psd2Access();
+
+        service.resetLocalData(access.getId());
+
+        BankAccess reloaded = accessRepository.findById(access.getId()).orElseThrow();
+        assertThat(reloaded.getPsd2SessionId()).isNull();
+        assertThat(reloaded.getPsd2ValidUntil()).isNull();
+        verify(connector, never()).deleteLocalData(any(), any());
     }
 }
