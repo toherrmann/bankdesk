@@ -3,6 +3,8 @@ package de.bankdesk.ui;
 import javafx.geometry.Rectangle2D;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Das Hauptfenster passt auf den nutzbaren Bereich des Bildschirms (ohne Taskleiste). */
@@ -75,6 +77,22 @@ class MainWindowSizingTest {
         Rectangle2D window = new Rectangle2D(160, 70, 1600, 900);
 
         assertThat(MainWindowSizing.inside(window, screen)).isEqualTo(window);
+    }
+
+    @Test
+    void bildschirmMitDerGroesstenUeberschneidungGewinnt() {
+        // Zweitbildschirm steht in der Liste vorn, das Fenster ragt nur wenige Pixel hinein
+        List<Rectangle2D> screens = List.of(new Rectangle2D(1920, 0, 1366, 768), new Rectangle2D(0, 0, 1920, 1080));
+        Rectangle2D window = new Rectangle2D(400, 100, 1530, 800);
+
+        assertThat(MainWindowSizing.largestOverlap(window, screens)).isEqualTo(1);
+    }
+
+    @Test
+    void ohneUeberschneidungKeinBildschirm() {
+        List<Rectangle2D> screens = List.of(new Rectangle2D(0, 0, 1920, 1080));
+
+        assertThat(MainWindowSizing.largestOverlap(new Rectangle2D(3000, 0, 800, 600), screens)).isEqualTo(-1);
     }
 
     @Test

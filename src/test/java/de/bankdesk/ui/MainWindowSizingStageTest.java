@@ -5,11 +5,14 @@ import javafx.scene.Scene;
 import javafx.scene.layout.BorderPane;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.testfx.api.FxRobot;
 import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.util.WaitForAsyncUtils;
+
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.offset;
@@ -20,56 +23,88 @@ class MainWindowSizingStageTest {
 
     private static final double TOLERANCE = 0.5;
 
-    private Stage open(FxRobot robot) {
-        Stage[] stage = new Stage[1];
+    private final FxRobot robot = new FxRobot();
+    private Stage stage;
+
+    @AfterEach
+    void closeStage() {
+        if (stage != null) {
+            robot.interact(stage::close);
+        }
+    }
+
+    private Stage open(Duration settleTime) {
         robot.interact(() -> {
-            stage[0] = new Stage();
-            stage[0].setScene(new Scene(new BorderPane()));
-            MainWindowSizing.apply(stage[0]);
-            stage[0].show();
-            MainWindowSizing.keepOnScreen(stage[0]);
+            stage = new Stage();
+            stage.setScene(new Scene(new BorderPane()));
+            MainWindowSizing.apply(stage);
+            stage.show();
+            MainWindowSizing.keepOnScreen(stage, settleTime);
         });
         WaitForAsyncUtils.waitForFxEvents();
-        return stage[0];
+        return stage;
     }
 
     @Test
-    void hauptfensterBekommtBerechneteGroesseUndMindestgroesse(FxRobot robot) {
+    void hauptfensterBekommtBerechneteGroesseUndMindestgroesse() {
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
         Rectangle2D expected = MainWindowSizing.fit(screen);
-        Stage stage = open(robot);
+        open(MainWindowSizing.SETTLE_TIME);
 
         assertThat(stage.getWidth()).isCloseTo(expected.getWidth(), offset(TOLERANCE));
         assertThat(stage.getHeight()).isCloseTo(expected.getHeight(), offset(TOLERANCE));
-        double frameWidth = stage.getWidth() - stage.getScene().getWidth();
-        double frameHeight = stage.getHeight() - stage.getScene().getHeight();
-        assertThat(stage.getMinWidth())
-                .isEqualTo(Math.min(MainWindowSizing.MIN_WIDTH + frameWidth, screen.getWidth()));
-        assertThat(stage.getMinHeight())
-                .isEqualTo(Math.min(MainWindowSizing.MIN_HEIGHT + frameHeight, screen.getHeight()));
-        assertInside(stage, screen);
-
-        robot.interact(stage::close);
+        // Mindestgröße gilt für das ganze Fenster und wächst nicht mit dem Rahmen
+        assertThat(stage.getMinWidth()).isEqualTo(Math.min(MainWindowSizing.MIN_WIDTH, screen.getWidth()));
+        assertThat(stage.getMinHeight()).isEqualTo(Math.min(MainWindowSizing.MIN_HEIGHT, screen.getHeight()));
+        assertInside(screen);
     }
 
     @Test
-    void fensterUeberDemRandWirdZurueckgeholt(FxRobot robot) {
+    void spaeteAenderungDesFenstermanagersWirdNachkorrigiert() {
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
-        Stage stage = open(robot);
+        open(Duration.ofMinutes(1));
 
-        // wie unter GTK: Fenster nachträglich höher und tiefer, als vorgegeben
+        // wie unter GTK: Rahmen kommt verzögert dazu, das Fenster wird höher und rutscht über den Rand
         robot.interact(() -> {
             stage.setY(screen.getMaxY() - stage.getHeight() / 2);
             stage.setHeight(screen.getHeight() + 100);
-            MainWindowSizing.fitIntoScreen(stage);
         });
         WaitForAsyncUtils.waitForFxEvents();
 
-        assertInside(stage, screen);
-        robot.interact(stage::close);
+        assertInside(screen);
     }
 
-    private static void assertInside(Stage stage, Rectangle2D screen) {
+    @Test
+    void nachDerEinschwingzeitBleibtVerschiebenDesBenutzersErhalten() throws InterruptedException {
+        Rectangle2D screen = Screen.getPrimary().getVisualBounds();
+        open(Duration.ofMillis(50));
+        Thread.sleep(100);
+
+        double movedY = screen.getMaxY() - stage.getHeight() / 2;
+        robot.interact(() -> stage.setY(movedY));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(stage.getY()).isEqualTo(movedY);
+    }
+
+    @Test
+    void maximiertesFensterBleibtUnberuehrt() {
+        // Ein über den Rand ragendes maximiertes Fenster (Windows: etwa -8 px) kann die Headless-Plattform
+        // nicht zeichnen; geprüft wird deshalb nur, dass der Zustand erhalten bleibt.
+        open(Duration.ofMinutes(1));
+        robot.interact(() -> stage.setMaximized(true));
+        WaitForAsyncUtils.waitForFxEvents();
+        Rectangle2D maximized = new Rectangle2D(stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight());
+
+        robot.interact(() -> MainWindowSizing.fitIntoScreen(stage));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(stage.isMaximized()).isTrue();
+        assertThat(new Rectangle2D(stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight()))
+                .isEqualTo(maximized);
+    }
+
+    private void assertInside(Rectangle2D screen) {
         assertThat(stage.getX()).isGreaterThanOrEqualTo(screen.getMinX() - TOLERANCE);
         assertThat(stage.getY()).isGreaterThanOrEqualTo(screen.getMinY() - TOLERANCE);
         assertThat(stage.getX() + stage.getWidth()).isLessThanOrEqualTo(screen.getMaxX() + TOLERANCE);
