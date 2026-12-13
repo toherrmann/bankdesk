@@ -97,6 +97,14 @@ class MainWindowSizingTest {
     }
 
     @Test
+    void abweichungUnterEinemPixelZaehltNicht() {
+        Rectangle2D window = new Rectangle2D(100, 12.8, 1200, 700);
+
+        assertThat(MainWindowSizing.nearlyEqual(new Rectangle2D(100, 13, 1200, 700), window)).isTrue();
+        assertThat(MainWindowSizing.nearlyEqual(new Rectangle2D(100, 14, 1200, 700), window)).isFalse();
+    }
+
+    @Test
     void mindestgroesseAufKleinemBildschirmBegrenzt() {
         Dimension2D minimum = MainWindowSizing.minimumFor(new Rectangle2D(1920, 0, 1024, 600));
 

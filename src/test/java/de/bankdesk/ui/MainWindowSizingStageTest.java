@@ -73,12 +73,14 @@ class MainWindowSizingStageTest {
     }
 
     @Test
-    void nachEinerNachkorrekturKeineWeitere() {
+    void hoechstensZweiKorrekturenNachDemOeffnen() {
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
         open(Duration.ofMinutes(1));
-        robot.interact(() -> stage.setY(screen.getMaxY() - stage.getHeight() / 2));
-        WaitForAsyncUtils.waitForFxEvents();
-        assertInside(screen);
+        for (int i = 0; i < MainWindowSizing.MAX_CORRECTIONS; i++) {
+            robot.interact(() -> stage.setY(screen.getMaxY() - stage.getHeight() / 2));
+            WaitForAsyncUtils.waitForFxEvents();
+            assertInside(screen);
+        }
 
         // Fenstermanager setzt erneut eine andere Lage: kein Hin und Her, das Fenster bleibt dort
         double movedY = screen.getMaxY() - stage.getHeight() / 2;
@@ -89,14 +91,20 @@ class MainWindowSizingStageTest {
     }
 
     @Test
-    void mindestgroesseHoechstensDerBildschirm() {
+    void mindestgroesseWirdAufDenBildschirmBegrenzt() {
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
         open(Duration.ofMillis(50));
 
-        robot.interact(() -> MainWindowSizing.fitIntoScreen(stage));
+        // in einem Durchlauf, damit das vergrößerte Fenster nie gezeichnet wird
+        robot.interact(() -> {
+            stage.setMinWidth(5000);
+            stage.setMinHeight(5000);
+            MainWindowSizing.fitIntoScreen(stage);
+        });
 
-        assertThat(stage.getMinWidth()).isLessThanOrEqualTo(screen.getWidth());
-        assertThat(stage.getMinHeight()).isLessThanOrEqualTo(screen.getHeight());
+        assertThat(stage.getMinWidth()).isEqualTo(MainWindowSizing.minimumFor(screen).getWidth());
+        assertThat(stage.getMinHeight()).isEqualTo(MainWindowSizing.minimumFor(screen).getHeight());
+        assertInside(screen);
     }
 
     @Test
