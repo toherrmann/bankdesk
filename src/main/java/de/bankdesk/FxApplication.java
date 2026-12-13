@@ -1,6 +1,7 @@
 package de.bankdesk;
 
 import de.bankdesk.ui.DialogSizing;
+import de.bankdesk.ui.MainWindowSizing;
 import de.bankdesk.ui.MasterPasswordDialogController;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -76,6 +77,7 @@ public class FxApplication extends Application {
         stage.setTitle(DatabaseMode.of(context.getEnvironment()) == DatabaseMode.TEST
                 ? "BankDesk – Testmodus (Mock-Bank)" : "BankDesk");
         stage.setScene(new Scene(root));
+        MainWindowSizing.apply(stage);
         stage.show();
         log.info("Hauptfenster geöffnet.");
     }
