@@ -1,0 +1,131 @@
+package de.bankdesk.bank.psd2;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.security.KeyStore;
+import java.util.concurrent.CompletionException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Echte HTTPS-Anfragen an den Rückleitungs-Server auf einem freien Port (nur Loopback). */
+class CallbackServerTest {
+
+    private CallbackServer server;
+
+    @AfterEach
+    void stop() {
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    private static int freePort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        }
+    }
+
+    private HttpResponse<String> get(URI uri) throws Exception {
+        KeyStore trust = KeyStore.getInstance("PKCS12");
+        trust.load(null, null);
+        trust.setCertificateEntry("localhost", server.certificate());
+        TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        factory.init(trust);
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(null, factory.getTrustManagers(), null);
+        try (HttpClient client = HttpClient.newBuilder().sslContext(context).build()) {
+            return client.send(HttpRequest.newBuilder(uri).GET().build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    @Test
+    void passendeRueckleitungLiefertDenCode() throws Exception {
+        URI redirect = URI.create("https://localhost:" + freePort() + "/bankdesk/callback");
+        AuthorizationWait wait = new AuthorizationWait("st-1");
+        server = CallbackServer.start(redirect, wait);
+
+        HttpResponse<String> response = get(URI.create(redirect + "?code=c%2B1&state=st-1"));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("Freigabe erhalten").doesNotContain("c+1");
+        assertThat(wait.code()).isCompletedWithValue("c+1");
+    }
+
+    @Test
+    void falscherStateWirdAbgewiesenUndDerServerWartetWeiter() throws Exception {
+        URI redirect = URI.create("https://localhost:" + freePort() + "/bankdesk/callback");
+        AuthorizationWait wait = new AuthorizationWait("st-1");
+        server = CallbackServer.start(redirect, wait);
+
+        assertThat(get(URI.create(redirect + "?code=fremd&state=anders")).statusCode()).isEqualTo(400);
+        assertThat(wait.code()).isNotDone();
+
+        assertThat(get(URI.create(redirect + "?code=c1&state=st-1")).statusCode()).isEqualTo(200);
+        assertThat(wait.code()).isCompletedWithValue("c1");
+    }
+
+    @Test
+    void anderePfadeGibtEsNicht() throws Exception {
+        URI redirect = URI.create("https://localhost:" + freePort() + "/bankdesk/callback");
+        AuthorizationWait wait = new AuthorizationWait("st-1");
+        server = CallbackServer.start(redirect, wait);
+
+        URI other = URI.create("https://localhost:" + redirect.getPort() + "/bankdesk/callbackx?code=c&state=st-1");
+        assertThat(get(other).statusCode()).isEqualTo(404);
+        assertThat(wait.code()).isNotDone();
+    }
+
+    @Test
+    void ablehnungDerBankBeendetDieFreigabeMitFehler() throws Exception {
+        URI redirect = URI.create("https://localhost:" + freePort() + "/bankdesk/callback");
+        AuthorizationWait wait = new AuthorizationWait("st-1");
+        server = CallbackServer.start(redirect, wait);
+
+        get(URI.create(redirect + "?error=access_denied&error_description=Kunde%20sagt%20nein&state=st-1"));
+
+        assertThatThrownBy(() -> wait.code().join()).isInstanceOf(CompletionException.class)
+                .cause().hasMessageContaining("access_denied").hasMessageNotContaining("Kunde");
+    }
+
+    @Test
+    void belegterPortWirdGemeldet() throws Exception {
+        try (ServerSocket busy = new ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+            URI redirect = URI.create("https://localhost:" + busy.getLocalPort() + "/cb");
+
+            assertThatThrownBy(() -> CallbackServer.start(redirect, new AuthorizationWait("s")))
+                    .isInstanceOf(IOException.class);
+        }
+    }
+
+    @Test
+    void nurHttpsAufLocalhost() {
+        assertThat(CallbackServer.supports(URI.create("https://localhost:8765/bankdesk/callback"))).isTrue();
+        assertThat(CallbackServer.supports(URI.create("https://127.0.0.1:8765/cb"))).isTrue();
+        assertThat(CallbackServer.supports(URI.create("http://localhost:8765/cb"))).isFalse();
+        assertThat(CallbackServer.supports(URI.create("https://example.com/cb"))).isFalse();
+    }
+
+    @Test
+    void eingefuegteAdresseMussZurFreigabePassen() {
+        AuthorizationWait wait = new AuthorizationWait("st-1");
+
+        assertThat(wait.acceptPastedUrl("kein link")).isFalse();
+        assertThat(wait.acceptPastedUrl("https://localhost:8765/cb?code=x&state=anders")).isFalse();
+        assertThat(wait.acceptPastedUrl("https://localhost:8765/cb?state=st-1")).isFalse();
+        assertThat(wait.code()).isNotDone();
+
+        assertThat(wait.acceptPastedUrl("  https://localhost:8765/cb?code=x&state=st-1 ")).isTrue();
+        assertThat(wait.code()).isCompletedWithValue("x");
+        assertThat(wait.toString()).doesNotContain("st-1").doesNotContain("x]");
+    }
+}

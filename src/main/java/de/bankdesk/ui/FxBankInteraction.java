@@ -2,9 +2,12 @@ package de.bankdesk.ui;
 
 import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.PayeeCheck;
+import de.bankdesk.bank.psd2.AuthorizationWait;
 import javafx.application.Platform;
 import javafx.stage.Window;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import java.net.URI;
 
 import java.util.List;
 import java.util.Optional;
@@ -20,9 +23,28 @@ import java.util.function.Supplier;
 public class FxBankInteraction implements BankInteraction {
 
     private final DialogService dialogs;
+    private final ObjectProvider<BrowserOpener> browser;
 
-    public FxBankInteraction(DialogService dialogs) {
+    public FxBankInteraction(DialogService dialogs, ObjectProvider<BrowserOpener> browser) {
         this.dialogs = dialogs;
+        this.browser = browser;
+    }
+
+    @Override
+    public boolean awaitBrowserAuthorization(URI authorizationUrl, AuthorizationWait wait) {
+        return onFxThread(() -> {
+            BrowserOpener opener = browser.getIfAvailable();
+            boolean opened = false;
+            if (opener != null) {
+                try {
+                    opener.open(authorizationUrl);
+                    opened = true;
+                } catch (RuntimeException e) {
+                    opened = false;
+                }
+            }
+            return dialogs.awaitBrowserAuthorization(owner(), authorizationUrl, opened, wait);
+        });
     }
 
     @Override

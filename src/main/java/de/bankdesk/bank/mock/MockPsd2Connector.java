@@ -32,8 +32,6 @@ public class MockPsd2Connector implements Psd2Connector {
 
     public static final String SESSION_ID = "mock-session";
     public static final String IBAN = "DE89370400440532013000";
-    /** Adresse der Freigabe; sie wird nicht im Browser geöffnet. */
-    public static final URI AUTHORIZATION_URL = URI.create("mock:psd2-freigabe");
 
     private static final int HISTORY_DAYS = 400;
 
@@ -51,7 +49,8 @@ public class MockPsd2Connector implements Psd2Connector {
     @Override
     public Authorization startAuthorization(Psd2Credentials credentials, Aspsp aspsp, String redirectUrl,
                                             Instant validUntil) {
-        return new Authorization(AUTHORIZATION_URL, "mock-state");
+        // Gleich die Rückleitung mit Code: die Freigabe gelingt ohne Browser.
+        return new Authorization(URI.create(redirectUrl + "?code=mock-code&state=mock-state"), "mock-state");
     }
 
     @Override

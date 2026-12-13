@@ -1,5 +1,8 @@
 package de.bankdesk.bank;
 
+import de.bankdesk.bank.psd2.AuthorizationWait;
+
+import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,6 +35,16 @@ public interface BankInteraction {
      * der Benutzer die Freigabe bestätigt hat. {@code false} = abgebrochen.
      */
     boolean confirmDecoupled(String message);
+
+    /**
+     * PSD2-Freigabe: öffnet {@code authorizationUrl} im Browser und zeigt einen Wartehinweis, bis {@code wait}
+     * erledigt ist (Rückleitung, Fehler, Zeitlimit). Der Benutzer kann die Adresse nach der Rückleitung auch selbst
+     * einfügen ({@link de.bankdesk.bank.psd2.AuthorizationWait#acceptPastedUrl}). {@code false} = abgebrochen.
+     */
+    default boolean awaitBrowserAuthorization(URI authorizationUrl,
+                                              AuthorizationWait wait) {
+        throw new UnsupportedOperationException("Freigabe im Browser wird hier nicht unterstützt.");
+    }
 
     /** Eine Auswahloption: {@code code} geht an die Bank zurück, {@code label} sieht der Benutzer. */
     record Choice(String code, String label) {
