@@ -49,6 +49,35 @@ class MainWindowSizingTest {
     }
 
     @Test
+    void fensterUntenUeberDemRandWirdHochgeschoben() {
+        // GTK: Titelleiste kam nach dem Setzen der Größe dazu, das Fenster endet unter dem Bildschirmrand
+        Rectangle2D screen = new Rectangle2D(0, 27, 1366, 741);
+        Rectangle2D window = new Rectangle2D(171, 80, 1229, 704);
+
+        Rectangle2D inside = MainWindowSizing.inside(window, screen);
+
+        assertThat(inside).isEqualTo(new Rectangle2D(137, 64, 1229, 704));
+        assertThat(inside.getMaxY()).isLessThanOrEqualTo(screen.getMaxY());
+    }
+
+    @Test
+    void zuHohesFensterWirdAufDenBildschirmVerkleinert() {
+        Rectangle2D screen = new Rectangle2D(0, 27, 1366, 741);
+
+        Rectangle2D inside = MainWindowSizing.inside(new Rectangle2D(100, 50, 1200, 800), screen);
+
+        assertThat(inside).isEqualTo(new Rectangle2D(100, 27, 1200, 741));
+    }
+
+    @Test
+    void fensterImBildschirmBleibtUnveraendert() {
+        Rectangle2D screen = new Rectangle2D(0, 0, 1920, 1040);
+        Rectangle2D window = new Rectangle2D(160, 70, 1600, 900);
+
+        assertThat(MainWindowSizing.inside(window, screen)).isEqualTo(window);
+    }
+
+    @Test
     void zweiterBildschirmBehaeltSeinenVersatz() {
         Rectangle2D window = MainWindowSizing.fit(new Rectangle2D(1920, 0, 2560, 1400));
 

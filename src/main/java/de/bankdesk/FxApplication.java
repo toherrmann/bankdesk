@@ -79,6 +79,7 @@ public class FxApplication extends Application {
         stage.setScene(new Scene(root));
         MainWindowSizing.apply(stage);
         stage.show();
+        MainWindowSizing.keepOnScreen(stage);
         log.info("Hauptfenster geöffnet.");
     }
 
