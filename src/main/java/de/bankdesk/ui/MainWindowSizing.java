@@ -1,18 +1,23 @@
 package de.bankdesk.ui;
 
 import javafx.application.Platform;
+import javafx.beans.InvalidationListener;
+import javafx.beans.Observable;
 import javafx.geometry.Rectangle2D;
-import javafx.scene.Scene;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import lombok.experimental.UtilityClass;
+
+import java.time.Duration;
+import java.util.List;
 
 /**
  * Größe des Hauptfensters passend zum Bildschirm. JavaFX begrenzt ein Fenster nicht auf den Bildschirm:
  * Mit fester Vorgabe (1600 × 900) ragte es bei Full HD mit 125 % Skalierung (1536 × 864 logisch) oder auf
  * 1366 × 768 über den Rand, und Status- und Aktionsleiste verschwanden darunter. Deshalb höchstens die
  * Vorgabegröße, sonst 90 % des nutzbaren Bereichs (ohne Taskleiste), mindestens {@link #MIN_WIDTH} ×
- * {@link #MIN_HEIGHT}, aber nie größer als der nutzbare Bereich; mittig darin.
+ * {@link #MIN_HEIGHT}, aber nie größer als der nutzbare Bereich; mittig darin. Alle Größen, auch die
+ * Mindestgröße, gelten wie bei JavaFX üblich für das ganze Fenster mit Rahmen und Titelleiste.
  */
 @UtilityClass
 public class MainWindowSizing {
@@ -23,6 +28,8 @@ public class MainWindowSizing {
     static final double MIN_WIDTH = 1024;
     static final double MIN_HEIGHT = 640;
     private static final double SCREEN_SHARE = 0.9;
+    /** So lange nach dem Öffnen wird das Fenster nachkorrigiert, wenn der Fenstermanager es noch ändert. */
+    static final Duration SETTLE_TIME = Duration.ofSeconds(2);
 
     /** Setzt Größe, Mindestgröße und Lage des Hauptfensters; vor {@code show()} aufrufen, danach {@link #keepOnScreen}. */
     public static void apply(Stage stage) {
@@ -37,30 +44,61 @@ public class MainWindowSizing {
     }
 
     /**
-     * Nach {@code show()} aufrufen. Erst dann kennt JavaFX Rahmen und Titelleiste; unter Linux/GTK legt der
-     * Fenstermanager sie unter Umständen zusätzlich um die vorgegebene Größe, und das Fenster ragt unten über
-     * den Bildschirm. Deshalb hier die Mindestgröße um den Rahmen erhöhen (sie gilt für den Inhalt) und das
-     * Fenster in den nutzbaren Bereich verkleinern und schieben. Ein zweites Mal im nächsten Durchlauf des
-     * FX-Threads, falls der Fenstermanager den Rahmen erst verzögert meldet.
+     * Nach {@code show()} aufrufen. Erst dann legt der Fenstermanager Rahmen und Titelleiste um das Fenster;
+     * unter Linux/GTK kommen sie unter Umständen zur vorgegebenen Größe hinzu, und das auch verzögert, sodass
+     * das Fenster unten über den Bildschirm ragt. Deshalb sofort und bei jeder Größen- oder Lageänderung in den
+     * ersten {@link #SETTLE_TIME} das Fenster in den nutzbaren Bereich holen. Danach nicht mehr: Was der
+     * Benutzer selbst verschiebt, bleibt, wie es ist.
      */
     public static void keepOnScreen(Stage stage) {
-        fitIntoScreen(stage);
-        Platform.runLater(() -> fitIntoScreen(stage));
+        keepOnScreen(stage, SETTLE_TIME);
     }
 
+    static void keepOnScreen(Stage stage, Duration settleTime) {
+        fitIntoScreen(stage);
+        long deadline = System.nanoTime() + settleTime.toNanos();
+        boolean[] scheduled = {false};
+        InvalidationListener listener = new InvalidationListener() {
+            @Override
+            public void invalidated(Observable observable) {
+                if (System.nanoTime() > deadline) {
+                    removeFrom(stage, this);
+                    return;
+                }
+                // Mehrere Änderungen (x, y, Breite, Höhe) zu einer Korrektur zusammenfassen
+                if (!scheduled[0]) {
+                    scheduled[0] = true;
+                    Platform.runLater(() -> {
+                        scheduled[0] = false;
+                        fitIntoScreen(stage);
+                    });
+                }
+            }
+        };
+        stage.xProperty().addListener(listener);
+        stage.yProperty().addListener(listener);
+        stage.widthProperty().addListener(listener);
+        stage.heightProperty().addListener(listener);
+    }
+
+    private static void removeFrom(Stage stage, InvalidationListener listener) {
+        stage.xProperty().removeListener(listener);
+        stage.yProperty().removeListener(listener);
+        stage.widthProperty().removeListener(listener);
+        stage.heightProperty().removeListener(listener);
+    }
+
+    /**
+     * Verkleinert und verschiebt das Fenster in den nutzbaren Bereich seines Bildschirms. Ein maximiertes,
+     * minimiertes oder Vollbild-Fenster bleibt unberührt: Seine Grenzen liegen bewusst am oder über dem Rand
+     * (Windows: etwa -8 px), Setzen der Größe höbe den Zustand auf.
+     */
     static void fitIntoScreen(Stage stage) {
-        Scene scene = stage.getScene();
-        if (!stage.isShowing() || scene == null || scene.getWidth() <= 0) {
+        if (!stage.isShowing() || stage.isMaximized() || stage.isFullScreen() || stage.isIconified()) {
             return;
         }
-        Rectangle2D screen = screenOf(stage);
-        double frameWidth = Math.max(0, stage.getWidth() - scene.getWidth());
-        double frameHeight = Math.max(0, stage.getHeight() - scene.getHeight());
-        // Mindestgröße zuerst: Sie kann das Fenster vergrößern, danach wird es in den Bildschirm geschoben
-        stage.setMinWidth(Math.min(MIN_WIDTH + frameWidth, screen.getWidth()));
-        stage.setMinHeight(Math.min(MIN_HEIGHT + frameHeight, screen.getHeight()));
         Rectangle2D window = new Rectangle2D(stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight());
-        Rectangle2D inside = inside(window, screen);
+        Rectangle2D inside = inside(window, screenOf(window));
         if (!inside.equals(window)) {
             stage.setWidth(inside.getWidth());
             stage.setHeight(inside.getHeight());
@@ -78,11 +116,28 @@ public class MainWindowSizing {
         return new Rectangle2D(x, y, width, height);
     }
 
-    /** Nutzbarer Bereich (ohne Taskleiste) des Bildschirms, auf dem das Fenster liegt. */
-    private static Rectangle2D screenOf(Stage stage) {
-        return Screen.getScreensForRectangle(stage.getX(), stage.getY(), Math.max(1, stage.getWidth()),
-                        Math.max(1, stage.getHeight())).stream()
-                .findFirst().orElse(Screen.getPrimary()).getVisualBounds();
+    /** Nutzbarer Bereich (ohne Taskleiste) des Bildschirms, auf dem der größte Teil des Fensters liegt. */
+    private static Rectangle2D screenOf(Rectangle2D window) {
+        List<Screen> screens = Screen.getScreens();
+        int index = largestOverlap(window, screens.stream().map(Screen::getBounds).toList());
+        return (index < 0 ? Screen.getPrimary() : screens.get(index)).getVisualBounds();
+    }
+
+    /** Index des Bildschirms mit der größten Schnittfläche mit dem Fenster, -1 ohne Überschneidung. */
+    static int largestOverlap(Rectangle2D window, List<Rectangle2D> screens) {
+        int best = -1;
+        double bestArea = 0;
+        for (int i = 0; i < screens.size(); i++) {
+            Rectangle2D screen = screens.get(i);
+            double width = Math.min(window.getMaxX(), screen.getMaxX()) - Math.max(window.getMinX(), screen.getMinX());
+            double height = Math.min(window.getMaxY(), screen.getMaxY()) - Math.max(window.getMinY(), screen.getMinY());
+            double area = Math.max(0, width) * Math.max(0, height);
+            if (area > bestArea) {
+                best = i;
+                bestArea = area;
+            }
+        }
+        return best;
     }
 
     /** Fenstergröße (inklusive Rahmen und Titelleiste) und Lage für den nutzbaren Bildschirmbereich. */
