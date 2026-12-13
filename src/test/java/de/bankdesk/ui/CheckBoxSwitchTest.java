@@ -42,4 +42,20 @@ class CheckBoxSwitchTest {
         assertThat(check.isSelected()).isTrue();
         assertThat(mark.getBoundsInParent().getMinX()).isGreaterThan(offX + 10);
     }
+
+    @Test
+    void schieneBehaeltImFokusIhreGroesse(FxRobot robot) {
+        Region box = (Region) check.lookup(".box");
+        robot.interact(() -> check.getParent().requestFocus());
+        WaitForAsyncUtils.waitForFxEvents();
+        double width = box.getWidth();
+        double height = box.getHeight();
+
+        robot.interact(check::requestFocus);
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(check.isFocused()).isTrue();
+        assertThat(box.getWidth()).isEqualTo(width);
+        assertThat(box.getHeight()).isEqualTo(height);
+    }
 }

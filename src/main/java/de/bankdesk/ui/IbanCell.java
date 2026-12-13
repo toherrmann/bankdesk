@@ -28,6 +28,8 @@ class IbanCell<S> extends TableCell<S, String> {
     private final HBox box;
 
     IbanCell(Consumer<String> onCopied) {
+        // eigene Klasse: Ein Label in der Zelle erbt nicht die Textfarbe der Zelle (weiß in markierter Zeile)
+        text.getStyleClass().add("iban-text");
         copyButton.getStyleClass().addAll("secondary", "copy-button");
         copyButton.setTooltip(new Tooltip("IBAN kopieren"));
         copyButton.setFocusTraversable(false);

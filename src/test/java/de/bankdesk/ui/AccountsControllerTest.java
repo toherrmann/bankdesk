@@ -16,6 +16,7 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TablePosition;
 import javafx.scene.control.TableView;
 import javafx.scene.input.Clipboard;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -224,6 +225,18 @@ class AccountsControllerTest {
         assertThat(copied[0]).isEqualTo("DE40123456780000123456");
         assertThat(statusInfo.getMessage().text()).isEqualTo("IBAN kopiert: DE40 1234 5678 0000 1234 56");
         assertThat(openedAccounts).isEmpty();
+    }
+
+    @Test
+    void ibanBleibtInMarkierterZeileDunkel(FxRobot robot) {
+        Label iban = robot.lookup("DE40 1234 5678 0000 1234 56").queryAs(Label.class);
+
+        robot.clickOn("Girokonto");
+        WaitForAsyncUtils.waitForFxEvents();
+
+        // -bd-text aus bankdesk.css, nicht die weiße Schrift markierter Zeilen
+        assertThat(table(robot).isFocused()).isTrue();
+        assertThat(iban.getTextFill()).isEqualTo(Color.web("#1B2430"));
     }
 
     @Test

@@ -120,6 +120,8 @@
 .button.copy-button { -fx-padding: 2 6 2 6; }
 .button.copy-button .ikonli-font-icon { -fx-icon-size: 13; -fx-icon-color: -bd-text-muted; }
 .button.copy-button:hover .ikonli-font-icon { -fx-icon-color: -bd-blue; }
+/* IBAN als eigenes Label in der Zelle: bleibt auch in markierten Zeilen dunkel */
+.table-row-cell .iban-text { -fx-text-fill: -bd-text; }
 
 /* ---------- Checkbox als Schieberegler ----------
    Die Box ist die Schiene, die Markierung der runde Knopf. Der Innenabstand der Schiene schiebt den Knopf:
@@ -127,25 +129,28 @@
 .check-box > .box {
     -fx-background-color: -bd-line;
     -fx-background-radius: 9;
+    /* Rahmen immer 1 px (sonst wächst die Schiene im Fokus); Innenabstand dafür 1 px kleiner */
     -fx-border-color: transparent;
-    -fx-border-width: 0;
-    -fx-padding: 2 16 2 2;
+    -fx-border-width: 1;
+    -fx-border-radius: 9;
+    -fx-padding: 1 15 1 1;
     -fx-cursor: hand;
 }
 .check-box > .box > .mark {
     -fx-background-color: white;
     -fx-shape: "M7,0 A7,7 0 1,1 7,14 A7,7 0 1,1 7,0 Z";
     -fx-scale-shape: true;
+    -fx-background-insets: 0;
     -fx-padding: 7;
 }
 .check-box:selected > .box {
     -fx-background-color: -bd-blue;
-    -fx-padding: 2 2 2 16;
+    -fx-padding: 1 1 1 15;
 }
-.check-box:selected > .box > .mark { -fx-background-color: white; }
+.check-box:selected > .box > .mark { -fx-background-color: white; -fx-background-insets: 0; }
 .check-box:hover > .box { -fx-background-color: -bd-text-muted; }
 .check-box:selected:hover > .box { -fx-background-color: -bd-blue-dark; }
-.check-box:focused > .box { -fx-border-color: -bd-blue-dark; -fx-border-width: 1; -fx-border-radius: 9; }
+.check-box:focused > .box { -fx-border-color: -bd-blue-dark; }
 .check-box:disabled { -fx-opacity: 0.45; }
 
 /* ---------- Tabelle ---------- */

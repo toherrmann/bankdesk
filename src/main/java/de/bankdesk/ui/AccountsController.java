@@ -311,7 +311,6 @@ public class AccountsController {
         return account == null ? null : account.accessId();
     }
 
-    /** Liegt der Knoten in einer Zelle der Kontenplan-Spalte? Dort startet der Doppelklick die Auswahl. */
     /** Doppelklick in der Kontenplan-Spalte (Auswahl) oder auf einen Button (IBAN kopieren) öffnet nichts. */
     private boolean ignoresDoubleClick(Node node) {
         for (Node n = node; n != null; n = n.getParent()) {
