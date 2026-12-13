@@ -68,6 +68,10 @@ public class BankAccessService {
         }
         BankAccess access = id == null ? new BankAccess()
                 : repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
+        if (access.isPsd2()) {
+            // Das Formular kennt nur FinTS-Felder; PSD2-Zugänge werden anders eingerichtet.
+            throw new IllegalStateException("PSD2-Zugänge lassen sich hier nicht bearbeiten.");
+        }
         if (id != null && (!bankCode(form).equals(access.getBankCode())
                 || !trim(form.userId()).equals(access.getUserId()))) {
             // Die gespeicherte PIN gehört zu den alten Zugangsdaten.

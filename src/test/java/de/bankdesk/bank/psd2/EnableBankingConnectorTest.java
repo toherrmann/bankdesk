@@ -225,4 +225,92 @@ class EnableBankingConnectorTest {
         assertThat(aspsps.get(0).maxConsentValidity()).hasDays(90);
         assertThat(aspsps.get(1).maxConsentValidity()).isNull();
     }
+
+    @Test
+    void kontoOhneIbanWirdUebersprungen() {
+        respond("GET /sessions/sess-1", "{\"status\":\"AUTHORIZED\",\"accounts\":[\"uid-0\",\"uid-1\"]}");
+        respond("GET /accounts/uid-0/details", "{\"account_id\":{\"other\":{\"identification\":\"4711\"}}}");
+        authorizedSession();
+        respond("GET /sessions/sess-1", "{\"status\":\"AUTHORIZED\",\"accounts\":[\"uid-0\",\"uid-1\"]}");
+        respond("GET /accounts/uid-1/transactions", "{\"transactions\":[]}");
+
+        SyncResult result = connector.synchronize(credentials(), "sess-1", SyncRequest.withBookings(Map.of()));
+
+        assertThat(result.accounts()).extracting(AccountData::iban).containsExactly(IBAN);
+        assertThat(result.warnings()).anyMatch(w -> w.contains("ohne IBAN"));
+    }
+
+    @Test
+    void ohneSollHabenBleibtDasVorzeichenUndVormerkungOhneBuchungstag() {
+        authorizedSession();
+        respond("GET /accounts/uid-1/transactions", """
+                {"transactions":[
+                  {"status":"BOOK","booking_date":"2026-12-02","transaction_amount":{"amount":"-50.00","currency":"EUR"},
+                   "creditor":{"name":"Laden"}},
+                  {"status":"PDNG","credit_debit_indicator":"DBIT","transaction_date":"2026-12-12",
+                   "value_date":"2026-12-14","transaction_amount":{"amount":"5.00","currency":"EUR"}}]}""");
+
+        AccountData account = connector.synchronize(credentials(), "sess-1",
+                SyncRequest.withBookings(Map.of(IBAN, LocalDate.of(2026, 12, 1)))).accounts().getFirst();
+
+        assertThat(account.bookings()).singleElement().satisfies(b -> {
+            assertThat(b.amount()).isEqualByComparingTo("-50.00");
+            assertThat(b.counterpartyName()).isEqualTo("Laden");
+        });
+        assertThat(account.pendingBookings()).singleElement()
+                .satisfies(p -> assertThat(p.bookingDate()).isEqualTo(LocalDate.of(2026, 12, 12)));
+    }
+
+    @Test
+    void unlesbarerUmsatzWirdUebersprungen() {
+        authorizedSession();
+        respond("GET /accounts/uid-1/transactions", """
+                {"transactions":[
+                  {"status":"BOOK","credit_debit_indicator":"CRDT","booking_date":"2026-12-02",
+                   "transaction_amount":{"currency":"EUR"}},
+                  {"status":"BOOK","credit_debit_indicator":"CRDT","booking_date":"2026-12-03T00:00:00",
+                   "transaction_amount":{"amount":"3.00","currency":"EUR"}}]}""");
+
+        SyncResult result = connector.synchronize(credentials(), "sess-1",
+                SyncRequest.withBookings(Map.of(IBAN, LocalDate.of(2026, 12, 1))));
+
+        assertThat(result.accounts().getFirst().bookings()).singleElement()
+                .satisfies(b -> assertThat(b.bookingDate()).isEqualTo(LocalDate.of(2026, 12, 3)));
+        assertThat(result.warnings()).anyMatch(w -> w.contains("1 Umsätze"));
+    }
+
+    @Test
+    void abgelehntesJwtVerwirftDieFreigabeNicht() {
+        responses.put("GET /sessions/sess-1", new HttpSender.Response(401, "{\"error\":\"UNAUTHORIZED\"}"));
+
+        assertThatThrownBy(() -> connector.synchronize(credentials(), "sess-1", SyncRequest.accountsAndBalances()))
+                .isInstanceOf(IllegalStateException.class)
+                .isNotInstanceOf(ConsentRequiredException.class)
+                .hasMessageContaining("Schlüssel");
+    }
+
+    @Test
+    void sitzungsfehlerBeimKontoVerlangtNeueFreigabe() {
+        authorizedSession();
+        responses.put("GET /accounts/uid-1/details",
+                new HttpSender.Response(401, "{\"error\":\"EXPIRED_SESSION\"}"));
+
+        assertThatThrownBy(() -> connector.synchronize(credentials(), "sess-1", SyncRequest.accountsAndBalances()))
+                .isInstanceOf(ConsentRequiredException.class);
+    }
+
+    @Test
+    void abgelehnterVollerZeitraumWirdMitKuerzeremWiederholt() {
+        authorizedSession();
+        responses.put("GET /accounts/uid-1/transactions?date_from=2024-12-13",
+                new HttpSender.Response(422, "{\"error\":\"WRONG_TRANSACTIONS_PERIOD\"}"));
+        respond("GET /accounts/uid-1/transactions?date_from=2026-09-14", """
+                {"transactions":[{"status":"BOOK","credit_debit_indicator":"CRDT","booking_date":"2026-10-01",
+                  "transaction_amount":{"amount":"1.00","currency":"EUR"}}]}""");
+
+        SyncResult result = connector.synchronize(credentials(), "sess-1", SyncRequest.withBookings(Map.of()));
+
+        assertThat(result.accounts().getFirst().bookings()).hasSize(1);
+        assertThat(result.warnings()).isEmpty();
+    }
 }

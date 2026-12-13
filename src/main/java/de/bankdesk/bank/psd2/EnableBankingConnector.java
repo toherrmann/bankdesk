@@ -36,7 +36,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.Period;
-import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -71,6 +70,12 @@ public class EnableBankingConnector implements Psd2Connector {
      * PSD2 schreibt ohne starke Authentifizierung nur 90 Tage vor, viele Banken liefern mehr.
      */
     static final Period FULL_HISTORY = Period.ofYears(2);
+
+    /**
+     * Ersatz-Zeitraum, wenn die Bank {@link #FULL_HISTORY} ablehnt. UNGEPRÜFT: mit welchem Statuscode Banken einen zu
+     * langen Zeitraum ablehnen; versucht wird es bei jedem Fehler außer Sitzungsfehlern.
+     */
+    static final Period FALLBACK_HISTORY = Period.ofDays(90);
 
     private final HttpSender http;
     private final Clock clock;
@@ -130,7 +135,10 @@ public class EnableBankingConnector implements Psd2Connector {
         List<String> warnings = new ArrayList<>();
         for (JsonNode uidNode : session.path("accounts")) {
             String uid = uidNode.asString();
-            accounts.add(account(credentials, uid, request, warnings));
+            AccountData account = account(credentials, uid, request, warnings);
+            if (account != null) {
+                accounts.add(account);
+            }
         }
         return new SyncResult(accounts, warnings, null);
     }
@@ -152,10 +160,10 @@ public class EnableBankingConnector implements Psd2Connector {
         try {
             session = get(credentials, "/sessions/" + encode(sessionId));
         } catch (ApiException e) {
-            if (e.status == 401 || e.status == 403 || e.status == 404 || e.isSessionError()) {
+            if (e.status == 404 || e.isSessionError()) {
                 throw new ConsentRequiredException("Die Freigabe für die Bank ist abgelaufen oder ungültig.");
             }
-            throw e;
+            throw unauthorized(e);
         }
         String status = session.path("status").asString();
         if (!"AUTHORIZED".equals(status)) {
@@ -167,21 +175,30 @@ public class EnableBankingConnector implements Psd2Connector {
 
     private AccountData account(Psd2Credentials credentials, String uid, SyncRequest request, List<String> warnings) {
         String path = "/accounts/" + encode(uid);
-        JsonNode details = get(credentials, path + "/details");
+        JsonNode details = accountGet(credentials, path + "/details");
         String iban = details.path("account_id").path("iban").asString(null);
+        if (iban == null || iban.isBlank()) {
+            // Konten werden über die IBAN wiedererkannt; ohne sie (z. B. Kreditkarte) lässt sich nichts speichern.
+            warnings.add("Ein Konto ohne IBAN wurde übersprungen.");
+            return null;
+        }
         String currency = details.path("currency").asString(null);
         // UNGEPRÜFT: "name" ist laut API der Kontoinhaber, "details" die Kontobezeichnung, "product" das Produkt.
         String product = details.path("product").asString(null);
         String name = details.path("details").asString(product);
         String owner = details.path("name").asString(null);
-        String label = iban == null ? "Konto" : iban;
+        String label = iban;
 
         BalanceData balance = null;
         if (request.balances()) {
             try {
-                balance = balance(get(credentials, path + "/balances"));
+                balance = balance(accountGet(credentials, path + "/balances"));
             } catch (ApiException e) {
                 warnings.add("Saldo für " + label + " konnte nicht abgerufen werden (" + e.getMessage() + ").");
+            } catch (ConsentRequiredException | Unauthorized e) {
+                throw e;
+            } catch (RuntimeException e) {
+                warnings.add("Saldo für " + label + " war unlesbar (" + e.getClass().getSimpleName() + ").");
             }
         }
         List<BookingData> booked = null;
@@ -191,13 +208,21 @@ public class EnableBankingConnector implements Psd2Connector {
                 List<JsonNode> transactions = transactions(credentials, path, request.sinceFor(iban));
                 booked = new ArrayList<>();
                 pending = new ArrayList<>();
+                int unreadable = 0;
                 for (JsonNode transaction : transactions) {
                     String status = transaction.path("status").asString("BOOK");
-                    if ("BOOK".equals(status)) {
-                        booked.add(booking(transaction));
-                    } else if ("PDNG".equals(status)) {
-                        pending.add(booking(transaction));
+                    try {
+                        if ("BOOK".equals(status)) {
+                            booked.add(booking(transaction));
+                        } else if ("PDNG".equals(status)) {
+                            pending.add(booking(transaction));
+                        }
+                    } catch (RuntimeException e) {
+                        unreadable++;
                     }
+                }
+                if (unreadable > 0) {
+                    warnings.add(unreadable + " Umsätze für " + label + " waren unlesbar und wurden übersprungen.");
                 }
             } catch (ApiException e) {
                 warnings.add("Umsätze für " + label + " konnten nicht abgerufen werden (" + e.getMessage() + ").");
@@ -208,7 +233,20 @@ public class EnableBankingConnector implements Psd2Connector {
     }
 
     private List<JsonNode> transactions(Psd2Credentials credentials, String accountPath, LocalDate since) {
-        LocalDate from = since != null ? since : LocalDate.now(clock).minus(FULL_HISTORY);
+        if (since != null) {
+            return transactionsFrom(credentials, accountPath, since);
+        }
+        LocalDate today = LocalDate.now(clock);
+        try {
+            return transactionsFrom(credentials, accountPath, today.minus(FULL_HISTORY));
+        } catch (ApiException e) {
+            log.info("Enable Banking: voller Zeitraum abgelehnt (HTTP {}), versuche {} Tage.", e.status,
+                    FALLBACK_HISTORY.getDays());
+            return transactionsFrom(credentials, accountPath, today.minus(FALLBACK_HISTORY));
+        }
+    }
+
+    private List<JsonNode> transactionsFrom(Psd2Credentials credentials, String accountPath, LocalDate from) {
         List<JsonNode> all = new ArrayList<>();
         String continuation = null;
         do {
@@ -216,7 +254,7 @@ public class EnableBankingConnector implements Psd2Connector {
             if (continuation != null) {
                 path += "&continuation_key=" + encode(continuation);
             }
-            JsonNode response = get(credentials, path);
+            JsonNode response = accountGet(credentials, path);
             response.path("transactions").forEach(all::add);
             String key = response.path("continuation_key").asString(null);
             continuation = key == null || key.isEmpty() ? null : key;
@@ -224,7 +262,7 @@ public class EnableBankingConnector implements Psd2Connector {
         return all;
     }
 
-    static BalanceData balance(JsonNode response) {
+    BalanceData balance(JsonNode response) {
         Map<String, JsonNode> byType = new java.util.HashMap<>();
         for (JsonNode balance : response.path("balances")) {
             byType.putIfAbsent(balance.path("balance_type").asString(), balance);
@@ -236,8 +274,8 @@ public class EnableBankingConnector implements Psd2Connector {
         }
         JsonNode amount = chosen.path("balance_amount");
         LocalDateTime timestamp = timestamp(chosen.path("last_change_date_time"));
-        if (timestamp == null && chosen.path("reference_date").isString()) {
-            timestamp = LocalDate.parse(chosen.path("reference_date").asString()).atStartOfDay();
+        if (timestamp == null) {
+            timestamp = timestamp(chosen.path("reference_date"));
         }
         return new BalanceData(new BigDecimal(amount.path("amount").asString()), amount.path("currency").asString(null),
                 timestamp);
@@ -245,21 +283,35 @@ public class EnableBankingConnector implements Psd2Connector {
 
     /**
      * Ein Umsatz. UNGEPRÜFT gegen die ING: Vorzeichen über {@code credit_debit_indicator} (Beträge kommen ohne
-     * Vorzeichen), Gegenpartei bei Ausgängen der Empfänger ({@code creditor}), sonst der Auftraggeber
-     * ({@code debtor}); {@code entry_reference} als Bankreferenz.
+     * Vorzeichen; fehlt die Angabe, bleibt das Vorzeichen der Bank), Gegenpartei bei Ausgängen der Empfänger
+     * ({@code creditor}), sonst der Auftraggeber ({@code debtor}); {@code entry_reference} als Bankreferenz.
+     * Buchungstag ersatzweise aus {@code transaction_date} bzw. {@code value_date} (Vormerkungen haben oft keinen).
      */
     static BookingData booking(JsonNode transaction) {
-        boolean debit = "DBIT".equals(transaction.path("credit_debit_indicator").asString());
+        String indicator = transaction.path("credit_debit_indicator").asString("");
         JsonNode amountNode = transaction.path("transaction_amount");
-        BigDecimal amount = new BigDecimal(amountNode.path("amount").asString()).abs();
+        BigDecimal signed = new BigDecimal(amountNode.path("amount").asString());
+        BigDecimal amount = switch (indicator) {
+            case "DBIT" -> signed.abs().negate();
+            case "CRDT" -> signed.abs();
+            default -> signed;
+        };
+        boolean debit = amount.signum() < 0;
         JsonNode party = transaction.path(debit ? "creditor" : "debtor");
         JsonNode partyAccount = transaction.path(debit ? "creditor_account" : "debtor_account");
         List<String> lines = new ArrayList<>();
         transaction.path("remittance_information").forEach(line -> lines.add(line.asString()));
+        LocalDate bookingDate = date(transaction.path("booking_date"));
+        if (bookingDate == null) {
+            bookingDate = date(transaction.path("transaction_date"));
+        }
+        if (bookingDate == null) {
+            bookingDate = date(transaction.path("value_date"));
+        }
         return new BookingData(
-                date(transaction.path("booking_date")),
+                bookingDate,
                 date(transaction.path("value_date")),
-                debit ? amount.negate() : amount,
+                amount,
                 amountNode.path("currency").asString(null),
                 party.path("name").asString(null),
                 partyAccount.path("iban").asString(null),
@@ -268,19 +320,51 @@ public class EnableBankingConnector implements Psd2Connector {
                 lines.isEmpty() ? null : lines);
     }
 
+    /** Datum; ein angehängter Zeitanteil ("2026-12-12T00:00:00") wird ignoriert. */
     private static LocalDate date(JsonNode node) {
-        return node.isString() && !node.asString().isEmpty() ? LocalDate.parse(node.asString()) : null;
+        if (!node.isString() || node.asString().length() < 10) {
+            return null;
+        }
+        return LocalDate.parse(node.asString().substring(0, 10));
     }
 
-    private static LocalDateTime timestamp(JsonNode node) {
+    /** Zeitpunkt mit oder ohne Zone, oder nur ein Datum; umgerechnet in die Zone der {@link Clock}. */
+    private LocalDateTime timestamp(JsonNode node) {
         if (!node.isString() || node.asString().isEmpty()) {
             return null;
         }
+        String value = node.asString();
         try {
-            return OffsetDateTime.parse(node.asString()).atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+            return OffsetDateTime.parse(value).atZoneSameInstant(clock.getZone()).toLocalDateTime();
         } catch (DateTimeParseException e) {
-            return LocalDateTime.parse(node.asString());
+            if (value.length() == 10) {
+                return LocalDate.parse(value).atStartOfDay();
+            }
+            return LocalDateTime.parse(value);
         }
+    }
+
+    /** GET auf ein Konto: Sitzungsfehler (Freigabe mitten im Abruf abgelaufen) verlangen eine neue Freigabe. */
+    private JsonNode accountGet(Psd2Credentials credentials, String path) {
+        try {
+            return get(credentials, path);
+        } catch (ApiException e) {
+            if (e.isSessionError()) {
+                throw new ConsentRequiredException("Die Freigabe für die Bank ist abgelaufen oder ungültig.");
+            }
+            throw unauthorized(e);
+        }
+    }
+
+    /**
+     * 401 ohne Sitzungsfehler: Enable Banking lehnt das JWT ab (falsche Application-ID oder falscher Schlüssel,
+     * Systemuhr falsch). Die Freigabe bleibt gültig, die Session wird deshalb nicht verworfen.
+     */
+    private static RuntimeException unauthorized(ApiException e) {
+        if (e.status != 401) {
+            return e;
+        }
+        return new Unauthorized(e);
     }
 
     // ---- HTTP und JWT ----------------------------------------------------------------------------
@@ -361,6 +445,15 @@ public class EnableBankingConnector implements Psd2Connector {
 
     private static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
+    /** Enable Banking lehnt das JWT ab; bricht den ganzen Abruf ab, die Session bleibt. */
+    static final class Unauthorized extends IllegalStateException {
+
+        Unauthorized(ApiException cause) {
+            super("Enable Banking lehnt die Anmeldung ab. Bitte Application-ID, Schlüssel und Systemuhr prüfen ("
+                    + cause.getMessage() + ").", cause);
+        }
     }
 
     /** Fehlerantwort der API; die Meldung enthält nur Statuscode und Fehlercode. */

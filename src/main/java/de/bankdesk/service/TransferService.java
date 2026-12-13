@@ -77,7 +77,8 @@ public class TransferService {
         AccountView view = account == null ? null : AccountView.of(account);
         if (account == null) {
             errors.add("Bitte ein Auftraggeberkonto wählen.");
-        } else if (!view.allows(BankJobs.TRANSFER)) {
+        } else if (account.getBankAccess().isPsd2() || !view.allows(BankJobs.TRANSFER)) {
+            // PSD2-Zugänge (Enable Banking) können nur abrufen.
             errors.add(NO_TRANSFER);
         } else if (form.instant() && !view.allows(BankJobs.INSTANT_TRANSFER)) {
             errors.add("Für dieses Konto erlaubt die Bank keine Echtzeitüberweisung.");
@@ -150,6 +151,9 @@ public class TransferService {
             Account account = tx.execute(s -> accountRepository.findWithBankAccessById(preview.accountId())
                     .orElseThrow(() -> new IllegalArgumentException("Konto nicht gefunden.")));
             BankAccess access = account.getBankAccess();
+            if (access.isPsd2()) {
+                throw new IllegalStateException(NO_TRANSFER);
+            }
             // Vor dem Protokolleintrag: ohne PIN wird nichts versucht.
             pin = pins.resolve(access, entry);
             long transferId = tx.execute(s -> createDraft(account, preview));
