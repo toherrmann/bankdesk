@@ -15,6 +15,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TablePosition;
 import javafx.scene.control.TableView;
+import javafx.scene.input.Clipboard;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,6 +53,7 @@ class AccountsControllerTest {
     private final AccountService accountService = mock(AccountService.class);
     private final ChartOfAccountsService chartService = mock(ChartOfAccountsService.class);
     private final BankActions actions = mock(BankActions.class);
+    private final StatusInfo statusInfo = new StatusInfo();
     private final ReadOnlyBooleanWrapper running = new ReadOnlyBooleanWrapper(false);
     private final AtomicInteger dataChanged = new AtomicInteger();
     private final List<Long> openedAccounts = new ArrayList<>();
@@ -88,7 +90,7 @@ class AccountsControllerTest {
         when(chartService.charts()).thenReturn(List.of(new ChartOfAccountsView(5L, "SKR03", 2)));
 
         controller = FxTestSupport.show(stage, "/fxml/accounts.fxml",
-                new AccountsController(accessService, accountService, chartService, actions));
+                new AccountsController(accessService, accountService, chartService, actions, statusInfo));
         controller.setOnOpenAccount(openedAccounts::add);
         controller.setOnDataChanged(dataChanged::incrementAndGet);
     }
@@ -208,6 +210,34 @@ class AccountsControllerTest {
         WaitForAsyncUtils.waitForFxEvents();
 
         assertThat(openedAccounts).containsExactly(7L, 9L);
+    }
+
+    @Test
+    void ibanWirdOhneLeerzeichenKopiert(FxRobot robot) {
+        robot.interact(() -> Clipboard.getSystemClipboard().clear());
+
+        robot.clickOn(copyButtonOf(robot, "DE40 1234 5678 0000 1234 56"));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        String[] copied = new String[1];
+        robot.interact(() -> copied[0] = Clipboard.getSystemClipboard().getString());
+        assertThat(copied[0]).isEqualTo("DE40123456780000123456");
+        assertThat(statusInfo.getMessage().text()).isEqualTo("IBAN kopiert: DE40 1234 5678 0000 1234 56");
+        assertThat(openedAccounts).isEmpty();
+    }
+
+    @Test
+    void doppelklickAufKopierenOeffnetKeinKonto(FxRobot robot) {
+        robot.doubleClickOn(copyButtonOf(robot, "DE02 1203 0000 0000 2020 51"));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(openedAccounts).isEmpty();
+    }
+
+    /** Der Kopier-Button in der Zelle mit dieser (formatierten) IBAN. */
+    private static Button copyButtonOf(FxRobot robot, String formattedIban) {
+        Label label = robot.lookup(formattedIban).queryAs(Label.class);
+        return robot.from(label.getParent()).lookup(".copy-button").queryAs(Button.class);
     }
 
     @Test

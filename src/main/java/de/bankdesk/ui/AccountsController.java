@@ -73,6 +73,7 @@ public class AccountsController {
     private final AccountService accountService;
     private final ChartOfAccountsService chartService;
     private final BankActions actions;
+    private final StatusInfo statusInfo;
 
     private final ObservableList<AccountView> accounts = FXCollections.observableArrayList();
     private final ObservableList<ChartChoice> chartChoices = FXCollections.observableArrayList();
@@ -100,11 +101,12 @@ public class AccountsController {
     @FXML private TableColumn<AccountView, ChartChoice> chartColumn;
 
     public AccountsController(BankAccessService accessService, AccountService accountService,
-                              ChartOfAccountsService chartService, BankActions actions) {
+                              ChartOfAccountsService chartService, BankActions actions, StatusInfo statusInfo) {
         this.accessService = accessService;
         this.accountService = accountService;
         this.chartService = chartService;
         this.actions = actions;
+        this.statusInfo = statusInfo;
     }
 
     /** "Umsätze anzeigen" bzw. Doppelklick auf ein Konto: öffnet die Umsatzansicht. */
@@ -121,7 +123,8 @@ public class AccountsController {
     private void initialize() {
         accessColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().accessName()));
         nameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().displayName()));
-        ibanColumn.setCellValueFactory(c -> new SimpleStringProperty(Ibans.format(c.getValue().iban())));
+        ibanColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().iban()));
+        ibanColumn.setCellFactory(c -> new IbanCell<>(iban -> statusInfo.show("IBAN kopiert", Ibans.format(iban))));
         balanceColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().balance()));
         balanceColumn.setCellFactory(c -> new AmountCell<>(AccountView::currency));
         timestampColumn.setCellValueFactory(c -> new SimpleStringProperty(
@@ -144,7 +147,7 @@ public class AccountsController {
             row.contextMenuProperty().bind(Bindings.when(row.emptyProperty())
                     .then((ContextMenu) null).otherwise(menu));
             row.setOnMouseClicked(e -> {
-                if (e.getClickCount() == 2 && !row.isEmpty() && !inChartColumn(e.getPickResult().getIntersectedNode())) {
+                if (e.getClickCount() == 2 && !row.isEmpty() && !ignoresDoubleClick(e.getPickResult().getIntersectedNode())) {
                     onOpenAccount.accept(row.getItem().id());
                 }
             });
@@ -309,8 +312,12 @@ public class AccountsController {
     }
 
     /** Liegt der Knoten in einer Zelle der Kontenplan-Spalte? Dort startet der Doppelklick die Auswahl. */
-    private boolean inChartColumn(Node node) {
+    /** Doppelklick in der Kontenplan-Spalte (Auswahl) oder auf einen Button (IBAN kopieren) öffnet nichts. */
+    private boolean ignoresDoubleClick(Node node) {
         for (Node n = node; n != null; n = n.getParent()) {
+            if (n instanceof Button) {
+                return true;
+            }
             if (n instanceof TableCell<?, ?> cell) {
                 return cell.getTableColumn() == chartColumn;
             }
