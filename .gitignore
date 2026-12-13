@@ -12,6 +12,7 @@ data/
 *.passport
 *.env
 *-local.*
+*-lokal.*
 application-local.properties
 log/
 
