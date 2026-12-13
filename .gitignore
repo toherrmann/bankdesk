@@ -11,6 +11,7 @@ data/
 *.trace.db
 *.passport
 *.env
+*-local.*
 application-local.properties
 log/
 
