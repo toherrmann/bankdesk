@@ -64,13 +64,46 @@ class MainWindowSizingStageTest {
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
         open(Duration.ofMinutes(1));
 
-        // wie unter GTK: Rahmen kommt verzögert dazu, das Fenster wird höher und rutscht über den Rand
-        robot.interact(() -> {
-            stage.setY(screen.getMaxY() - stage.getHeight() / 2);
-            stage.setHeight(screen.getHeight() + 100);
-        });
+        // wie unter GTK: Rahmen kommt verzögert dazu, das Fenster rutscht über den Rand. Höher als der
+        // Bildschirm geht hier nicht: Ein solches Fenster kann die Headless-Plattform nicht zeichnen.
+        robot.interact(() -> stage.setY(screen.getMaxY() - stage.getHeight() / 2));
         WaitForAsyncUtils.waitForFxEvents();
 
+        assertInside(screen);
+    }
+
+    @Test
+    void hoechstensZweiKorrekturenNachDemOeffnen() {
+        Rectangle2D screen = Screen.getPrimary().getVisualBounds();
+        open(Duration.ofMinutes(1));
+        for (int i = 0; i < MainWindowSizing.MAX_CORRECTIONS; i++) {
+            robot.interact(() -> stage.setY(screen.getMaxY() - stage.getHeight() / 2));
+            WaitForAsyncUtils.waitForFxEvents();
+            assertInside(screen);
+        }
+
+        // Fenstermanager setzt erneut eine andere Lage: kein Hin und Her, das Fenster bleibt dort
+        double movedY = screen.getMaxY() - stage.getHeight() / 2;
+        robot.interact(() -> stage.setY(movedY));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(stage.getY()).isEqualTo(movedY);
+    }
+
+    @Test
+    void mindestgroesseWirdAufDenBildschirmBegrenzt() {
+        Rectangle2D screen = Screen.getPrimary().getVisualBounds();
+        open(Duration.ofMillis(50));
+
+        // in einem Durchlauf, damit das vergrößerte Fenster nie gezeichnet wird
+        robot.interact(() -> {
+            stage.setMinWidth(5000);
+            stage.setMinHeight(5000);
+            MainWindowSizing.fitIntoScreen(stage);
+        });
+
+        assertThat(stage.getMinWidth()).isEqualTo(MainWindowSizing.minimumFor(screen).getWidth());
+        assertThat(stage.getMinHeight()).isEqualTo(MainWindowSizing.minimumFor(screen).getHeight());
         assertInside(screen);
     }
 

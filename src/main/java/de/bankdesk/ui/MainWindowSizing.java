@@ -3,6 +3,7 @@ package de.bankdesk.ui;
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
 import javafx.beans.Observable;
+import javafx.geometry.Dimension2D;
 import javafx.geometry.Rectangle2D;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
@@ -30,13 +31,16 @@ public class MainWindowSizing {
     private static final double SCREEN_SHARE = 0.9;
     /** So lange nach dem Öffnen wird das Fenster nachkorrigiert, wenn der Fenstermanager es noch ändert. */
     static final Duration SETTLE_TIME = Duration.ofSeconds(2);
+    /** Höchstens so viele Korrekturen nach dem Öffnen: sofort und einmal für einen verzögerten Rahmen. */
+    static final int MAX_CORRECTIONS = 2;
 
     /** Setzt Größe, Mindestgröße und Lage des Hauptfensters; vor {@code show()} aufrufen, danach {@link #keepOnScreen}. */
     public static void apply(Stage stage) {
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
         Rectangle2D window = fit(screen);
-        stage.setMinWidth(Math.min(MIN_WIDTH, screen.getWidth()));
-        stage.setMinHeight(Math.min(MIN_HEIGHT, screen.getHeight()));
+        Dimension2D minimum = minimumFor(screen);
+        stage.setMinWidth(minimum.getWidth());
+        stage.setMinHeight(minimum.getHeight());
         stage.setWidth(window.getWidth());
         stage.setHeight(window.getHeight());
         stage.setX(window.getMinX());
@@ -46,16 +50,20 @@ public class MainWindowSizing {
     /**
      * Nach {@code show()} aufrufen. Erst dann legt der Fenstermanager Rahmen und Titelleiste um das Fenster;
      * unter Linux/GTK kommen sie unter Umständen zur vorgegebenen Größe hinzu, und das auch verzögert, sodass
-     * das Fenster unten über den Bildschirm ragt. Deshalb sofort und bei jeder Größen- oder Lageänderung in den
-     * ersten {@link #SETTLE_TIME} das Fenster in den nutzbaren Bereich holen. Danach nicht mehr: Was der
-     * Benutzer selbst verschiebt, bleibt, wie es ist.
+     * das Fenster unten über den Bildschirm ragt. Deshalb sofort und nach einer Größen- oder Lageänderung in den
+     * ersten {@link #SETTLE_TIME} das Fenster in den nutzbaren Bereich holen, insgesamt aber höchstens
+     * {@link #MAX_CORRECTIONS}-mal (sofort und einmal für einen verzögerten Rahmen), damit es kein Hin und Her
+     * mit dem Fenstermanager gibt. Danach nicht mehr: Was der Benutzer selbst verschiebt, bleibt, wie es ist.
      */
     public static void keepOnScreen(Stage stage) {
         keepOnScreen(stage, SETTLE_TIME);
     }
 
     static void keepOnScreen(Stage stage, Duration settleTime) {
-        fitIntoScreen(stage);
+        int[] corrections = {fitIntoScreen(stage) ? 1 : 0};
+        if (corrections[0] >= MAX_CORRECTIONS) {
+            return;
+        }
         long deadline = System.nanoTime() + settleTime.toNanos();
         boolean[] scheduled = {false};
         InvalidationListener listener = new InvalidationListener() {
@@ -65,12 +73,21 @@ public class MainWindowSizing {
                     removeFrom(stage, this);
                     return;
                 }
-                // Mehrere Änderungen (x, y, Breite, Höhe) zu einer Korrektur zusammenfassen
+                // Mehrere Änderungen (x, y, Breite, Höhe) zu einer Korrektur zusammenfassen. Auch die eigene
+                // Korrektur löst den Listener aus; deshalb wird das Zählen in der Korrektur geprüft, nicht hier.
                 if (!scheduled[0]) {
                     scheduled[0] = true;
                     Platform.runLater(() -> {
                         scheduled[0] = false;
-                        fitIntoScreen(stage);
+                        if (corrections[0] >= MAX_CORRECTIONS) {
+                            return;
+                        }
+                        if (fitIntoScreen(stage)) {
+                            corrections[0]++;
+                        }
+                        if (corrections[0] >= MAX_CORRECTIONS) {
+                            removeFrom(stage, this);
+                        }
                     });
                 }
             }
@@ -91,20 +108,47 @@ public class MainWindowSizing {
     /**
      * Verkleinert und verschiebt das Fenster in den nutzbaren Bereich seines Bildschirms. Ein maximiertes,
      * minimiertes oder Vollbild-Fenster bleibt unberührt: Seine Grenzen liegen bewusst am oder über dem Rand
-     * (Windows: etwa -8 px), Setzen der Größe höbe den Zustand auf.
+     * (Windows: etwa -8 px), Setzen der Größe höbe den Zustand auf. Die Mindestgröße wird vorher auf den
+     * Bildschirm begrenzt, auf dem das Fenster liegt; sonst könnte es auf einem kleinen Zweitbildschirm nicht
+     * weit genug schrumpfen ({@link #apply} kennt nur den Hauptbildschirm). Abweichungen unter einem Pixel
+     * (Bruchteile bei HiDPI-Skalierung) gelten nicht als Korrektur.
+     *
+     * @return ob das Fenster verändert wurde
      */
-    static void fitIntoScreen(Stage stage) {
+    static boolean fitIntoScreen(Stage stage) {
         if (!stage.isShowing() || stage.isMaximized() || stage.isFullScreen() || stage.isIconified()) {
-            return;
+            return false;
         }
-        Rectangle2D window = new Rectangle2D(stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight());
-        Rectangle2D inside = inside(window, screenOf(window));
-        if (!inside.equals(window)) {
-            stage.setWidth(inside.getWidth());
-            stage.setHeight(inside.getHeight());
-            stage.setX(inside.getMinX());
-            stage.setY(inside.getMinY());
+        Rectangle2D screen = screenOf(boundsOf(stage));
+        Dimension2D minimum = minimumFor(screen);
+        stage.setMinWidth(minimum.getWidth());
+        stage.setMinHeight(minimum.getHeight());
+        // Erst danach lesen: Eine höhere Mindestgröße vergrößert das Fenster sofort.
+        Rectangle2D window = boundsOf(stage);
+        Rectangle2D inside = inside(window, screen);
+        if (nearlyEqual(inside, window)) {
+            return false;
         }
+        stage.setWidth(inside.getWidth());
+        stage.setHeight(inside.getHeight());
+        stage.setX(inside.getMinX());
+        stage.setY(inside.getMinY());
+        return true;
+    }
+
+    private static Rectangle2D boundsOf(Stage stage) {
+        return new Rectangle2D(stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight());
+    }
+
+    /** Gleich bis auf weniger als einen Pixel in Lage und Größe. */
+    static boolean nearlyEqual(Rectangle2D a, Rectangle2D b) {
+        return Math.abs(a.getMinX() - b.getMinX()) < 1 && Math.abs(a.getMinY() - b.getMinY()) < 1
+                && Math.abs(a.getWidth() - b.getWidth()) < 1 && Math.abs(a.getHeight() - b.getHeight()) < 1;
+    }
+
+    /** Mindestgröße des Fensters: {@link #MIN_WIDTH} × {@link #MIN_HEIGHT}, höchstens der Bildschirmbereich. */
+    static Dimension2D minimumFor(Rectangle2D screen) {
+        return new Dimension2D(Math.min(MIN_WIDTH, screen.getWidth()), Math.min(MIN_HEIGHT, screen.getHeight()));
     }
 
     /** Fenster höchstens so groß wie der Bildschirmbereich und so verschoben, dass es ganz darin liegt. */
