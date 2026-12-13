@@ -8,6 +8,9 @@ import de.bankdesk.bank.SyncResult;
 import de.bankdesk.bank.SyncResult.AccountData;
 import de.bankdesk.bank.SyncResult.BookingData;
 import de.bankdesk.bank.WrongPinException;
+import de.bankdesk.bank.psd2.ConsentRequiredException;
+import de.bankdesk.bank.psd2.Psd2Connector;
+import de.bankdesk.bank.psd2.Psd2Credentials;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.BookingEntry;
@@ -40,6 +43,8 @@ import java.util.Set;
  *
  * <p>Der Bankaufruf kann Minuten dauern (TAN). Er läuft deshalb außerhalb einer Datenbank-
  * Transaktion; gelesen und gespeichert wird jeweils in einer eigenen, kurzen Transaktion.
+ *
+ * <p>PSD2-Zugänge (Enable Banking) laufen ohne PIN über den {@link Psd2Connector} und werden genauso gespeichert.
  */
 @Slf4j
 @Service
@@ -50,6 +55,8 @@ public class AccountSyncService {
     private final BookingRepository bookingRepository;
     private final BankConnector connector;
     private final PinService pins;
+    private final Psd2Connector psd2;
+    private final Psd2KeyStore psd2Keys;
     private final PendingBookingService pendingBookings;
     private final ImportFilterChain importFilters;
     private final TransactionTemplate tx;
@@ -57,13 +64,15 @@ public class AccountSyncService {
 
     public AccountSyncService(BankAccessRepository accessRepository, AccountRepository accountRepository,
                               BookingRepository bookingRepository, BankConnector connector, PinService pins,
-                              PendingBookingService pendingBookings, ImportFilterChain importFilters,
+                              Psd2Connector psd2, Psd2KeyStore psd2Keys, PendingBookingService pendingBookings, ImportFilterChain importFilters,
                               PlatformTransactionManager transactionManager, Clock clock) {
         this.accessRepository = accessRepository;
         this.accountRepository = accountRepository;
         this.bookingRepository = bookingRepository;
         this.connector = connector;
         this.pins = pins;
+        this.psd2 = psd2;
+        this.psd2Keys = psd2Keys;
         this.pendingBookings = pendingBookings;
         this.importFilters = importFilters;
         this.tx = new TransactionTemplate(transactionManager);
@@ -72,16 +81,21 @@ public class AccountSyncService {
 
     /**
      * Ruft Konten und Salden ab, mit {@code withBookings} zusätzlich die Umsätze aller Konten.
-     * Blockiert; nicht im JavaFX-Thread aufrufen. Die PIN wird danach überschrieben.
+     * Blockiert; nicht im JavaFX-Thread aufrufen. Die PIN wird danach überschrieben. Bei einem PSD2-Zugang
+     * spielt die PIN keine Rolle (siehe {@link #synchronizePsd2}).
      *
      * @throws PinRequiredException      keine PIN eingegeben und keine gespeichert
      * @throws de.bankdesk.bank.WrongPinException PIN abgelehnt (eine gespeicherte ist dann gelöscht)
+     * @throws ConsentRequiredException  PSD2-Zugang ohne gültige Freigabe
      */
     public SyncSummary synchronize(long accessId, PinEntry entry, boolean withBookings) {
         char[] pin = null;
         try {
             BankAccess access = tx.execute(s -> accessRepository.findById(accessId)
                     .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden.")));
+            if (access.isPsd2()) {
+                return synchronizePsd2(access, withBookings);
+            }
             pin = pins.resolve(access, entry);
             SyncRequest request = withBookings
                     ? SyncRequest.withBookings(tx.execute(s -> bookingsSince(accessId)))
@@ -110,6 +124,42 @@ public class AccountSyncService {
             return summary;
         } finally {
             PinService.wipe(entry, pin);
+        }
+    }
+
+    /**
+     * PSD2: Ohne Session oder nach ihrem Ablauf wird ohne Bankkontakt eine neue Freigabe verlangt. Lehnt die Bank
+     * die Session ab, wird sie verworfen. Der Schlüssel kommt aus dem Schlüsselbund und wird danach überschrieben.
+     */
+    private SyncSummary synchronizePsd2(BankAccess access, boolean withBookings) {
+        long accessId = access.getId();
+        if (access.getPsd2SessionId() == null || access.getPsd2ValidUntil() == null
+                || !access.getPsd2ValidUntil().isAfter(LocalDateTime.now(clock))) {
+            throw new ConsentRequiredException("Für „" + access.getName() + "“ ist eine Freigabe bei der Bank nötig.");
+        }
+        char[] key = psd2Keys.load(access.getPsd2ApplicationId()).orElseThrow(() -> new IllegalStateException(
+                "Der Schlüssel für Enable Banking fehlt im Schlüsselbund. Bitte den Zugang neu einrichten."));
+        Psd2Credentials credentials = new Psd2Credentials(access.getPsd2ApplicationId(), key);
+        try {
+            SyncRequest request = withBookings
+                    ? SyncRequest.withBookings(tx.execute(s -> bookingsSince(accessId)))
+                    : SyncRequest.accountsAndBalances();
+            SyncResult result;
+            try {
+                result = psd2.synchronize(credentials, access.getPsd2SessionId(), request);
+            } catch (ConsentRequiredException e) {
+                tx.executeWithoutResult(s -> accessRepository.findById(accessId)
+                        .ifPresent(a -> a.setPsd2SessionId(null)));
+                log.info("PSD2-Freigabe für Zugang {} abgelaufen; Session verworfen.", accessId);
+                throw e;
+            }
+            SyncSummary summary = tx.execute(s -> store(accessId, request, result));
+            log.info("PSD2-Abruf für Zugang {}: {} Konten ({} neu), {} neue Umsätze, {} Hinweise.", accessId,
+                    summary.accounts(), summary.newAccounts(), summary.newBookings(), summary.warnings().size());
+            summary.warnings().forEach(warning -> log.warn("PSD2-Abruf für Zugang {}: {}", accessId, warning));
+            return summary;
+        } finally {
+            credentials.wipe();
         }
     }
 
