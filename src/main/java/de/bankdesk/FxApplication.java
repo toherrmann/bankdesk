@@ -61,7 +61,10 @@ public class FxApplication extends Application {
     /** @param password Masterpasswort aus dem Dialog; {@code null} = aus BANKDESK_DB_PASSWORD */
     private ConfigurableApplicationContext startSpring(String password) {
         SpringApplicationBuilder builder = new SpringApplicationBuilder(BankDeskApplication.class).headless(false)
-                .initializers(DatabaseMode.asDatabaseName());
+                .initializers(DatabaseMode.asDatabaseName())
+                // Browser öffnen geht nur über die HostServices der laufenden JavaFX-Anwendung.
+                .initializers(ctx -> ctx.getBeanFactory().registerSingleton("browserOpener",
+                        (de.bankdesk.ui.BrowserOpener) uri -> getHostServices().showDocument(uri.toString())));
         if (password != null) {
             builder.initializers(MasterPassword.asDatasourcePassword(password));
         }
