@@ -5,6 +5,7 @@ import de.bankdesk.bank.PayeeCheck;
 import de.bankdesk.bank.psd2.AuthorizationWait;
 import javafx.application.Platform;
 import javafx.stage.Window;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import java.net.URI;
@@ -19,6 +20,7 @@ import java.util.function.Supplier;
  * Zeigt die Rückfragen der Bank als Dialoge an. Die Bankanbindung ruft von einem
  * Arbeits-Thread aus auf und wartet; die Dialoge laufen im JavaFX-Thread.
  */
+@Slf4j
 @Component
 public class FxBankInteraction implements BankInteraction {
 
@@ -31,20 +33,32 @@ public class FxBankInteraction implements BankInteraction {
     }
 
     @Override
-    public boolean awaitBrowserAuthorization(URI authorizationUrl, AuthorizationWait wait) {
+    public boolean awaitBrowserAuthorization(URI authorizationUrl, AuthorizationWait wait, boolean automaticReturn) {
         return onFxThread(() -> {
-            BrowserOpener opener = browser.getIfAvailable();
-            boolean opened = false;
-            if (opener != null) {
-                try {
-                    opener.open(authorizationUrl);
-                    opened = true;
-                } catch (RuntimeException e) {
-                    opened = false;
-                }
-            }
-            return dialogs.awaitBrowserAuthorization(owner(), authorizationUrl, opened, wait);
+            boolean opened = openBrowser(authorizationUrl);
+            return dialogs.awaitBrowserAuthorization(owner(), authorizationUrl, opened, automaticReturn, wait,
+                    () -> openBrowser(authorizationUrl));
         });
+    }
+
+    /**
+     * Öffnet die Adresse im Browser. {@code false}, wenn das sichtbar scheiterte; ein stilles Scheitern (kein
+     * Browser eingerichtet) erkennt JavaFX nicht, deshalb zeigt der Dialog die Adresse immer an.
+     */
+    private boolean openBrowser(URI uri) {
+        BrowserOpener opener = browser.getIfAvailable();
+        if (opener == null) {
+            log.warn("Browser kann nicht geöffnet werden (keine HostServices).");
+            return false;
+        }
+        try {
+            opener.open(uri);
+            return true;
+        } catch (RuntimeException e) {
+            // Ohne Adresse: sie enthält Angaben zur Freigabe.
+            log.warn("Browser ließ sich nicht öffnen ({}).", e.getClass().getSimpleName());
+            return false;
+        }
     }
 
     @Override

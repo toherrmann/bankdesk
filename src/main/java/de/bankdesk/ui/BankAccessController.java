@@ -1,6 +1,7 @@
 package de.bankdesk.ui;
 
 import de.bankdesk.domain.BankAccess;
+import de.bankdesk.service.BankAccessForm;
 import de.bankdesk.service.BankAccessService;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -39,15 +40,22 @@ public class BankAccessController {
     @FXML private Button deleteButton;
     @FXML private Button resetButton;
     @FXML private Button forgetPinButton;
+    @FXML private Button renewConsentButton;
 
     @FXML private TableView<BankAccess> accessTable;
     @FXML private TableColumn<BankAccess, String> nameColumn;
+    @FXML private TableColumn<BankAccess, String> typeColumn;
     @FXML private TableColumn<BankAccess, String> bankCodeColumn;
     @FXML private TableColumn<BankAccess, String> userIdColumn;
 
     @FXML private Label emptyHint;
     @FXML private VBox detailBox;
     @FXML private Label detailTitle;
+    @FXML private Label detailSubtitle;
+    @FXML private Label bankCodeLabel;
+    @FXML private Label userIdLabel;
+    @FXML private Label fintsUrlLabel;
+    @FXML private Label detailInfo;
     @FXML private TextField nameField;
     @FXML private TextField bankCodeField;
     @FXML private TextField userIdField;
@@ -75,6 +83,7 @@ public class BankAccessController {
     @FXML
     private void initialize() {
         nameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getName()));
+        typeColumn.setCellValueFactory(c -> new SimpleStringProperty(describeType(c.getValue())));
         bankCodeColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getFormattedBankCode()));
         userIdColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getUserId()));
         accessTable.setItems(items);
@@ -95,7 +104,11 @@ public class BankAccessController {
         deleteButton.disableProperty().bind(noSelection.or(busy));
         // Nicht während eines Bankaufrufs: die Passport-Datei ist dann in Benutzung.
         resetButton.disableProperty().bind(noSelection.or(busy));
-        forgetPinButton.disableProperty().bind(noSelection);
+        var selectedPsd2 = javafx.beans.binding.Bindings.createBooleanBinding(
+                () -> selectedAccess() != null && selectedAccess().isPsd2(),
+                accessTable.getSelectionModel().selectedItemProperty());
+        forgetPinButton.disableProperty().bind(noSelection.or(selectedPsd2));
+        renewConsentButton.disableProperty().bind(selectedPsd2.not().or(busy));
 
         accessTable.getSelectionModel().selectedItemProperty()
                 .addListener((obs, oldValue, selected) -> showDetails(selected));
@@ -107,11 +120,51 @@ public class BankAccessController {
 
     @FXML
     private void onNew() {
-        dialogs.editAccess(window(), null).ifPresent(form -> {
-            BankAccess saved = accessService.save(null, form);
-            reload(saved.getId());
-            onDataChanged.run();
-        });
+        dialogs.editAccess(window(), null).ifPresent(form -> save(null, form));
+    }
+
+    /** FinTS direkt, PSD2 im Hintergrund (Schlüsselbund); ein neuer PSD2-Zugang wird danach gleich abgerufen. */
+    private void save(Long id, BankAccessForm form) {
+        if (form.isPsd2()) {
+            actions.savePsd2Access(window(), id, form, saved -> {
+                reload(saved.getId());
+                onDataChanged.run();
+            }, () -> {
+                reload(id != null ? id : selectedId());
+                onDataChanged.run();
+            });
+            return;
+        }
+        BankAccess saved = accessService.save(id, form);
+        reload(saved.getId());
+        onDataChanged.run();
+    }
+
+    @FXML
+    private void onRenewConsent() {
+        BankAccess selected = selectedAccess();
+        if (selected != null) {
+            long id = selected.getId();
+            actions.renewConsent(window(), selected, () -> reload(id));
+        }
+    }
+
+    private Long selectedId() {
+        BankAccess selected = selectedAccess();
+        return selected == null ? null : selected.getId();
+    }
+
+    /** Spalte „Zugang“: FinTS, bei PSD2 mit Ablauf der Freigabe. */
+    static String describeType(BankAccess access) {
+        if (!access.isPsd2()) {
+            return "FinTS/HBCI";
+        }
+        if (access.getPsd2SessionId() == null || access.getPsd2ValidUntil() == null
+                || !access.getPsd2ValidUntil().isAfter(java.time.LocalDateTime.now())) {
+            return "PSD2 · Freigabe nötig";
+        }
+        return "PSD2 · Freigabe bis " + access.getPsd2ValidUntil()
+                .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"));
     }
 
     @FXML
@@ -120,11 +173,7 @@ public class BankAccessController {
         if (selected == null) {
             return;
         }
-        dialogs.editAccess(window(), selected).ifPresent(form -> {
-            BankAccess saved = accessService.save(selected.getId(), form);
-            reload(saved.getId());
-            onDataChanged.run();
-        });
+        dialogs.editAccess(window(), selected).ifPresent(form -> save(selected.getId(), form));
     }
 
     @FXML
@@ -149,13 +198,19 @@ public class BankAccessController {
         if (selected == null) {
             return;
         }
-        boolean confirmed = dialogs.confirm(window(), "Lokale Daten zurücksetzen", "Lokale Bankdaten zurücksetzen?",
-                "Die lokal gespeicherten Bankdaten von „" + selected.getName() + "“ (Passport-Datei mit "
+        String text = selected.isPsd2()
+                ? "Die Freigabe von „" + selected.getName() + "“ wird verworfen und bei Enable Banking beendet. "
+                        + "Beim nächsten Abruf holt BankDesk eine neue Freigabe im Browser ein. "
+                        + "Konten und Umsätze bleiben erhalten."
+                : "Die lokal gespeicherten Bankdaten von „" + selected.getName() + "“ (Passport-Datei mit "
                         + "Bankparametern und TAN-Verfahren) werden gelöscht und beim nächsten Abruf neu angelegt. "
                         + "Das ist nötig, wenn sie sich nach einer PIN-Änderung nicht mehr öffnen lassen. "
-                        + "Konten, Umsätze und das Überweisungsprotokoll bleiben erhalten.");
+                        + "Konten, Umsätze und das Überweisungsprotokoll bleiben erhalten.";
+        boolean confirmed = dialogs.confirm(window(), "Lokale Daten zurücksetzen", "Lokale Bankdaten zurücksetzen?",
+                text);
         if (confirmed) {
             accessService.resetLocalData(selected.getId());
+            reload(selected.getId());
         }
     }
 
@@ -191,12 +246,30 @@ public class BankAccessController {
         emptyHint.setVisible(!hasSelection);
         emptyHint.setManaged(!hasSelection);
 
-        if (hasSelection) {
+        if (hasSelection && access.isPsd2()) {
             detailTitle.setText(access.getName());
+            detailSubtitle.setText("Bank-Zugang · PSD2 über Enable Banking");
             nameField.setText(access.getName());
+            bankCodeLabel.setText("Bank");
+            bankCodeField.setText(access.getPsd2AspspName());
+            userIdLabel.setText("Application-ID");
+            userIdField.setText(access.getPsd2ApplicationId());
+            fintsUrlLabel.setText("Freigabe");
+            fintsUrlField.setText(describeType(access).substring("PSD2 · ".length()));
+            detailInfo.setText("Der private Schlüssel liegt im Schlüsselbund des Systems, nie in der Datenbank. "
+                    + "Per PSD2 ruft BankDesk nur ab; die Freigabe erneuerst du mit „Freigabe erneuern …“.");
+        } else if (hasSelection) {
+            detailTitle.setText(access.getName());
+            detailSubtitle.setText("Bank-Zugang · FinTS/HBCI");
+            nameField.setText(access.getName());
+            bankCodeLabel.setText("BLZ");
             bankCodeField.setText(access.getFormattedBankCode());
+            userIdLabel.setText("Benutzerkennung");
             userIdField.setText(access.getUserId());
+            fintsUrlLabel.setText("FinTS-URL");
             fintsUrlField.setText(access.getFintsUrl());
+            detailInfo.setText("Die PIN wird nach der ersten korrekten Eingabe im Schlüsselbund des Systems "
+                    + "gespeichert (abwählbar im PIN-Dialog), nie in der Datenbank. Die TAN wird nie gespeichert.");
         }
     }
 

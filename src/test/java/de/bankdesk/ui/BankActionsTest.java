@@ -8,6 +8,7 @@ import de.bankdesk.service.AccountSyncService;
 import de.bankdesk.service.BankAccessService;
 import de.bankdesk.service.PinEntry;
 import de.bankdesk.service.PinRequiredException;
+import de.bankdesk.service.Psd2AuthorizationService;
 import de.bankdesk.service.SyncSummary;
 import de.bankdesk.service.TransferService;
 import javafx.stage.Stage;
@@ -49,6 +50,7 @@ class BankActionsTest {
     private final BankAccessService accessService = mock(BankAccessService.class);
     private final AccountSyncService syncService = mock(AccountSyncService.class);
     private final DialogService dialogs = mock(DialogService.class);
+    private final Psd2AuthorizationService psd2Authorization = mock(Psd2AuthorizationService.class);
     private final BankTaskRunner runner = new BankTaskRunner();
     private final StatusInfo statusInfo = new StatusInfo();
     private BankActions actions;
@@ -63,7 +65,7 @@ class BankActionsTest {
         when(accessService.find(7L)).thenReturn(Optional.of(access));
         when(accessService.canStorePin()).thenReturn(true);
         actions = new BankActions(accessService, mock(AccountService.class), syncService,
-                mock(TransferService.class), runner, dialogs, statusInfo);
+                mock(TransferService.class), psd2Authorization, runner, dialogs, statusInfo);
         stage.show();
     }
 
@@ -118,6 +120,40 @@ class BankActionsTest {
         synchronize(robot);
         verify(dialogs, timeout(5000)).askPin(any(), eq(access),
                 eq("Die gespeicherte PIN wurde abgelehnt und gelöscht."), eq(true));
+        waitUntilIdle(runner);
+
+        verify(syncService, times(1)).synchronize(anyLong(), any(), anyBoolean());
+        assertThat(runner.statusProperty().get()).isEqualTo("Abgebrochen.");
+    }
+
+    // ---- PSD2-Freigabe ---------------------------------------------------------------------
+
+    @Test
+    void ohneFreigabeWirdSieEingeholtUndDerAbrufWiederholt(FxRobot robot) throws Exception {
+        access.setAccessType(de.bankdesk.domain.AccessType.PSD2);
+        when(syncService.synchronize(anyLong(), any(), anyBoolean()))
+                .thenThrow(new de.bankdesk.bank.psd2.ConsentRequiredException("Freigabe nötig"))
+                .thenReturn(OK);
+        when(psd2Authorization.authorize(7L)).thenReturn(java.time.LocalDateTime.of(2027, 6, 1, 12, 0));
+
+        synchronize(robot);
+        verify(syncService, timeout(5000).times(2)).synchronize(anyLong(), any(), anyBoolean());
+        waitUntilIdle(runner);
+
+        verify(psd2Authorization).authorize(7L);
+        verify(dialogs, never()).askPin(any(), any(), any(), anyBoolean());
+        assertThat(statusInfo.getMessage().text()).contains("Abruf abgeschlossen");
+    }
+
+    @Test
+    void abgebrocheneFreigabeWiederholtNichts(FxRobot robot) throws Exception {
+        access.setAccessType(de.bankdesk.domain.AccessType.PSD2);
+        when(syncService.synchronize(anyLong(), any(), anyBoolean()))
+                .thenThrow(new de.bankdesk.bank.psd2.ConsentRequiredException("Freigabe nötig"));
+        when(psd2Authorization.authorize(7L)).thenThrow(new de.bankdesk.bank.UserCancelledException());
+
+        synchronize(robot);
+        verify(psd2Authorization, timeout(5000)).authorize(7L);
         waitUntilIdle(runner);
 
         verify(syncService, times(1)).synchronize(anyLong(), any(), anyBoolean());
@@ -189,6 +225,22 @@ class BankActionsTest {
         assertThat(report.messages()).containsExactly("„Zweitbank“: fehlgeschlagen – Bank nicht erreichbar");
         // Kein einzelner Fehlerdialog des Runners: der Fehler steht in der Zusammenfassung
         assertThat(javafx.stage.Window.getWindows()).allMatch(w -> w == stage || !w.isShowing());
+    }
+
+    @Test
+    void imRundrufWirdKeineFreigabeGestartet(FxRobot robot) throws Exception {
+        BankAccess second = access(8L, "ING Geschäft");
+        second.setAccessType(de.bankdesk.domain.AccessType.PSD2);
+        when(accessService.findAll()).thenReturn(List.of(access, second));
+        when(syncService.synchronize(anyLong(), any(), anyBoolean())).thenReturn(OK);
+        when(syncService.synchronize(eq(8L), any(), anyBoolean()))
+                .thenThrow(new de.bankdesk.bank.psd2.ConsentRequiredException("Freigabe nötig"));
+
+        roundCall(robot);
+
+        verify(psd2Authorization, never()).authorize(anyLong());
+        assertThat(report().messages())
+                .containsExactly("„ING Geschäft“: fehlgeschlagen – Freigabe bei der Bank nötig – Zugang einzeln abrufen.");
     }
 
     @Test

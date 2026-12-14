@@ -1,5 +1,6 @@
 package de.bankdesk.ui;
 
+import de.bankdesk.domain.AccessType;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.service.BankAccessForm;
 import de.bankdesk.service.BankAccessService;
@@ -7,13 +8,27 @@ import de.bankdesk.service.BankDirectory;
 import de.bankdesk.service.BankDirectoryEntry;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.RadioButton;
 import javafx.scene.control.TextField;
+import javafx.scene.input.DragEvent;
+import javafx.scene.input.TransferMode;
+import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,13 +40,21 @@ import java.util.Optional;
  * <p>Zur eingegebenen BLZ (oder einer eingefügten deutschen IBAN) werden Bankname und FinTS-URL aus
  * der {@link BankDirectory} vorgeschlagen. Eigene Eingaben werden nie überschrieben, nur zuvor
  * automatisch vorgeschlagene Werte.
+ *
+ * <p>PSD2-Zugänge (Enable Banking): Application-ID, privater Schlüssel (.pem, per Dateiauswahl oder Drag &amp; Drop;
+ * bleibt bis zum Speichern als {@code char[]} im Speicher und wird bei Abbruch überschrieben), Bank und
+ * Redirect-URL. Die Zugangsart lässt sich nur beim Anlegen wählen.
  */
 @Component
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class EditDialogController {
 
+    /** Größer ist keine PEM-Datei mit einem RSA-Schlüssel. */
+    private static final long MAX_KEY_FILE = 64 * 1024;
+
     private final BankAccessService service;
     private final BankDirectory directory;
+    private final BankTaskRunner runner;
 
     @FXML private Label titleLabel;
     @FXML private TextField nameField;
@@ -40,28 +63,73 @@ public class EditDialogController {
     @FXML private TextField userIdField;
     @FXML private TextField fintsUrlField;
     @FXML private Label errorLabel;
+    @FXML private Button saveButton;
 
+    @FXML private VBox typeBox;
+    @FXML private RadioButton fintsRadio;
+    @FXML private RadioButton psd2Radio;
+    @FXML private VBox fintsBox;
+    @FXML private VBox psd2Box;
+    @FXML private TextField applicationIdField;
+    @FXML private VBox keyBox;
+    @FXML private Label keyStatus;
+    @FXML private ComboBox<String> aspspBox;
+    @FXML private Button loadBanksButton;
+    @FXML private TextField redirectUrlField;
+
+    private BankAccess existing;
+    /** Geladener Schlüssel oder {@code null} (bei einem bestehenden Zugang: gespeicherten behalten). */
+    private char[] privateKey;
     private BankAccessForm result;
     /** Zuletzt automatisch eingetragene Werte; nur diese dürfen bei einer anderen BLZ ersetzt werden. */
     private String suggestedName;
     private String suggestedUrl;
 
-    public EditDialogController(BankAccessService service, BankDirectory directory) {
+    public EditDialogController(BankAccessService service, BankDirectory directory, BankTaskRunner runner) {
         this.service = service;
         this.directory = directory;
+        this.runner = runner;
     }
 
     @FXML
     private void initialize() {
         bankCodeField.textProperty().addListener((obs, oldText, text) -> onBankCodeChanged(text));
+        psd2Radio.selectedProperty().addListener((obs, old, psd2) -> showType(psd2));
+        redirectUrlField.setText(BankAccessForm.DEFAULT_REDIRECT_URL);
+        keyStatus.setText("Kein Schlüssel geladen.");
+        keyBox.setOnDragOver(this::onKeyDragOver);
+        keyBox.setOnDragDropped(this::onKeyDropped);
+        loadBanksButton.disableProperty().bind(runner.runningProperty());
+        // PSD2 speichert über den Runner (Schlüsselbund); während eines Bankaufrufs würde er ablehnen.
+        saveButton.disableProperty().bind(runner.runningProperty().and(psd2Radio.selectedProperty()));
+    }
+
+    private void showType(boolean psd2) {
+        fintsBox.setVisible(!psd2);
+        fintsBox.setManaged(!psd2);
+        psd2Box.setVisible(psd2);
+        psd2Box.setManaged(psd2);
     }
 
     /** Wird vom {@link DialogService} nach dem Laden der FXML-Datei aufgerufen. */
     void init(BankAccess existing) {
+        this.existing = existing;
         if (existing == null) {
             titleLabel.setText("Neuer Bank-Zugang");
+        } else if (existing.isPsd2()) {
+            titleLabel.setText("Bank-Zugang bearbeiten");
+            typeBox.setVisible(false);
+            typeBox.setManaged(false);
+            psd2Radio.setSelected(true);
+            nameField.setText(existing.getName());
+            applicationIdField.setText(existing.getPsd2ApplicationId());
+            aspspBox.getEditor().setText(existing.getPsd2AspspName());
+            redirectUrlField.setText(existing.getPsd2RedirectUrl());
+            keyStatus.setText("Im Schlüsselbund gespeichert. Nur bei einem neuen Schlüssel erneut laden.");
         } else {
             titleLabel.setText("Bank-Zugang bearbeiten");
+            typeBox.setVisible(false);
+            typeBox.setManaged(false);
             nameField.setText(existing.getName());
             userIdField.setText(existing.getUserId());
             fintsUrlField.setText(existing.getFintsUrl());
@@ -74,22 +142,126 @@ public class EditDialogController {
         return Optional.ofNullable(result);
     }
 
+    /** Nach dem Schließen (auch über das Fenster-X): einen nicht übernommenen Schlüssel überschreiben. */
+    void discardKey() {
+        wipeKey();
+    }
+
     @FXML
     private void onSave() {
-        BankAccessForm form = new BankAccessForm(nameField.getText(), bankCodeField.getText(),
-                userIdField.getText(), fintsUrlField.getText());
-        List<String> errors = service.validate(form);
+        BankAccessForm form = psd2Radio.isSelected()
+                ? BankAccessForm.psd2(nameField.getText(), applicationIdField.getText(), redirectUrlField.getText(),
+                        aspspBox.getEditor().getText(), privateKey)
+                : new BankAccessForm(nameField.getText(), bankCodeField.getText(),
+                        userIdField.getText(), fintsUrlField.getText());
+        List<String> errors = service.validate(existing == null ? null : existing.getId(), form);
         if (!errors.isEmpty()) {
             showError(String.join("\n", errors));
             return;
         }
+        if (!form.isPsd2()) {
+            wipeKey();
+        }
+        // Den Schlüssel übernimmt das Formular; überschrieben wird er nach dem Speichern.
+        privateKey = null;
         result = form;
         close();
     }
 
     @FXML
     private void onCancel() {
+        wipeKey();
         close();
+    }
+
+    // ---- PSD2 -------------------------------------------------------------------------------
+
+    @FXML
+    private void onLoadKey() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Privaten Schlüssel laden");
+        chooser.getExtensionFilters().addAll(new FileChooser.ExtensionFilter("PEM-Schlüssel", "*.pem"),
+                new FileChooser.ExtensionFilter("Alle Dateien", "*.*"));
+        File file = chooser.showOpenDialog(nameField.getScene().getWindow());
+        if (file != null) {
+            loadKey(file);
+        }
+    }
+
+    private void onKeyDragOver(DragEvent event) {
+        if (event.getDragboard().hasFiles()) {
+            event.acceptTransferModes(TransferMode.COPY);
+        }
+        event.consume();
+    }
+
+    private void onKeyDropped(DragEvent event) {
+        boolean done = false;
+        if (event.getDragboard().hasFiles() && !event.getDragboard().getFiles().isEmpty()) {
+            loadKey(event.getDragboard().getFiles().getFirst());
+            done = true;
+        }
+        event.setDropCompleted(done);
+        event.consume();
+    }
+
+    /** Liest die Datei als {@code char[]}; die Bytes werden danach überschrieben. Der Inhalt wird nie angezeigt. */
+    private void loadKey(File file) {
+        try {
+            if (Files.size(file.toPath()) > MAX_KEY_FILE) {
+                showError("Die Datei ist zu groß für einen Schlüssel.");
+                return;
+            }
+            byte[] bytes = Files.readAllBytes(file.toPath());
+            CharBuffer chars = StandardCharsets.UTF_8.decode(ByteBuffer.wrap(bytes));
+            Arrays.fill(bytes, (byte) 0);
+            char[] key = new char[chars.remaining()];
+            chars.get(key);
+            Arrays.fill(chars.array(), '\0');
+            wipeKey();
+            privateKey = key;
+            keyStatus.setText("Geladen: " + file.getName());
+            hideError();
+        } catch (IOException e) {
+            showError("Die Datei ließ sich nicht lesen.");
+        }
+    }
+
+    /** Fragt die Banken bei Enable Banking ab (Hintergrund, mit Application-ID und Schlüssel). */
+    @FXML
+    private void onLoadBanks() {
+        String applicationId = applicationIdField.getText();
+        if (privateKey == null && (existing == null || !existing.isPsd2()
+                || !trim(applicationId).equals(existing.getPsd2ApplicationId()))) {
+            showError("Bitte zuerst Application-ID und privaten Schlüssel eingeben.");
+            return;
+        }
+        hideError();
+        String typed = aspspBox.getEditor().getText();
+        // Eigene Kopie: der Dialog kann seinen Schlüssel überschreiben, bevor die Abfrage startet.
+        char[] key = privateKey == null ? null : privateKey.clone();
+        runner.run(nameField.getScene().getWindow(), "Bankenliste von Enable Banking wird geladen …",
+                () -> {
+                    try {
+                        return service.psd2Banks(applicationId, key);
+                    } finally {
+                        if (key != null) {
+                            Arrays.fill(key, '\0');
+                        }
+                    }
+                },
+                names -> {
+                    aspspBox.getItems().setAll(names);
+                    aspspBox.getEditor().setText(typed);
+                    aspspBox.show();
+                });
+    }
+
+    private void wipeKey() {
+        if (privateKey != null) {
+            Arrays.fill(privateKey, '\0');
+            privateKey = null;
+        }
     }
 
     // ---- Vorschlag aus der Bankliste ------------------------------------------------------
@@ -162,6 +334,11 @@ public class EditDialogController {
         errorLabel.setText(message);
         errorLabel.setVisible(true);
         errorLabel.setManaged(true);
+    }
+
+    private void hideError() {
+        errorLabel.setVisible(false);
+        errorLabel.setManaged(false);
     }
 
     private void close() {

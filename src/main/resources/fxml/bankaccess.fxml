@@ -40,6 +40,7 @@
             <TableView fx:id="accessTable" minWidth="320">
                 <columns>
                     <TableColumn fx:id="nameColumn" prefWidth="230.0" text="Name" />
+                    <TableColumn fx:id="typeColumn" prefWidth="190.0" text="Zugang" />
                     <TableColumn fx:id="bankCodeColumn" prefWidth="120.0" text="BLZ" />
                     <TableColumn fx:id="userIdColumn" prefWidth="160.0" text="Benutzerkennung" />
                 </columns>
@@ -56,7 +57,7 @@
 
                     <VBox styleClass="detail-header">
                         <Label fx:id="detailTitle" styleClass="detail-title" />
-                        <Label styleClass="muted-small" text="Bank-Zugang · FinTS/HBCI" />
+                        <Label fx:id="detailSubtitle" styleClass="muted-small" text="Bank-Zugang · FinTS/HBCI" />
                     </VBox>
 
                     <VBox spacing="18">
@@ -73,19 +74,19 @@
                             <Label styleClass="field-label" text="Name" GridPane.columnIndex="0" GridPane.rowIndex="0" />
                             <TextField fx:id="nameField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="0" />
 
-                            <Label styleClass="field-label" text="BLZ" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                            <Label fx:id="bankCodeLabel" styleClass="field-label" text="BLZ" GridPane.columnIndex="0" GridPane.rowIndex="1" />
                             <TextField fx:id="bankCodeField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="1" />
 
-                            <Label styleClass="field-label" text="Benutzerkennung" GridPane.columnIndex="0" GridPane.rowIndex="2" />
+                            <Label fx:id="userIdLabel" styleClass="field-label" text="Benutzerkennung" GridPane.columnIndex="0" GridPane.rowIndex="2" />
                             <TextField fx:id="userIdField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="2" />
 
-                            <Label styleClass="field-label" text="FinTS-URL" GridPane.columnIndex="0" GridPane.rowIndex="3" />
+                            <Label fx:id="fintsUrlLabel" styleClass="field-label" text="FinTS-URL" GridPane.columnIndex="0" GridPane.rowIndex="3" />
                             <TextField fx:id="fintsUrlField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="3" />
                         </GridPane>
 
                         <HBox alignment="TOP_LEFT" styleClass="info-box">
                             <FontIcon iconLiteral="fas-lock" />
-                            <Label styleClass="info-text" text="Die PIN wird nach der ersten korrekten Eingabe im Schlüsselbund des Systems gespeichert (abwählbar im PIN-Dialog), nie in der Datenbank. Die TAN wird nie gespeichert." wrapText="true" HBox.hgrow="ALWAYS" minHeight="-Infinity" />
+                            <Label fx:id="detailInfo" styleClass="info-text" text="Die PIN wird nach der ersten korrekten Eingabe im Schlüsselbund des Systems gespeichert (abwählbar im PIN-Dialog), nie in der Datenbank. Die TAN wird nie gespeichert." wrapText="true" HBox.hgrow="ALWAYS" minHeight="-Infinity" />
                         </HBox>
                     </VBox>
 
@@ -107,6 +108,9 @@
             </Button>
             <Button fx:id="forgetPinButton" minWidth="-Infinity" onAction="#onForgetPin" text="Gespeicherte PIN löschen">
                 <graphic><FontIcon iconLiteral="fas-key" /></graphic>
+            </Button>
+            <Button fx:id="renewConsentButton" minWidth="-Infinity" onAction="#onRenewConsent" text="Freigabe erneuern …">
+                <graphic><FontIcon iconLiteral="fas-external-link-alt" /></graphic>
             </Button>
             <Button fx:id="resetButton" minWidth="-Infinity" onAction="#onResetLocalData" text="Lokale Daten zurücksetzen …">
                 <graphic><FontIcon iconLiteral="fas-undo" /></graphic>

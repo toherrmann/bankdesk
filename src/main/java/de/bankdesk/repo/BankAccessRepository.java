@@ -12,6 +12,9 @@ public interface BankAccessRepository extends JpaRepository<BankAccess, Long> {
 
     List<BankAccess> findAllByOrderByNameAscIdAsc();
 
+    /** Nutzt noch ein Zugang diese Enable-Banking-Application (und damit ihren Schlüssel im Schlüsselbund)? */
+    boolean existsByPsd2ApplicationId(String applicationId);
+
     /**
      * Löscht den Zugang direkt in der Datenbank; Konten, Umsätze und Überweisungen entfernt die
      * Datenbank per ON DELETE CASCADE. Der Persistenzkontext wird danach geleert, damit keine

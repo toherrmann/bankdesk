@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="de.bankdesk.ui.BrowserAuthDialogController"
+            prefWidth="620">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css"/>
+    </stylesheets>
+
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-external-link-alt"/>
+            <Label text="Freigabe bei der Bank" styleClass="dialog-title"/>
+        </HBox>
+    </top>
+
+    <!-- Umbrechende Labels: minHeight = USE_PREF_SIZE, sonst bleibt eine Zeile und der Rest wird abgeschnitten. -->
+    <center>
+        <VBox spacing="16">
+            <padding>
+                <Insets top="22" right="28" bottom="24" left="28"/>
+            </padding>
+
+            <HBox spacing="10" alignment="CENTER_LEFT">
+                <ProgressIndicator fx:id="progress" prefWidth="22" prefHeight="22"/>
+                <Label fx:id="statusLabel" styleClass="field-label-strong" wrapText="true" minHeight="-Infinity"/>
+            </HBox>
+
+            <Label fx:id="infoLabel" wrapText="true" minHeight="-Infinity" styleClass="info-text"/>
+
+            <VBox spacing="6">
+                <Label text="Anmeldeseite der Bank" styleClass="field-label-strong"/>
+                <HBox spacing="8">
+                    <TextField fx:id="urlField" editable="false" HBox.hgrow="ALWAYS"/>
+                    <Button fx:id="copyButton" styleClass="secondary" onAction="#onCopy">
+                        <graphic><FontIcon iconLiteral="fas-copy"/></graphic>
+                        <tooltip><Tooltip text="Adresse kopieren"/></tooltip>
+                    </Button>
+                    <Button text="Öffnen" styleClass="secondary" onAction="#onOpen">
+                        <graphic><FontIcon iconLiteral="fas-external-link-alt"/></graphic>
+                    </Button>
+                </HBox>
+            </VBox>
+
+            <VBox spacing="6">
+                <Label fx:id="pasteLabel" styleClass="field-label-strong" wrapText="true" minHeight="-Infinity"/>
+                <HBox spacing="8">
+                    <TextField fx:id="pasteField" promptText="https://localhost:8765/…?code=…&amp;state=…"
+                               HBox.hgrow="ALWAYS"/>
+                    <Button text="Übernehmen" styleClass="secondary" onAction="#onPaste">
+                        <graphic><FontIcon iconLiteral="fas-paste"/></graphic>
+                    </Button>
+                </HBox>
+            </VBox>
+
+            <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" minHeight="-Infinity" visible="false" managed="false"/>
+        </VBox>
+    </center>
+
+    <bottom>
+        <HBox styleClass="dialog-buttons">
+            <Button text="Abbrechen" cancelButton="true" styleClass="secondary" onAction="#onCancel">
+                <graphic><FontIcon iconLiteral="fas-times"/></graphic>
+            </Button>
+        </HBox>
+    </bottom>
+
+</BorderPane>
