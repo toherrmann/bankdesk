@@ -17,9 +17,11 @@ import javax.net.ssl.SSLContext;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.math.BigInteger;
+import java.net.BindException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.Socket;
+import java.net.NetworkInterface;
+import java.net.SocketException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
@@ -67,7 +69,8 @@ public final class CallbackServer implements AutoCloseable {
     /**
      * Startet den Server.
      *
-     * @throws IOException z. B. wenn der Port belegt ist
+     * @throws PortInUseException wenn ein anderes Programm den Port auf 127.0.0.1 oder (falls vorhanden) ::1 hält
+     * @throws IOException          bei anderen Fehlern
      */
     public static CallbackServer start(URI redirectUrl, AuthorizationWait wait) throws IOException {
         if (!supports(redirectUrl)) {
@@ -80,34 +83,34 @@ public final class CallbackServer implements AutoCloseable {
 
         HttpsConfigurator tls = new HttpsConfigurator(sslContext(keyPair, certificate));
         List<HttpsServer> servers = new ArrayList<>();
-        // "localhost" kann im Browser auf 127.0.0.1 oder ::1 zeigen; IPv4 ist Pflicht, IPv6 wenn vorhanden.
-        servers.add(listen(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port, path, tls, wait));
-        InetAddress ipv6 = InetAddress.getByName("::1");
+        // "localhost" kann im Browser auf 127.0.0.1 oder ::1 zeigen; IPv4 ist Pflicht, IPv6 wenn das System es hat.
+        // Beide müssen frei sein, sonst bekäme ein anderes Programm die Rückleitung mit dem Code.
         try {
-            servers.add(listen(ipv6, port, path, tls, wait));
-        } catch (IOException e) {
-            if (inUse(ipv6, port)) {
-                // Sonst ginge der Code an das fremde Programm, wenn der Browser localhost als ::1 auflöst.
+            servers.add(listen(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port, path, tls, wait));
+        } catch (BindException e) {
+            throw new PortInUseException(port, "127.0.0.1", e);
+        }
+        InetAddress ipv6 = InetAddress.getByName("::1");
+        if (hasLoopback(ipv6)) {
+            try {
+                servers.add(listen(ipv6, port, path, tls, wait));
+            } catch (IOException e) {
+                // ::1 gibt es, also ist der Port dort belegt (gebunden, ob mit oder ohne listen())
                 servers.forEach(server -> server.stop(0));
-                log.warn("Rückleitungs-Server nicht gestartet: Port {} ist auf ::1 von einem anderen Programm belegt.",
-                        port);
-                throw new IOException("Port " + port + " ist auf ::1 belegt.", e);
+                throw new PortInUseException(port, "::1", e);
             }
-            log.debug("Rückleitungs-Server ohne IPv6 ({}).", e.getClass().getSimpleName());
+        } else {
+            log.debug("Rückleitungs-Server ohne IPv6 (kein ::1 auf diesem System).");
         }
         log.info("Rückleitungs-Server für die PSD2-Freigabe gestartet (Port {}).", port);
         return new CallbackServer(servers, certificate);
     }
 
-    /**
-     * Nimmt dort schon ein Programm Verbindungen an? Unterscheidet „Port belegt“ von „kein IPv6“ (dann scheitert
-     * auch der Verbindungsversuch).
-     */
-    static boolean inUse(InetAddress address, int port) {
-        try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(address, port), 500);
-            return true;
-        } catch (IOException e) {
+    /** Hat das System diese Loopback-Adresse? Ohne Verbindungsaufbau zu einem anderen Programm. */
+    static boolean hasLoopback(InetAddress address) {
+        try {
+            return NetworkInterface.getByInetAddress(address) != null;
+        } catch (SocketException e) {
             return false;
         }
     }

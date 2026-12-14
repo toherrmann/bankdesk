@@ -4,6 +4,7 @@ import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.bank.psd2.AuthorizationWait;
 import de.bankdesk.bank.psd2.CallbackServer;
+import de.bankdesk.bank.psd2.PortInUseException;
 import de.bankdesk.bank.psd2.Psd2Connector;
 import de.bankdesk.bank.psd2.Psd2Connector.Aspsp;
 import de.bankdesk.bank.psd2.Psd2Connector.Authorization;
@@ -135,10 +136,14 @@ public class Psd2AuthorizationService {
         if (CallbackServer.supports(redirectUrl)) {
             try {
                 server = CallbackServer.start(redirectUrl, wait);
+            } catch (PortInUseException e) {
+                // Kein Browser: die Rückleitung mit dem Code ginge an das Programm, das den Port hält.
+                log.warn("Freigabe abgebrochen: {}", e.getMessage());
+                throw new IllegalStateException("Die Freigabe kann nicht starten: " + e.getMessage()
+                        + " Bitte das andere Programm beenden oder in Enable Banking und im Zugang eine "
+                        + "Redirect-URL mit einem freien Port eintragen.", e);
             } catch (IOException e) {
-                // z. B. Port belegt: dann nur über „Adresse einfügen …“
-                log.warn("Rückleitungs-Server nicht gestartet ({}); Adresse muss eingefügt werden.",
-                        e.getClass().getSimpleName());
+                log.warn("Rückleitungs-Server nicht gestartet ({}); Adresse muss eingefügt werden.", e.getMessage());
             }
         }
         wait.code().orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
