@@ -163,4 +163,22 @@ class Psd2AuthorizationServiceTest {
         verifyNoInteractions(interaction);
         assertThat(reload().getPsd2SessionId()).isEqualTo(MockPsd2Connector.SESSION_ID);
     }
+
+    @Test
+    void belegterPortBrichtAbOhneBrowser() throws Exception {
+        try (java.net.ServerSocket busy = new java.net.ServerSocket(0, 1,
+                java.net.InetAddress.getByName("127.0.0.1"))) {
+            access.setPsd2RedirectUrl("https://localhost:" + busy.getLocalPort() + "/cb");
+            accessRepository.save(access);
+            doReturn(new Psd2Connector.Authorization(URI.create("https://bank.example/login"), "st-1"))
+                    .when(psd2).startAuthorization(any(), any(), anyString(), any());
+
+            assertThatThrownBy(() -> service.authorize(access.getId()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("belegt");
+
+            verify(interaction, never()).awaitBrowserAuthorization(any(), any(), anyBoolean());
+            assertThat(reload().getPsd2SessionId()).isNull();
+        }
+    }
 }

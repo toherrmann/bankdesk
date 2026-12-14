@@ -103,7 +103,8 @@ class CallbackServerTest {
             URI redirect = URI.create("https://localhost:" + busy.getLocalPort() + "/cb");
 
             assertThatThrownBy(() -> CallbackServer.start(redirect, new AuthorizationWait("s")))
-                    .isInstanceOf(IOException.class);
+                    .isInstanceOf(PortInUseException.class)
+                    .hasMessageContaining("127.0.0.1");
         }
     }
 
@@ -173,30 +174,60 @@ class CallbackServerTest {
                 .isEqualTo(200);
     }
 
+    /** Ein Port, der auf 127.0.0.1 und ::1 frei ist; belegt ihn auf ::1. {@code null} ohne IPv6-Loopback. */
+    private static ServerSocket busyOnlyOnIpv6() throws IOException {
+        java.net.InetAddress ipv6 = java.net.InetAddress.getByName("::1");
+        if (!CallbackServer.hasLoopback(ipv6)) {
+            return null;
+        }
+        for (int attempt = 0; attempt < 20; attempt++) {
+            int port = freePort();
+            ServerSocket busy;
+            try {
+                busy = new ServerSocket(port, 1, ipv6);
+            } catch (IOException e) {
+                continue;
+            }
+            try (ServerSocket ipv4 = new ServerSocket(port, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+                return busy; // auch auf IPv4 frei
+            } catch (IOException e) {
+                busy.close();
+            }
+        }
+        throw new IOException("Kein Port gefunden, der auf beiden Adressen frei ist.");
+    }
+
     @Test
     void belegterIpv6PortVerhindertDenStart() throws Exception {
-        java.net.InetAddress ipv6 = java.net.InetAddress.getByName("::1");
-        ServerSocket busy;
-        try {
-            busy = new ServerSocket(0, 1, ipv6);
-        } catch (IOException e) {
-            org.junit.jupiter.api.Assumptions.abort("Kein IPv6-Loopback auf diesem System.");
-            return;
-        }
+        ServerSocket busy = busyOnlyOnIpv6();
+        org.junit.jupiter.api.Assumptions.assumeTrue(busy != null, "Kein IPv6-Loopback auf diesem System.");
         try (busy) {
             int port = busy.getLocalPort();
             URI redirect = URI.create("https://localhost:" + port + "/cb");
 
             assertThatThrownBy(() -> CallbackServer.start(redirect, new AuthorizationWait("s")))
-                    .isInstanceOf(IOException.class)
+                    .isInstanceOf(PortInUseException.class)
                     .hasMessageContaining("::1");
             // Der IPv4-Server ist wieder freigegeben
-            assertThat(CallbackServer.inUse(java.net.InetAddress.getByName("127.0.0.1"), port)).isFalse();
+            new ServerSocket(port, 1, java.net.InetAddress.getByName("127.0.0.1")).close();
         }
     }
 
     @Test
-    void freierPortGiltNichtAlsBelegt() throws Exception {
-        assertThat(CallbackServer.inUse(java.net.InetAddress.getByName("::1"), freePort())).isFalse();
+    void nurGebundenerIpv6PortGiltAuchAlsBelegt() throws Exception {
+        java.net.InetAddress ipv6 = java.net.InetAddress.getByName("::1");
+        org.junit.jupiter.api.Assumptions.assumeTrue(CallbackServer.hasLoopback(ipv6),
+                "Kein IPv6-Loopback auf diesem System.");
+        ServerSocket listening = busyOnlyOnIpv6();
+        int port = listening.getLocalPort();
+        listening.close();
+        // gebunden, aber ohne listen(): ein Verbindungsversuch würde abgewiesen
+        try (java.net.Socket bound = new java.net.Socket()) {
+            bound.bind(new java.net.InetSocketAddress(ipv6, port));
+            URI redirect = URI.create("https://localhost:" + port + "/cb");
+
+            assertThatThrownBy(() -> CallbackServer.start(redirect, new AuthorizationWait("s")))
+                    .isInstanceOf(PortInUseException.class);
+        }
     }
 }
