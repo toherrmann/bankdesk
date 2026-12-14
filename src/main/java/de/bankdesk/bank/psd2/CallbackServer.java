@@ -19,6 +19,7 @@ import java.io.OutputStream;
 import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
@@ -81,13 +82,34 @@ public final class CallbackServer implements AutoCloseable {
         List<HttpsServer> servers = new ArrayList<>();
         // "localhost" kann im Browser auf 127.0.0.1 oder ::1 zeigen; IPv4 ist Pflicht, IPv6 wenn vorhanden.
         servers.add(listen(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port, path, tls, wait));
+        InetAddress ipv6 = InetAddress.getByName("::1");
         try {
-            servers.add(listen(InetAddress.getByName("::1"), port, path, tls, wait));
+            servers.add(listen(ipv6, port, path, tls, wait));
         } catch (IOException e) {
+            if (inUse(ipv6, port)) {
+                // Sonst ginge der Code an das fremde Programm, wenn der Browser localhost als ::1 auflöst.
+                servers.forEach(server -> server.stop(0));
+                log.warn("Rückleitungs-Server nicht gestartet: Port {} ist auf ::1 von einem anderen Programm belegt.",
+                        port);
+                throw new IOException("Port " + port + " ist auf ::1 belegt.", e);
+            }
             log.debug("Rückleitungs-Server ohne IPv6 ({}).", e.getClass().getSimpleName());
         }
         log.info("Rückleitungs-Server für die PSD2-Freigabe gestartet (Port {}).", port);
         return new CallbackServer(servers, certificate);
+    }
+
+    /**
+     * Nimmt dort schon ein Programm Verbindungen an? Unterscheidet „Port belegt“ von „kein IPv6“ (dann scheitert
+     * auch der Verbindungsversuch).
+     */
+    static boolean inUse(InetAddress address, int port) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(address, port), 500);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private static HttpsServer listen(InetAddress address, int port, String path, HttpsConfigurator tls,
