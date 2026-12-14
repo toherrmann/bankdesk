@@ -172,4 +172,31 @@ class CallbackServerTest {
         assertThat(get(URI.create("https://127.0.0.1:" + port + "/cb?code=c&state=st-1")).statusCode())
                 .isEqualTo(200);
     }
+
+    @Test
+    void belegterIpv6PortVerhindertDenStart() throws Exception {
+        java.net.InetAddress ipv6 = java.net.InetAddress.getByName("::1");
+        ServerSocket busy;
+        try {
+            busy = new ServerSocket(0, 1, ipv6);
+        } catch (IOException e) {
+            org.junit.jupiter.api.Assumptions.abort("Kein IPv6-Loopback auf diesem System.");
+            return;
+        }
+        try (busy) {
+            int port = busy.getLocalPort();
+            URI redirect = URI.create("https://localhost:" + port + "/cb");
+
+            assertThatThrownBy(() -> CallbackServer.start(redirect, new AuthorizationWait("s")))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining("::1");
+            // Der IPv4-Server ist wieder freigegeben
+            assertThat(CallbackServer.inUse(java.net.InetAddress.getByName("127.0.0.1"), port)).isFalse();
+        }
+    }
+
+    @Test
+    void freierPortGiltNichtAlsBelegt() throws Exception {
+        assertThat(CallbackServer.inUse(java.net.InetAddress.getByName("::1"), freePort())).isFalse();
+    }
 }
