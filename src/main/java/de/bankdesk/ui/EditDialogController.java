@@ -63,6 +63,7 @@ public class EditDialogController {
     @FXML private TextField userIdField;
     @FXML private TextField fintsUrlField;
     @FXML private Label errorLabel;
+    @FXML private Button saveButton;
 
     @FXML private VBox typeBox;
     @FXML private RadioButton fintsRadio;
@@ -99,6 +100,8 @@ public class EditDialogController {
         keyBox.setOnDragOver(this::onKeyDragOver);
         keyBox.setOnDragDropped(this::onKeyDropped);
         loadBanksButton.disableProperty().bind(runner.runningProperty());
+        // PSD2 speichert über den Runner (Schlüsselbund); während eines Bankaufrufs würde er ablehnen.
+        saveButton.disableProperty().bind(runner.runningProperty().and(psd2Radio.selectedProperty()));
     }
 
     private void showType(boolean psd2) {
@@ -228,16 +231,25 @@ public class EditDialogController {
     @FXML
     private void onLoadBanks() {
         String applicationId = applicationIdField.getText();
-        char[] key = privateKey;
-        if (key == null && (existing == null || !existing.isPsd2()
+        if (privateKey == null && (existing == null || !existing.isPsd2()
                 || !trim(applicationId).equals(existing.getPsd2ApplicationId()))) {
             showError("Bitte zuerst Application-ID und privaten Schlüssel eingeben.");
             return;
         }
         hideError();
         String typed = aspspBox.getEditor().getText();
+        // Eigene Kopie: der Dialog kann seinen Schlüssel überschreiben, bevor die Abfrage startet.
+        char[] key = privateKey == null ? null : privateKey.clone();
         runner.run(nameField.getScene().getWindow(), "Bankenliste von Enable Banking wird geladen …",
-                () -> service.psd2Banks(applicationId, key),
+                () -> {
+                    try {
+                        return service.psd2Banks(applicationId, key);
+                    } finally {
+                        if (key != null) {
+                            Arrays.fill(key, '\0');
+                        }
+                    }
+                },
                 names -> {
                     aspspBox.getItems().setAll(names);
                     aspspBox.getEditor().setText(typed);

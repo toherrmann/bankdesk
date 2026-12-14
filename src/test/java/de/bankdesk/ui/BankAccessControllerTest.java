@@ -131,6 +131,9 @@ class BankAccessControllerTest {
     void spalteZugangZeigtArtUndFreigabe() {
         assertThat(BankAccessController.describeType(access)).isEqualTo("FinTS/HBCI");
         assertThat(BankAccessController.describeType(psd2)).isEqualTo("PSD2 · Freigabe bis 01.06.2027");
+        psd2.setPsd2ValidUntil(java.time.LocalDateTime.now().minusDays(1));
+        assertThat(BankAccessController.describeType(psd2)).isEqualTo("PSD2 · Freigabe nötig");
+        psd2.setPsd2ValidUntil(java.time.LocalDateTime.of(2027, 6, 1, 12, 0));
         psd2.setPsd2SessionId(null);
         assertThat(BankAccessController.describeType(psd2)).isEqualTo("PSD2 · Freigabe nötig");
     }

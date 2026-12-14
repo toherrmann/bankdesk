@@ -41,6 +41,8 @@ public class BankAccessService {
     private final Psd2KeyStore psd2Keys;
 
     /** Aufräumen nach Löschen/Zurücksetzen (Session bei Enable Banking beenden, Schlüssel löschen). */
+    /** Schützt „Schlüssel speichern + Zugang schreiben“ gegen „noch genutzt? sonst Schlüssel löschen“. */
+    private final Object keyLock = new Object();
     private final ExecutorService cleanup = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "psd2-cleanup");
         thread.setDaemon(true);
@@ -169,6 +171,18 @@ public class BankAccessService {
      */
     public BankAccess savePsd2(Long id, BankAccessForm form) {
         try {
+            return savePsd2Locked(id, form);
+        } finally {
+            form.wipe();
+        }
+    }
+
+    /**
+     * Schlüssel speichern und Zugang schreiben unter {@link #keyLock}: sonst könnte das Aufräumen eines gelöschten
+     * Zugangs derselben Application den gerade gespeicherten Schlüssel als „nicht mehr genutzt“ löschen.
+     */
+    private BankAccess savePsd2Locked(Long id, BankAccessForm form) {
+        synchronized (keyLock) {
             if (!form.isPsd2()) {
                 throw new IllegalArgumentException("Kein PSD2-Formular.");
             }
@@ -205,8 +219,6 @@ public class BankAccessService {
             }
             log.info("PSD2-Zugang {} {}.", saved.getId(), id == null ? "angelegt" : "geändert");
             return saved;
-        } finally {
-            form.wipe();
         }
     }
 
@@ -299,6 +311,10 @@ public class BankAccessService {
     /**
      * Im Hintergrund: Session bei Enable Banking beenden und, wenn gewünscht und von keinem Zugang mehr genutzt, den
      * Schlüssel aus dem Schlüsselbund löschen. Fehler werden nur geloggt.
+     *
+     * <p>Bewusst ohne {@code BankTaskRunner}, Fortschritt und Fehlerdialog: Der Zugang ist schon gelöscht oder
+     * zurückgesetzt, der Benutzer kann nichts mehr tun, und eine Freigabe läuft bei der Bank ohnehin ab. Würde das
+     * über den Runner laufen, blockierte es den nächsten Abruf.
      */
     private void cleanupLater(String applicationId, String session, boolean deleteUnusedKey) {
         if (applicationId == null) {
@@ -316,8 +332,12 @@ public class BankAccessService {
                         }
                     });
                 }
-                if (deleteUnusedKey && !repository.existsByPsd2ApplicationId(applicationId)) {
-                    psd2Keys.delete(applicationId);
+                if (deleteUnusedKey) {
+                    synchronized (keyLock) {
+                        if (!repository.existsByPsd2ApplicationId(applicationId)) {
+                            psd2Keys.delete(applicationId);
+                        }
+                    }
                 }
             } catch (RuntimeException e) {
                 log.warn("Aufräumen nach PSD2-Zugang fehlgeschlagen ({}).", e.getClass().getSimpleName());

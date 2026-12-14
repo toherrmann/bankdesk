@@ -115,18 +115,22 @@ public final class CallbackServer implements AutoCloseable {
                 return;
             }
             AuthorizationWait.Outcome outcome = wait.check(exchange.getRequestURI().getRawQuery());
-            switch (outcome) {
-                case AuthorizationWait.Outcome.NoMatch n -> {
-                    log.info("Rückleitung ohne passende Freigabe abgewiesen.");
-                    respond(exchange, 400, "Unbekannte Freigabe",
-                            "Diese Rückleitung gehört nicht zur laufenden Freigabe in BankDesk.");
+            try {
+                switch (outcome) {
+                    case AuthorizationWait.Outcome.NoMatch n -> {
+                        log.info("Rückleitung ohne passende Freigabe abgewiesen.");
+                        respond(exchange, 400, "Unbekannte Freigabe",
+                                "Diese Rückleitung gehört nicht zur laufenden Freigabe in BankDesk.");
+                    }
+                    case AuthorizationWait.Outcome.Rejected r ->
+                            respond(exchange, 200, "Freigabe nicht erteilt", "Bitte zu BankDesk zurückkehren.");
+                    case AuthorizationWait.Outcome.Code c -> respond(exchange, 200, "Rückleitung erhalten",
+                            "BankDesk schließt die Freigabe jetzt ab. Dieses Fenster kann geschlossen werden.");
                 }
-                case AuthorizationWait.Outcome.Rejected r ->
-                        respond(exchange, 200, "Freigabe nicht erteilt", "Bitte zu BankDesk zurückkehren.");
-                case AuthorizationWait.Outcome.Code c -> respond(exchange, 200, "Rückleitung erhalten",
-                        "BankDesk schließt die Freigabe jetzt ab. Dieses Fenster kann geschlossen werden.");
+            } finally {
+                // Auch wenn der Browser die Verbindung vorher schließt: ein erhaltener Code geht nicht verloren.
+                wait.complete(outcome);
             }
-            wait.complete(outcome);
         } catch (RuntimeException e) {
             log.warn("Rückleitung nicht verarbeitet ({}).", e.getClass().getSimpleName());
         }

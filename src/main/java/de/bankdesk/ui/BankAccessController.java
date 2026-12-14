@@ -159,7 +159,8 @@ public class BankAccessController {
         if (!access.isPsd2()) {
             return "FinTS/HBCI";
         }
-        if (access.getPsd2SessionId() == null || access.getPsd2ValidUntil() == null) {
+        if (access.getPsd2SessionId() == null || access.getPsd2ValidUntil() == null
+                || !access.getPsd2ValidUntil().isAfter(java.time.LocalDateTime.now())) {
             return "PSD2 · Freigabe nötig";
         }
         return "PSD2 · Freigabe bis " + access.getPsd2ValidUntil()
