@@ -1,31 +1,59 @@
 package de.bankdesk.service;
 
 import de.bankdesk.bank.BankConnector;
+import de.bankdesk.bank.psd2.CallbackServer;
+import de.bankdesk.bank.psd2.Psd2Connector;
+import de.bankdesk.bank.psd2.Psd2Credentials;
+import de.bankdesk.domain.AccessType;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.repo.BankAccessRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-/** Bank-Zugänge anlegen, ändern, löschen. */
+/**
+ * Bank-Zugänge anlegen, ändern, löschen. FinTS-Zugänge über {@link #save}, PSD2-Zugänge (Enable Banking) über
+ * {@link #savePsd2}; dabei kommt der private Schlüssel in den Schlüsselbund ({@link Psd2KeyStore}).
+ */
 @Slf4j
 @Service
 public class BankAccessService {
 
+    /** Ländercode für die Bankenliste von Enable Banking; vorerst nur deutsche Banken. */
+    static final String PSD2_COUNTRY = "DE";
+
     private final BankAccessRepository repository;
     private final BankConnector connector;
     private final PinService pins;
+    private final Psd2Connector psd2;
+    private final Psd2KeyStore psd2Keys;
 
-    public BankAccessService(BankAccessRepository repository, BankConnector connector, PinService pins) {
+    /** Aufräumen nach Löschen/Zurücksetzen (Session bei Enable Banking beenden, Schlüssel löschen). */
+    private final ExecutorService cleanup = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "psd2-cleanup");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    public BankAccessService(BankAccessRepository repository, BankConnector connector, PinService pins,
+                             Psd2Connector psd2, Psd2KeyStore psd2Keys) {
         this.repository = repository;
         this.connector = connector;
         this.pins = pins;
+        this.psd2 = psd2;
+        this.psd2Keys = psd2Keys;
     }
 
     @Transactional(readOnly = true)
@@ -38,11 +66,26 @@ public class BankAccessService {
         return repository.findById(id);
     }
 
-    /** Prüft die Eingaben. Leere Liste = alles in Ordnung. */
+    /** Prüft die Eingaben für einen neuen Zugang. Leere Liste = alles in Ordnung. */
     public List<String> validate(BankAccessForm form) {
+        return validate(null, form);
+    }
+
+    /**
+     * Prüft die Eingaben. Leere Liste = alles in Ordnung.
+     *
+     * @param id bestehender Zugang oder {@code null}; bei PSD2 ist ein Schlüssel nur Pflicht, wenn noch keiner zur
+     *           Application-ID gespeichert sein kann (neuer Zugang oder andere Application-ID)
+     */
+    @Transactional(readOnly = true)
+    public List<String> validate(Long id, BankAccessForm form) {
         List<String> errors = new ArrayList<>();
         if (trim(form.name()).isEmpty()) {
             errors.add("Bitte einen Namen eingeben.");
+        }
+        if (form.isPsd2()) {
+            validatePsd2(id, form, errors);
+            return errors;
         }
         if (!bankCode(form).matches("\\d{8}")) {
             errors.add("Die BLZ muss aus genau 8 Ziffern bestehen.");
@@ -59,18 +102,49 @@ public class BankAccessService {
         return errors;
     }
 
-    /** Legt einen Zugang an ({@code id == null}) oder ändert ihn. */
+    private void validatePsd2(Long id, BankAccessForm form, List<String> errors) {
+        String applicationId = trim(form.applicationId());
+        if (applicationId.isEmpty()) {
+            errors.add("Bitte die Application-ID von Enable Banking eingeben.");
+        }
+        String url = trim(form.redirectUrl());
+        if (!url.startsWith("https://") || !hasHost(url)) {
+            errors.add("Die Redirect-URL muss eine gültige https-Adresse sein.");
+        } else if (!CallbackServer.supports(URI.create(url))) {
+            // Erlaubt (Adresse wird dann eingefügt), aber ungewöhnlich: kein Fehler.
+            log.info("PSD2-Zugang mit Redirect-URL ohne localhost; Rückleitung nur per „Adresse einfügen“.");
+        }
+        if (trim(form.aspspName()).isEmpty()) {
+            errors.add("Bitte die Bank auswählen.");
+        }
+        BankAccess existing = id == null ? null : repository.findById(id).orElse(null);
+        boolean keyNeeded = existing == null || !applicationId.equals(existing.getPsd2ApplicationId());
+        if (form.privateKeyPem() == null) {
+            if (keyNeeded) {
+                errors.add("Bitte den privaten Schlüssel (.pem) laden.");
+            }
+        } else if (!containsPemHeader(form.privateKeyPem())) {
+            errors.add("Die Schlüsseldatei ist keine PEM-Datei.");
+        }
+        if (form.privateKeyPem() != null && !psd2Keys.isAvailable()) {
+            errors.add("Ohne Schlüsselbund des Systems lässt sich der Schlüssel nicht speichern.");
+        }
+    }
+
+    /** Legt einen FinTS-Zugang an ({@code id == null}) oder ändert ihn. */
     @Transactional
     public BankAccess save(Long id, BankAccessForm form) {
-        List<String> errors = validate(form);
+        if (form.isPsd2()) {
+            throw new IllegalArgumentException("PSD2-Zugänge werden mit savePsd2 gespeichert.");
+        }
+        List<String> errors = validate(id, form);
         if (!errors.isEmpty()) {
             throw new ValidationException(errors);
         }
         BankAccess access = id == null ? new BankAccess()
                 : repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
         if (access.isPsd2()) {
-            // Das Formular kennt nur FinTS-Felder; PSD2-Zugänge werden anders eingerichtet.
-            throw new IllegalStateException("PSD2-Zugänge lassen sich hier nicht bearbeiten.");
+            throw new IllegalStateException("Ein PSD2-Zugang lässt sich nicht in einen FinTS-Zugang ändern.");
         }
         if (id != null && (!bankCode(form).equals(access.getBankCode())
                 || !trim(form.userId()).equals(access.getUserId()))) {
@@ -86,15 +160,97 @@ public class BankAccessService {
         return saved;
     }
 
-    /** Löscht den Zugang samt Konten, Umsätzen, Überweisungsprotokoll, lokalen Bankdaten und gespeicherter PIN. */
+    /**
+     * Legt einen PSD2-Zugang an ({@code id == null}) oder ändert ihn. Ein mitgegebener Schlüssel kommt in den
+     * Schlüsselbund und wird danach im Formular überschrieben. Ändern sich Application-ID oder Bank, gilt die
+     * bisherige Freigabe nicht mehr und wird verworfen.
+     *
+     * <p>Blockiert (Schlüsselbund, evtl. mit Entsperr-Dialog); nicht im JavaFX-Thread aufrufen.
+     */
+    public BankAccess savePsd2(Long id, BankAccessForm form) {
+        try {
+            if (!form.isPsd2()) {
+                throw new IllegalArgumentException("Kein PSD2-Formular.");
+            }
+            List<String> errors = validate(id, form);
+            if (!errors.isEmpty()) {
+                throw new ValidationException(errors);
+            }
+            BankAccess access = id == null ? new BankAccess()
+                    : repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
+            if (id != null && !access.isPsd2()) {
+                throw new IllegalStateException("Ein FinTS-Zugang lässt sich nicht in einen PSD2-Zugang ändern.");
+            }
+            String applicationId = trim(form.applicationId());
+            if (form.privateKeyPem() != null) {
+                psd2Keys.save(applicationId, form.privateKeyPem());
+            }
+            String oldApplicationId = access.getPsd2ApplicationId();
+            String oldSession = access.getPsd2SessionId();
+            boolean consentInvalid = id != null && (!applicationId.equals(oldApplicationId)
+                    || !trim(form.aspspName()).equals(access.getPsd2AspspName()));
+            access.setAccessType(AccessType.PSD2);
+            access.setName(trim(form.name()));
+            access.setPsd2ApplicationId(applicationId);
+            access.setPsd2AspspName(trim(form.aspspName()));
+            access.setPsd2AspspCountry(PSD2_COUNTRY);
+            access.setPsd2RedirectUrl(trim(form.redirectUrl()));
+            if (consentInvalid) {
+                access.setPsd2SessionId(null);
+                access.setPsd2ValidUntil(null);
+            }
+            BankAccess saved = repository.save(access);
+            if (consentInvalid) {
+                cleanupLater(oldApplicationId, oldSession, !applicationId.equals(oldApplicationId));
+            }
+            log.info("PSD2-Zugang {} {}.", saved.getId(), id == null ? "angelegt" : "geändert");
+            return saved;
+        } finally {
+            form.wipe();
+        }
+    }
+
+    /**
+     * Namen der Banken, die Enable Banking für diese Application anbietet. Ohne {@code privateKeyPem} wird der
+     * gespeicherte Schlüssel genommen. Blockiert (Netz, Schlüsselbund); nicht im JavaFX-Thread aufrufen.
+     */
+    public List<String> psd2Banks(String applicationId, char[] privateKeyPem) {
+        String id = trim(applicationId);
+        if (id.isEmpty()) {
+            throw new IllegalArgumentException("Bitte zuerst die Application-ID eingeben.");
+        }
+        char[] key = privateKeyPem != null ? privateKeyPem.clone() : psd2Keys.load(id).orElseThrow(
+                () -> new IllegalStateException("Bitte zuerst den privaten Schlüssel (.pem) laden."));
+        Psd2Credentials credentials = new Psd2Credentials(id, key);
+        try {
+            return psd2.aspsps(credentials, PSD2_COUNTRY).stream()
+                    .map(Psd2Connector.Aspsp::name)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .sorted(Comparator.comparing(String::toLowerCase))
+                    .toList();
+        } finally {
+            credentials.wipe();
+        }
+    }
+
+    /**
+     * Löscht den Zugang samt Konten, Umsätzen, Überweisungsprotokoll, lokalen Bankdaten und gespeicherter PIN. Bei
+     * PSD2 wird im Hintergrund die Freigabe bei Enable Banking beendet und der Schlüssel gelöscht, sofern kein
+     * anderer Zugang dieselbe Application nutzt.
+     */
     @Transactional
     public void delete(long id) {
         repository.findById(id).ifPresent(access -> {
             String bankCode = access.getBankCode();
             String userId = access.getUserId();
-            boolean psd2 = access.isPsd2();
+            boolean psd2Access = access.isPsd2();
+            String applicationId = access.getPsd2ApplicationId();
+            String session = access.getPsd2SessionId();
             repository.deleteWithDependentsById(id);
-            if (!psd2) {
+            if (psd2Access) {
+                cleanupLater(applicationId, session, true);
+            } else {
                 connector.deleteLocalData(bankCode, userId);
                 pins.forgetLater(bankCode, userId);
             }
@@ -105,16 +261,18 @@ public class BankAccessService {
     /**
      * Löscht die lokal gespeicherten Bankdaten eines Zugangs (hbci4j-Passport), z. B. wenn sie
      * sich nach einer PIN-Änderung nicht mehr öffnen lassen. Konten und Umsätze bleiben erhalten;
-     * beim nächsten Abruf werden die Bankdaten neu angelegt. Bei PSD2 wird die Session verworfen; der nächste Abruf
-     * verlangt eine neue Freigabe.
+     * beim nächsten Abruf werden die Bankdaten neu angelegt. Bei PSD2 wird die Freigabe verworfen (und im
+     * Hintergrund bei Enable Banking beendet); der nächste Abruf verlangt eine neue Freigabe.
      */
     @Transactional
     public void resetLocalData(long id) {
         BankAccess access = repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
         if (access.isPsd2()) {
+            String session = access.getPsd2SessionId();
             access.setPsd2SessionId(null);
             access.setPsd2ValidUntil(null);
+            cleanupLater(access.getPsd2ApplicationId(), session, false);
         } else {
             connector.deleteLocalData(access.getBankCode(), access.getUserId());
         }
@@ -136,6 +294,61 @@ public class BankAccessService {
         }
         pins.forgetLater(access.getBankCode(), access.getUserId());
         log.info("Gespeicherte PIN von Zugang {} wird gelöscht.", id);
+    }
+
+    /**
+     * Im Hintergrund: Session bei Enable Banking beenden und, wenn gewünscht und von keinem Zugang mehr genutzt, den
+     * Schlüssel aus dem Schlüsselbund löschen. Fehler werden nur geloggt.
+     */
+    private void cleanupLater(String applicationId, String session, boolean deleteUnusedKey) {
+        if (applicationId == null) {
+            return;
+        }
+        Runnable work = () -> {
+            try {
+                if (session != null) {
+                    psd2Keys.load(applicationId).ifPresent(key -> {
+                        Psd2Credentials credentials = new Psd2Credentials(applicationId, key);
+                        try {
+                            psd2.deleteSession(credentials, session);
+                        } finally {
+                            credentials.wipe();
+                        }
+                    });
+                }
+                if (deleteUnusedKey && !repository.existsByPsd2ApplicationId(applicationId)) {
+                    psd2Keys.delete(applicationId);
+                }
+            } catch (RuntimeException e) {
+                log.warn("Aufräumen nach PSD2-Zugang fehlgeschlagen ({}).", e.getClass().getSimpleName());
+            }
+        };
+        // Erst nach dem Commit: sonst sieht die Prüfung „noch genutzt?“ den gerade gelöschten Zugang noch.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    cleanup.execute(work);
+                }
+            });
+        } else {
+            cleanup.execute(work);
+        }
+    }
+
+    /** Beginnt der Text mit einem PEM-Kopf? Ohne Kopie als String (der ließe sich nicht überschreiben). */
+    private static boolean containsPemHeader(char[] pem) {
+        char[] header = "-----BEGIN".toCharArray();
+        outer:
+        for (int i = 0; i + header.length <= pem.length; i++) {
+            for (int j = 0; j < header.length; j++) {
+                if (pem[i + j] != header[j]) {
+                    continue outer;
+                }
+            }
+            return true;
+        }
+        return false;
     }
 
     private static String bankCode(BankAccessForm form) {

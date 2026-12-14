@@ -29,6 +29,8 @@ class BankAccessServiceTest {
     @Autowired private AccountRepository accountRepository;
     @MockitoBean private BankConnector connector;
     @MockitoBean private PinService pins;
+    @MockitoBean private de.bankdesk.bank.psd2.Psd2Connector psd2;
+    @MockitoBean private Psd2KeyStore keys;
 
     private static BankAccessForm validForm() {
         return new BankAccessForm(" Testbank ", "123 456 78", " kunde1 ", " https://fints.example.invalid/fints ");
@@ -164,5 +166,80 @@ class BankAccessServiceTest {
         assertThat(reloaded.getPsd2SessionId()).isNull();
         assertThat(reloaded.getPsd2ValidUntil()).isNull();
         verify(connector, never()).deleteLocalData(any(), any());
+    }
+
+    private static char[] pem() {
+        return "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n".toCharArray();
+    }
+
+    @Test
+    void psd2ZugangAnlegenSpeichertSchluesselImSchluesselbund() {
+        org.mockito.Mockito.when(keys.isAvailable()).thenReturn(true);
+        char[] key = pem();
+
+        BankAccess saved = service.savePsd2(null, BankAccessForm.psd2(" ING Geschäft ", "app-9",
+                BankAccessForm.DEFAULT_REDIRECT_URL, "ING", key));
+
+        verify(keys).save(org.mockito.ArgumentMatchers.eq("app-9"), any());
+        assertThat(key).containsOnly('\0');
+        BankAccess reloaded = accessRepository.findById(saved.getId()).orElseThrow();
+        assertThat(reloaded.getAccessType()).isEqualTo(AccessType.PSD2);
+        assertThat(reloaded.getName()).isEqualTo("ING Geschäft");
+        assertThat(reloaded.getPsd2AspspName()).isEqualTo("ING");
+        assertThat(reloaded.getPsd2AspspCountry()).isEqualTo("DE");
+        assertThat(reloaded.getBankCode()).isNull();
+    }
+
+    @Test
+    void neuerPsd2ZugangBrauchtSchluessel() {
+        assertThat(service.validate(BankAccessForm.psd2("ING", "app-9", BankAccessForm.DEFAULT_REDIRECT_URL,
+                "ING", null))).contains("Bitte den privaten Schlüssel (.pem) laden.");
+        assertThat(service.validate(BankAccessForm.psd2("ING", "app-9", "http://localhost/cb", "",
+                "kein pem".toCharArray()))).contains("Die Redirect-URL muss eine gültige https-Adresse sein.",
+                "Bitte die Bank auswählen.", "Die Schlüsseldatei ist keine PEM-Datei.");
+    }
+
+    @Test
+    void psd2ZugangUmbenennenOhneNeuenSchluesselBehaeltFreigabe() {
+        BankAccess access = psd2Access();
+        access.setPsd2AspspName("ING");
+        accessRepository.save(access);
+
+        service.savePsd2(access.getId(), BankAccessForm.psd2("ING neu", "app-123",
+                BankAccessForm.DEFAULT_REDIRECT_URL, "ING", null));
+
+        BankAccess reloaded = accessRepository.findById(access.getId()).orElseThrow();
+        assertThat(reloaded.getName()).isEqualTo("ING neu");
+        assertThat(reloaded.getPsd2SessionId()).isEqualTo("sess-1");
+        verify(keys, never()).save(anyString(), any());
+    }
+
+    @Test
+    void andereApplicationVerwirftDieFreigabe() {
+        org.mockito.Mockito.when(keys.isAvailable()).thenReturn(true);
+        BankAccess access = psd2Access();
+        access.setPsd2AspspName("ING");
+        accessRepository.save(access);
+
+        service.savePsd2(access.getId(), BankAccessForm.psd2("ING", "app-neu",
+                BankAccessForm.DEFAULT_REDIRECT_URL, "ING", pem()));
+
+        BankAccess reloaded = accessRepository.findById(access.getId()).orElseThrow();
+        assertThat(reloaded.getPsd2SessionId()).isNull();
+        assertThat(reloaded.getPsd2ApplicationId()).isEqualTo("app-neu");
+    }
+
+    /** Ohne Test-Transaktion: das Aufräumen läuft erst nach dem Commit. */
+    @Test
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    void geloeschterPsd2ZugangBeendetSessionUndLoeschtSchluessel() {
+        BankAccess access = psd2Access();
+        org.mockito.Mockito.when(keys.load("app-123")).thenAnswer(i -> java.util.Optional.of(pem()));
+
+        service.delete(access.getId());
+
+        verify(psd2, org.mockito.Mockito.timeout(2000)).deleteSession(any(), org.mockito.ArgumentMatchers.eq("sess-1"));
+        verify(keys, org.mockito.Mockito.timeout(2000)).delete("app-123");
     }
 }

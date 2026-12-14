@@ -21,6 +21,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -78,6 +79,7 @@ public class Psd2AuthorizationService {
         char[] key = keys.load(access.getPsd2ApplicationId()).orElseThrow(() -> new IllegalStateException(
                 "Der Schlüssel für Enable Banking fehlt im Schlüsselbund. Bitte den Zugang neu einrichten."));
         Psd2Credentials credentials = new Psd2Credentials(access.getPsd2ApplicationId(), key);
+        String oldSession = access.getPsd2SessionId();
         try {
             Aspsp aspsp = aspsp(credentials, access);
             Duration validity = aspsp.maxConsentValidity() != null
@@ -98,6 +100,10 @@ public class Psd2AuthorizationService {
                 stored.setPsd2ValidUntil(validUntil);
             });
             log.info("PSD2-Freigabe für Zugang {} gespeichert, gültig bis {}.", accessId, validUntil.toLocalDate());
+            if (oldSession != null && !oldSession.equals(session.sessionId())) {
+                // Die alte Freigabe soll nicht unbemerkt weiter gelten; Fehler loggt der Connector nur.
+                psd2.deleteSession(credentials, oldSession);
+            }
             return validUntil;
         } finally {
             credentials.wipe();
@@ -137,7 +143,7 @@ public class Psd2AuthorizationService {
         }
         wait.code().orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
         try {
-            if (!interaction.awaitBrowserAuthorization(authorization.url(), wait)) {
+            if (!interaction.awaitBrowserAuthorization(authorization.url(), wait, server != null)) {
                 wait.fail(new UserCancelledException());
                 throw new UserCancelledException();
             }
@@ -153,7 +159,7 @@ public class Psd2AuthorizationService {
         return url.getScheme() != null && url.getScheme().equalsIgnoreCase(redirectUrl.getScheme())
                 && url.getHost() != null && url.getHost().equalsIgnoreCase(redirectUrl.getHost())
                 && url.getPort() == redirectUrl.getPort()
-                && java.util.Objects.equals(url.getPath(), redirectUrl.getPath());
+                && Objects.equals(url.getPath(), redirectUrl.getPath());
     }
 
     private static String code(AuthorizationWait wait) {

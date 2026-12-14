@@ -57,7 +57,7 @@ class CallbackServerTest {
         HttpResponse<String> response = get(URI.create(redirect + "?code=c%2B1&state=st-1"));
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).contains("Freigabe erhalten").doesNotContain("c+1");
+        assertThat(response.body()).contains("Rückleitung erhalten").doesNotContain("c+1");
         assertThat(wait.code()).isCompletedWithValue("c+1");
     }
 
@@ -127,5 +127,49 @@ class CallbackServerTest {
         assertThat(wait.acceptPastedUrl("  https://localhost:8765/cb?code=x&state=st-1 ")).isTrue();
         assertThat(wait.code()).isCompletedWithValue("x");
         assertThat(wait.toString()).doesNotContain("st-1").doesNotContain("x]");
+    }
+
+    @Test
+    void neuLadenNachDerFreigabeIstKeinFehler() throws Exception {
+        URI redirect = URI.create("https://localhost:" + freePort() + "/bankdesk/callback");
+        AuthorizationWait wait = new AuthorizationWait("st-1");
+        server = CallbackServer.start(redirect, wait);
+        URI callback = URI.create(redirect + "?code=c1&state=st-1");
+        get(callback);
+
+        HttpResponse<String> reload = get(callback);
+
+        assertThat(reload.statusCode()).isEqualTo(200);
+        assertThat(reload.body()).contains("Bereits übernommen");
+    }
+
+    @Test
+    void kaputteKodierungWirdAbgewiesen() throws Exception {
+        URI redirect = URI.create("https://localhost:" + freePort() + "/bankdesk/callback");
+        AuthorizationWait wait = new AuthorizationWait("st-1");
+        server = CallbackServer.start(redirect, wait);
+
+        assertThat(get(URI.create(redirect + "?code=x&state=%25zz")).statusCode()).isEqualTo(400);
+        assertThat(wait.check("code=x&state=%zz")).isInstanceOf(AuthorizationWait.Outcome.NoMatch.class);
+        assertThat(wait.code()).isNotDone();
+    }
+
+    @Test
+    void pluszeichenImCodeBleibtErhalten() {
+        AuthorizationWait wait = new AuthorizationWait("st-1");
+
+        assertThat(wait.accept("code=ab+c&state=st-1")).isTrue();
+        assertThat(wait.code()).isCompletedWithValue("ab+c");
+    }
+
+    @Test
+    void erreichbarUeberIpv4() throws Exception {
+        int port = freePort();
+        URI redirect = URI.create("https://localhost:" + port + "/cb");
+        AuthorizationWait wait = new AuthorizationWait("st-1");
+        server = CallbackServer.start(redirect, wait);
+
+        assertThat(get(URI.create("https://127.0.0.1:" + port + "/cb?code=c&state=st-1")).statusCode())
+                .isEqualTo(200);
     }
 }

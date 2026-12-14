@@ -28,6 +28,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -82,14 +83,14 @@ class Psd2AuthorizationServiceTest {
     void freigabeImBrowserUndEingefuegteAdresse() {
         doReturn(new Psd2Connector.Authorization(URI.create("https://bank.example/login"), "st-1"))
                 .when(psd2).startAuthorization(any(), any(), anyString(), any());
-        when(interaction.awaitBrowserAuthorization(any(), any())).thenAnswer(i -> {
+        when(interaction.awaitBrowserAuthorization(any(), any(), anyBoolean())).thenAnswer(i -> {
             AuthorizationWait wait = i.getArgument(1);
             return wait.acceptPastedUrl(REDIRECT + "?code=code-7&state=st-1");
         });
 
         service.authorize(access.getId());
 
-        verify(interaction).awaitBrowserAuthorization(eq(URI.create("https://bank.example/login")), any());
+        verify(interaction).awaitBrowserAuthorization(eq(URI.create("https://bank.example/login")), any(), eq(false));
         verify(psd2).createSession(any(), eq("code-7"));
         assertThat(reload().getPsd2SessionId()).isEqualTo(MockPsd2Connector.SESSION_ID);
     }
@@ -98,7 +99,7 @@ class Psd2AuthorizationServiceTest {
     void abbruchLaesstDenZugangUnveraendert() {
         doReturn(new Psd2Connector.Authorization(URI.create("https://bank.example/login"), "st-1"))
                 .when(psd2).startAuthorization(any(), any(), anyString(), any());
-        when(interaction.awaitBrowserAuthorization(any(), any())).thenReturn(false);
+        when(interaction.awaitBrowserAuthorization(any(), any(), anyBoolean())).thenReturn(false);
 
         assertThatThrownBy(() -> service.authorize(access.getId())).isInstanceOf(UserCancelledException.class);
 
@@ -110,7 +111,7 @@ class Psd2AuthorizationServiceTest {
     void ablehnungDerBankWirdGemeldet() {
         doReturn(new Psd2Connector.Authorization(URI.create("https://bank.example/login"), "st-1"))
                 .when(psd2).startAuthorization(any(), any(), anyString(), any());
-        when(interaction.awaitBrowserAuthorization(any(), any())).thenAnswer(i -> {
+        when(interaction.awaitBrowserAuthorization(any(), any(), anyBoolean())).thenAnswer(i -> {
             AuthorizationWait wait = i.getArgument(1);
             return wait.acceptPastedUrl(REDIRECT + "?error=access_denied&state=st-1");
         });
@@ -139,5 +140,27 @@ class Psd2AuthorizationServiceTest {
         assertThatThrownBy(() -> service.authorize(access.getId()))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("Schlüssel");
         verify(psd2, never()).startAuthorization(any(), any(), any(), any());
+    }
+
+    @Test
+    void neueFreigabeBeendetDieAlteSession() {
+        access.setPsd2SessionId("alte-session");
+        accessRepository.save(access);
+
+        service.authorize(access.getId());
+
+        verify(psd2).deleteSession(any(), eq("alte-session"));
+        assertThat(reload().getPsd2SessionId()).isEqualTo(MockPsd2Connector.SESSION_ID);
+    }
+
+    @Test
+    void mockBankMitAbfrageInDerRedirectUrl() {
+        access.setPsd2RedirectUrl("https://localhost:8765/cb?mandant=1");
+        accessRepository.save(access);
+
+        service.authorize(access.getId());
+
+        verifyNoInteractions(interaction);
+        assertThat(reload().getPsd2SessionId()).isEqualTo(MockPsd2Connector.SESSION_ID);
     }
 }

@@ -1,5 +1,45 @@
 package de.bankdesk.service;
 
-/** Eingaben des Zugangs-Dialogs (unbereinigt). */
-public record BankAccessForm(String name, String bankCode, String userId, String fintsUrl) {
+import de.bankdesk.domain.AccessType;
+
+/**
+ * Eingaben des Zugangs-Dialogs (unbereinigt). Bei FinTS zählen BLZ, Benutzerkennung und FinTS-URL, bei PSD2
+ * Application-ID, Redirect-URL, Bank und der private Schlüssel ({@code null} = gespeicherten behalten).
+ *
+ * <p>Der Schlüssel wird nach dem Speichern überschrieben ({@link #wipe()}); {@link #toString()} zeigt ihn nie.
+ */
+public record BankAccessForm(AccessType type, String name, String bankCode, String userId, String fintsUrl,
+                             String applicationId, String redirectUrl, String aspspName, char[] privateKeyPem) {
+
+    /** Vorgabe für die Redirect-URL: der lokale Rückleitungs-Server von BankDesk. */
+    public static final String DEFAULT_REDIRECT_URL = "https://localhost:8765/bankdesk/callback";
+
+    /** FinTS-Zugang. */
+    public BankAccessForm(String name, String bankCode, String userId, String fintsUrl) {
+        this(AccessType.FINTS, name, bankCode, userId, fintsUrl, null, null, null, null);
+    }
+
+    /** PSD2-Zugang (Enable Banking). */
+    public static BankAccessForm psd2(String name, String applicationId, String redirectUrl, String aspspName,
+                                      char[] privateKeyPem) {
+        return new BankAccessForm(AccessType.PSD2, name, null, null, null, applicationId, redirectUrl, aspspName,
+                privateKeyPem);
+    }
+
+    public boolean isPsd2() {
+        return type == AccessType.PSD2;
+    }
+
+    /** Überschreibt den Schlüssel im Speicher. */
+    public void wipe() {
+        if (privateKeyPem != null) {
+            java.util.Arrays.fill(privateKeyPem, '\0');
+        }
+    }
+
+    @Override
+    public String toString() {
+        return "BankAccessForm[type=" + type + ", name=" + name + ", key=" + (privateKeyPem == null ? "-" : "***")
+                + "]";
+    }
 }

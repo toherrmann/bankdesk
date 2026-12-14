@@ -17,8 +17,6 @@ import de.bankdesk.service.LedgerAccountView;
 import de.bankdesk.service.LedgerRuleView;
 import de.bankdesk.service.PinEntry;
 import de.bankdesk.service.TransferPreview;
-import javafx.application.Platform;
-import javafx.event.ActionEvent;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -26,7 +24,6 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ChoiceDialog;
-import javafx.scene.control.TextInputDialog;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -60,6 +57,7 @@ public class DialogService {
         controller.init(existing);
 
         showAndWait(owner, root, existing == null ? "Neuer Bank-Zugang" : "Bank-Zugang bearbeiten");
+        controller.discardKey();
         return controller.getResult();
     }
 
@@ -240,53 +238,22 @@ public class DialogService {
     }
 
     /**
-     * Wartehinweis während der PSD2-Freigabe im Browser. Schließt sich selbst, sobald {@code wait} erledigt ist.
-     * „Adresse einfügen …“ nimmt die Adresse der Rückleitung aus dem Browser an, falls die automatische Rückleitung
-     * nicht ankommt. {@code true} = erledigt, {@code false} = abgebrochen.
+     * Wartedialog während der PSD2-Freigabe im Browser; schließt sich selbst, sobald {@code wait} erledigt ist.
+     * {@code true} = erledigt (auch mit Fehler), {@code false} = abgebrochen.
+     *
+     * @param reopen öffnet die Anmeldeseite erneut im Browser
      */
-    public boolean awaitBrowserAuthorization(Window owner, URI url, boolean browserOpened,
-                                             AuthorizationWait wait) {
-        ButtonType paste = new ButtonType("Adresse einfügen …", ButtonBar.ButtonData.LEFT);
-        ButtonType cancel = new ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE);
-        ButtonType done = new ButtonType("Fertig", ButtonBar.ButtonData.OK_DONE);
-        String text = (browserOpened
-                ? "Im Browser hat sich die Anmeldeseite der Bank geöffnet. Bitte dort anmelden und den Zugriff freigeben."
-                : "Bitte diese Adresse im Browser öffnen, bei der Bank anmelden und den Zugriff freigeben:\n"
-                + url)
-                + "\n\nDer Browser warnt danach vor dem Zertifikat von localhost; bitte fortfahren. "
-                + "BankDesk übernimmt die Freigabe dann selbst.";
-        Alert alert = new Alert(Alert.AlertType.INFORMATION, text, paste, cancel);
-        alert.initOwner(owner);
-        alert.setTitle("Freigabe bei der Bank");
-        alert.setHeaderText("Warte auf die Freigabe im Browser …");
-        // „Adresse einfügen …“ schließt den Dialog nicht.
-        alert.getDialogPane().lookupButton(paste).addEventFilter(ActionEvent.ACTION, event -> {
-            event.consume();
-            TextInputDialog input = new TextInputDialog();
-            input.initOwner(alert.getDialogPane().getScene().getWindow());
-            input.setTitle("Adresse einfügen");
-            input.setHeaderText("Adresse aus der Adresszeile des Browsers nach der Freigabe");
-            input.setContentText("Adresse:");
-            input.showAndWait().ifPresent(pasted -> {
-                if (!wait.acceptPastedUrl(pasted)) {
-                    Alert error = new Alert(Alert.AlertType.ERROR,
-                            "Die Adresse gehört nicht zu dieser Freigabe.", ButtonType.OK);
-                    error.initOwner(alert.getDialogPane().getScene().getWindow());
-                    error.setHeaderText(null);
-                    error.showAndWait();
-                }
-            });
-        });
-        wait.code().whenComplete((code, failure) -> Platform.runLater(() -> {
-            if (alert.isShowing()) {
-                alert.setResult(done);
-                alert.close();
-            }
-        }));
+    public boolean awaitBrowserAuthorization(Window owner, URI url, boolean browserOpened, boolean automaticReturn,
+                                             AuthorizationWait wait, Runnable reopen) {
+        FXMLLoader loader = loader("/fxml/browser-auth-dialog.fxml");
+        Parent root = load(loader);
+        BrowserAuthDialogController controller = loader.getController();
+        controller.init(url, browserOpened, automaticReturn, wait, reopen);
         if (wait.code().isDone()) {
             return true;
         }
-        return alert.showAndWait().filter(done::equals).isPresent() || wait.code().isDone();
+        showAndWait(owner, root, "Freigabe bei der Bank");
+        return controller.isDone();
     }
 
     /** Sicherheitsabfrage. {@code true} = bestätigt. */

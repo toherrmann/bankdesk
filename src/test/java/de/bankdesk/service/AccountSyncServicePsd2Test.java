@@ -184,4 +184,16 @@ class AccountSyncServicePsd2Test {
                 .hasMessageContaining("Schlüssel");
         verify(psd2, never()).synchronize(any(), any(), any());
     }
+
+    @Test
+    void baldAblaufendeFreigabeWirdGemeldet() {
+        SyncSummary fresh = service.synchronize(access.getId(), PinEntry.stored(), false);
+        assertThat(fresh.warnings()).noneMatch(w -> w.contains("Freigabe"));
+
+        access.setPsd2ValidUntil(LocalDateTime.now(clock).plusDays(5));
+        accessRepository.save(access);
+        SyncSummary expiring = service.synchronize(access.getId(), PinEntry.stored(), false);
+
+        assertThat(expiring.warnings()).anyMatch(w -> w.contains("Freigabe erneuern"));
+    }
 }

@@ -28,11 +28,13 @@ import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Set;
 
 /**
- * Kurzlebiger HTTPS-Server auf {@code 127.0.0.1}, der die Rückleitung der Bank nach der Freigabe abfängt. Port und
+ * Kurzlebiger HTTPS-Server nur auf Loopback ({@code 127.0.0.1} und {@code ::1}), der die Rückleitung der Bank nach der Freigabe abfängt. Port und
  * Pfad kommen aus der Redirect-URL (z. B. {@code https://localhost:8765/bankdesk/callback}). Das Zertifikat ist
  * selbstsigniert, wird bei jedem Start neu erzeugt und liegt nur im Speicher; der Browser warnt deshalb einmal.
  *
@@ -47,11 +49,11 @@ public final class CallbackServer implements AutoCloseable {
             <!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>BankDesk</title></head>
             <body style="font-family:sans-serif;margin:3em"><h1>%s</h1><p>%s</p></body></html>""";
 
-    private final HttpsServer server;
+    private final List<HttpsServer> servers;
     private final X509Certificate certificate;
 
-    private CallbackServer(HttpsServer server, X509Certificate certificate) {
-        this.server = server;
+    private CallbackServer(List<HttpsServer> servers, X509Certificate certificate) {
+        this.servers = servers;
         this.certificate = certificate;
     }
 
@@ -75,32 +77,58 @@ public final class CallbackServer implements AutoCloseable {
         KeyPair keyPair = keyPair();
         X509Certificate certificate = selfSigned(keyPair);
 
-        HttpsServer server = HttpsServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
-        server.setHttpsConfigurator(new HttpsConfigurator(sslContext(keyPair, certificate)));
-        server.createContext(path, exchange -> handle(exchange, path, wait));
-        server.start();
+        HttpsConfigurator tls = new HttpsConfigurator(sslContext(keyPair, certificate));
+        List<HttpsServer> servers = new ArrayList<>();
+        // "localhost" kann im Browser auf 127.0.0.1 oder ::1 zeigen; IPv4 ist Pflicht, IPv6 wenn vorhanden.
+        servers.add(listen(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port, path, tls, wait));
+        try {
+            servers.add(listen(InetAddress.getByName("::1"), port, path, tls, wait));
+        } catch (IOException e) {
+            log.debug("Rückleitungs-Server ohne IPv6 ({}).", e.getClass().getSimpleName());
+        }
         log.info("Rückleitungs-Server für die PSD2-Freigabe gestartet (Port {}).", port);
-        return new CallbackServer(server, certificate);
+        return new CallbackServer(servers, certificate);
     }
 
+    private static HttpsServer listen(InetAddress address, int port, String path, HttpsConfigurator tls,
+                                      AuthorizationWait wait) throws IOException {
+        HttpsServer server = HttpsServer.create(new InetSocketAddress(address, port), 0);
+        server.setHttpsConfigurator(tls);
+        server.createContext(path, exchange -> handle(exchange, path, wait));
+        server.start();
+        return server;
+    }
+
+    /**
+     * Beantwortet die Rückleitung. Die Freigabe wird erst nach dem Senden der Seite abgeschlossen: danach beendet
+     * der wartende Thread den Server, und die Antwort wäre sonst womöglich abgeschnitten.
+     */
     private static void handle(HttpExchange exchange, String path, AuthorizationWait wait) throws IOException {
         try (exchange) {
             if (!"GET".equals(exchange.getRequestMethod()) || !path.equals(exchange.getRequestURI().getPath())) {
                 respond(exchange, 404, "Nicht gefunden", "");
                 return;
             }
-            if (wait.code().isDone() || !wait.accept(exchange.getRequestURI().getRawQuery())) {
-                log.info("Rückleitung ohne passende Freigabe abgewiesen.");
-                respond(exchange, 400, "Unbekannte Freigabe",
-                        "Diese Rückleitung gehört nicht zur laufenden Freigabe in BankDesk.");
+            if (wait.code().isDone()) {
+                // z. B. Seite neu geladen
+                respond(exchange, 200, "Bereits übernommen", "Bitte zu BankDesk zurückkehren.");
                 return;
             }
-            if (wait.code().isCompletedExceptionally()) {
-                respond(exchange, 200, "Freigabe nicht erteilt", "Bitte zu BankDesk zurückkehren.");
-            } else {
-                respond(exchange, 200, "Freigabe erhalten", "Bitte zu BankDesk zurückkehren. "
-                        + "Dieses Fenster kann geschlossen werden.");
+            AuthorizationWait.Outcome outcome = wait.check(exchange.getRequestURI().getRawQuery());
+            switch (outcome) {
+                case AuthorizationWait.Outcome.NoMatch n -> {
+                    log.info("Rückleitung ohne passende Freigabe abgewiesen.");
+                    respond(exchange, 400, "Unbekannte Freigabe",
+                            "Diese Rückleitung gehört nicht zur laufenden Freigabe in BankDesk.");
+                }
+                case AuthorizationWait.Outcome.Rejected r ->
+                        respond(exchange, 200, "Freigabe nicht erteilt", "Bitte zu BankDesk zurückkehren.");
+                case AuthorizationWait.Outcome.Code c -> respond(exchange, 200, "Rückleitung erhalten",
+                        "BankDesk schließt die Freigabe jetzt ab. Dieses Fenster kann geschlossen werden.");
             }
+            wait.complete(outcome);
+        } catch (RuntimeException e) {
+            log.warn("Rückleitung nicht verarbeitet ({}).", e.getClass().getSimpleName());
         }
     }
 
@@ -122,7 +150,8 @@ public final class CallbackServer implements AutoCloseable {
 
     @Override
     public void close() {
-        server.stop(0);
+        // Eine Sekunde für Antworten, die noch gesendet werden.
+        servers.forEach(server -> server.stop(1));
         log.info("Rückleitungs-Server beendet.");
     }
 

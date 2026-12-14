@@ -31,6 +31,7 @@ class BankAccessControllerTest {
     private final DialogService dialogs = mock(DialogService.class);
     private final List<Long> openedAccesses = new ArrayList<>();
     private BankAccess access;
+    private BankAccess psd2;
 
     @Start
     void start(Stage stage) {
@@ -40,7 +41,15 @@ class BankAccessControllerTest {
         access.setBankCode("12345678");
         access.setUserId("kunde");
         access.setFintsUrl("https://fints.example.invalid");
-        when(accessService.findAll()).thenReturn(List.of(access));
+        psd2 = new BankAccess();
+        psd2.setId(2L);
+        psd2.setName("ING Geschäft");
+        psd2.setAccessType(de.bankdesk.domain.AccessType.PSD2);
+        psd2.setPsd2ApplicationId("app-123");
+        psd2.setPsd2AspspName("ING");
+        psd2.setPsd2SessionId("sess");
+        psd2.setPsd2ValidUntil(java.time.LocalDateTime.of(2027, 6, 1, 12, 0));
+        when(accessService.findAll()).thenReturn(List.of(access, psd2));
 
         BankActions actions = mock(BankActions.class);
         when(actions.runningProperty()).thenReturn(new ReadOnlyBooleanWrapper(false).getReadOnlyProperty());
@@ -94,5 +103,35 @@ class BankAccessControllerTest {
 
         assertThat(openedAccesses).containsExactly(1L);
         verifyNoInteractions(dialogs);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void psd2ZugangZeigtFreigabeUndErneuernStattPin(FxRobot robot) {
+        TableView<BankAccess> table = robot.lookup("#accessTable").queryAs(TableView.class);
+
+        robot.interact(() -> table.getSelectionModel().select(psd2));
+
+        assertThat(robot.lookup("#userIdLabel").queryAs(javafx.scene.control.Label.class).getText())
+                .isEqualTo("Application-ID");
+        assertThat(robot.lookup("#fintsUrlField").queryAs(javafx.scene.control.TextField.class).getText())
+                .isEqualTo("Freigabe bis 01.06.2027");
+        assertThat(robot.lookup("#renewConsentButton").query().isDisabled()).isFalse();
+        assertThat(robot.lookup("#forgetPinButton").query().isDisabled()).isTrue();
+
+        robot.interact(() -> table.getSelectionModel().select(access));
+
+        assertThat(robot.lookup("#renewConsentButton").query().isDisabled()).isTrue();
+        assertThat(robot.lookup("#forgetPinButton").query().isDisabled()).isFalse();
+        assertThat(robot.lookup("#userIdLabel").queryAs(javafx.scene.control.Label.class).getText())
+                .isEqualTo("Benutzerkennung");
+    }
+
+    @Test
+    void spalteZugangZeigtArtUndFreigabe() {
+        assertThat(BankAccessController.describeType(access)).isEqualTo("FinTS/HBCI");
+        assertThat(BankAccessController.describeType(psd2)).isEqualTo("PSD2 · Freigabe bis 01.06.2027");
+        psd2.setPsd2SessionId(null);
+        assertThat(BankAccessController.describeType(psd2)).isEqualTo("PSD2 · Freigabe nötig");
     }
 }

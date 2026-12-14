@@ -39,10 +39,12 @@ public interface BankInteraction {
     /**
      * PSD2-Freigabe: öffnet {@code authorizationUrl} im Browser und zeigt einen Wartehinweis, bis {@code wait}
      * erledigt ist (Rückleitung, Fehler, Zeitlimit). Der Benutzer kann die Adresse nach der Rückleitung auch selbst
-     * einfügen ({@link de.bankdesk.bank.psd2.AuthorizationWait#acceptPastedUrl}). {@code false} = abgebrochen.
+     * einfügen ({@link AuthorizationWait#acceptPastedUrl}). {@code false} = abgebrochen.
+     *
+     * @param automaticReturn läuft der lokale Rückleitungs-Server? Sonst muss die Adresse eingefügt werden.
      */
-    default boolean awaitBrowserAuthorization(URI authorizationUrl,
-                                              AuthorizationWait wait) {
+    default boolean awaitBrowserAuthorization(URI authorizationUrl, AuthorizationWait wait,
+                                              boolean automaticReturn) {
         throw new UnsupportedOperationException("Freigabe im Browser wird hier nicht unterstützt.");
     }
 

@@ -47,7 +47,7 @@ class EditDialogControllerTest {
             String text = call.getArgument(0);
             return Optional.ofNullable(text == null ? null : banks.get(text.replaceAll("\\s", "")));
         });
-        controller = FxTestSupport.show(stage, "/fxml/edit-dialog.fxml", new EditDialogController(service, directory));
+        controller = FxTestSupport.show(stage, "/fxml/edit-dialog.fxml", new EditDialogController(service, directory, new BankTaskRunner()));
         controller.init(null);
     }
 
@@ -113,7 +113,7 @@ class EditDialogControllerTest {
 
     @Test
     void zeigtFehlerDesServicesUndBleibtOffen(FxRobot robot) {
-        when(service.validate(any())).thenReturn(List.of("Bitte einen Namen eingeben."));
+        when(service.validate(any(), any())).thenReturn(List.of("Bitte einen Namen eingeben."));
 
         robot.clickOn("#saveButton");
 
@@ -126,7 +126,7 @@ class EditDialogControllerTest {
 
     @Test
     void liefertEingabenAlsFormular(FxRobot robot) {
-        when(service.validate(any())).thenReturn(List.of());
+        when(service.validate(any(), any())).thenReturn(List.of());
 
         robot.clickOn("#nameField").write("Testbank");
         robot.clickOn("#bankCodeField").write("11223344"); // nicht in der Bankliste, kein Vorschlag
@@ -138,5 +138,52 @@ class EditDialogControllerTest {
         assertThat(controller.getResult()).contains(
                 new BankAccessForm("Testbank", "11223344", "kunde", "https://fints.example.invalid"));
         assertThat(stage.isShowing()).isFalse();
+    }
+
+    @Test
+    void psd2ZeigtEigeneFelderUndLiefertPsd2Formular(FxRobot robot) {
+        when(service.validate(any(), any())).thenReturn(List.of());
+
+        robot.clickOn("#psd2Radio");
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#psd2Box").query().isVisible()).isTrue();
+        assertThat(robot.lookup("#fintsBox").query().isVisible()).isFalse();
+        assertThat(text(robot, "#redirectUrlField")).isEqualTo(BankAccessForm.DEFAULT_REDIRECT_URL);
+
+        robot.clickOn("#nameField").write("ING Geschäft");
+        robot.clickOn("#applicationIdField").write("app-123");
+        robot.interact(() -> robot.lookup("#aspspBox").queryAs(javafx.scene.control.ComboBox.class)
+                .getEditor().setText("ING"));
+        // Das Testfenster wächst nicht mit; der Knopf liegt unterhalb des sichtbaren Bereichs.
+        robot.interact(() -> robot.lookup("#saveButton").queryButton().fire());
+        WaitForAsyncUtils.waitForFxEvents();
+
+        BankAccessForm form = controller.getResult().orElseThrow();
+        assertThat(form.isPsd2()).isTrue();
+        assertThat(form.name()).isEqualTo("ING Geschäft");
+        assertThat(form.applicationId()).isEqualTo("app-123");
+        assertThat(form.aspspName()).isEqualTo("ING");
+        assertThat(form.redirectUrl()).isEqualTo(BankAccessForm.DEFAULT_REDIRECT_URL);
+        assertThat(form.privateKeyPem()).isNull();
+        assertThat(form.toString()).doesNotContain("app-123");
+    }
+
+    @Test
+    void bestehenderPsd2ZugangOhneWahlDerZugangsart(FxRobot robot) {
+        de.bankdesk.domain.BankAccess access = new de.bankdesk.domain.BankAccess();
+        access.setId(5L);
+        access.setName("ING Geschäft");
+        access.setAccessType(de.bankdesk.domain.AccessType.PSD2);
+        access.setPsd2ApplicationId("app-123");
+        access.setPsd2AspspName("ING");
+        access.setPsd2RedirectUrl("https://localhost:9999/cb");
+
+        robot.interact(() -> controller.init(access));
+
+        assertThat(robot.lookup("#typeBox").query().isVisible()).isFalse();
+        assertThat(robot.lookup("#psd2Box").query().isVisible()).isTrue();
+        assertThat(text(robot, "#applicationIdField")).isEqualTo("app-123");
+        assertThat(text(robot, "#redirectUrlField")).isEqualTo("https://localhost:9999/cb");
+        assertThat(robot.lookup("#keyStatus").queryAs(Label.class).getText()).contains("Schlüsselbund");
     }
 }

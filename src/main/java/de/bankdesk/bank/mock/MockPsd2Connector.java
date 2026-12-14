@@ -50,7 +50,9 @@ public class MockPsd2Connector implements Psd2Connector {
     public Authorization startAuthorization(Psd2Credentials credentials, Aspsp aspsp, String redirectUrl,
                                             Instant validUntil) {
         // Gleich die Rückleitung mit Code: die Freigabe gelingt ohne Browser.
-        return new Authorization(URI.create(redirectUrl + "?code=mock-code&state=mock-state"), "mock-state");
+        String separator = URI.create(redirectUrl).getRawQuery() == null ? "?" : "&";
+        return new Authorization(URI.create(redirectUrl + separator + "code=mock-code&state=mock-state"),
+                "mock-state");
     }
 
     @Override

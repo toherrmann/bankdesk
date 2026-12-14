@@ -1,16 +1,19 @@
 package de.bankdesk.ui;
 
 import de.bankdesk.bank.WrongPinException;
+import de.bankdesk.bank.psd2.ConsentRequiredException;
 import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountSyncService;
 import de.bankdesk.service.AccountView;
+import de.bankdesk.service.BankAccessForm;
 import de.bankdesk.service.BankAccessService;
 import de.bankdesk.service.PinEntry;
 import de.bankdesk.service.PinRequiredException;
 import de.bankdesk.service.PinService;
+import de.bankdesk.service.Psd2AuthorizationService;
 import de.bankdesk.service.SyncSummary;
 import de.bankdesk.service.TransferOutcome;
 import de.bankdesk.service.TransferPreview;
@@ -21,6 +24,8 @@ import javafx.stage.Window;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -39,17 +44,20 @@ public class BankActions {
     private final AccountService accountService;
     private final AccountSyncService syncService;
     private final TransferService transferService;
+    private final Psd2AuthorizationService psd2Authorization;
     private final BankTaskRunner runner;
     private final DialogService dialogs;
     private final StatusInfo statusInfo;
 
     public BankActions(BankAccessService accessService, AccountService accountService,
                        AccountSyncService syncService, TransferService transferService,
+                       Psd2AuthorizationService psd2Authorization,
                        BankTaskRunner runner, DialogService dialogs, StatusInfo statusInfo) {
         this.accessService = accessService;
         this.accountService = accountService;
         this.syncService = syncService;
         this.transferService = transferService;
+        this.psd2Authorization = psd2Authorization;
         this.runner = runner;
         this.dialogs = dialogs;
         this.statusInfo = statusInfo;
@@ -148,6 +156,78 @@ public class BankActions {
         });
     }
 
+    /**
+     * Speichert einen PSD2-Zugang im Hintergrund (Schlüssel in den Schlüsselbund, Entsperr-Dialog möglich). Ein
+     * neuer Zugang wird danach gleich abgerufen; dabei holt BankDesk die Freigabe im Browser ein.
+     *
+     * @param onSaved läuft mit dem gespeicherten Zugang (z. B. Liste neu laden)
+     */
+    public void savePsd2Access(Window owner, Long id, BankAccessForm form, Consumer<BankAccess> onSaved,
+                               Runnable onFinished) {
+        if (runner.isRunning()) {
+            form.wipe();
+            statusInfo.warn("Bitte warten", "Es läuft noch ein Bankaufruf; der Zugang wurde nicht gespeichert.");
+            return;
+        }
+        BankAccess[] saved = {null};
+        runner.run(owner, "Zugang „" + form.name().trim() + "“ wird gespeichert …",
+                () -> accessService.savePsd2(id, form),
+                access -> {
+                    saved[0] = access;
+                    onSaved.accept(access);
+                },
+                () -> {
+                    if (saved[0] != null && id == null) {
+                        synchronize(owner, saved[0].getId(), true, onFinished);
+                    } else {
+                        onFinished.run();
+                    }
+                });
+    }
+
+    /**
+     * PSD2: Freigabe bei der Bank (neu) einholen, im Browser. Die Statusleiste meldet, bis wann sie gilt.
+     *
+     * @param onFinished läuft nach Ende (Erfolg, Fehler, Abbruch), z. B. Ansicht neu laden
+     */
+    public void renewConsent(Window owner, BankAccess access, Runnable onFinished) {
+        if (runner.isRunning() || !access.isPsd2()) {
+            return;
+        }
+        authorize(owner, access, onFinished, done -> onFinished.run());
+    }
+
+    /**
+     * Holt die Freigabe im Hintergrund ein. Danach {@code onAuthorized}; bei Fehler (Dialog des Runners) oder
+     * Abbruch {@code onDone} mit dem Ergebnis.
+     */
+    private void authorize(Window owner, BankAccess access, Runnable onAuthorized, Consumer<Done> onDone) {
+        boolean[] success = {false};
+        boolean[] failed = {false};
+        runner.run(owner, "Freigabe bei der Bank für „" + access.getName() + "“ …",
+                () -> psd2Authorization.authorize(access.getId()),
+                validUntil -> {
+                    success[0] = true;
+                    statusInfo.show("Freigabe erteilt", "Die Freigabe für „" + access.getName() + "“ gilt bis "
+                            + formatDate(validUntil) + ".");
+                },
+                error -> {
+                    failed[0] = true;
+                    return false;
+                },
+                () -> {
+                    if (success[0]) {
+                        onAuthorized.run();
+                    } else {
+                        onDone.accept(new Done(failed[0] ? Result.FAILED : Result.CANCELLED, null));
+                    }
+                });
+    }
+
+    private static String formatDate(LocalDateTime dateTime) {
+        return dateTime.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"));
+    }
+
     /** Löscht die gespeicherte PIN eines Zugangs; beim nächsten Bankaufruf wird sie abgefragt. */
     public void forgetPin(BankAccess access) {
         accessService.forgetPin(access.getId());
@@ -178,6 +258,17 @@ public class BankActions {
     private <T> void runWithPin(Window owner, BankAccess access, String description, PinEntry pin,
                                 Function<PinEntry, T> work, Consumer<T> onSuccess, boolean collectErrors,
                                 Consumer<Done> onDone) {
+        runWithPin(owner, access, description, pin, work, onSuccess, collectErrors, onDone, false);
+    }
+
+    /**
+     * Wie oben. PSD2 ohne gültige Freigabe ({@link ConsentRequiredException}): außer im Kontenrundruf
+     * ({@code collectErrors}) wird die Freigabe im Browser eingeholt und der Aufruf einmal wiederholt
+     * ({@code consentTried}); im Kontenrundruf steht nur ein Hinweis in der Zusammenfassung.
+     */
+    private <T> void runWithPin(Window owner, BankAccess access, String description, PinEntry pin,
+                                Function<PinEntry, T> work, Consumer<T> onSuccess, boolean collectErrors,
+                                Consumer<Done> onDone, boolean consentTried) {
         if (runner.isRunning()) {
             PinService.wipe(pin);
             return;
@@ -190,6 +281,23 @@ public class BankActions {
             result[0] = Result.SUCCESS;
             onSuccess.accept(value);
         }, error -> {
+            if (error instanceof ConsentRequiredException) {
+                if (collectErrors) {
+                    result[0] = Result.FAILED;
+                    errorMessage[0] = "Freigabe bei der Bank nötig – Zugang einzeln abrufen.";
+                    return true;
+                }
+                if (!consentTried) {
+                    pinRetry[0] = true;
+                    Platform.runLater(() -> authorize(owner, access,
+                            () -> runWithPin(owner, access, description, pin, work, onSuccess, collectErrors,
+                                    onDone, true),
+                            onDone));
+                    return true;
+                }
+                result[0] = Result.FAILED;
+                return false;
+            }
             if (!(error instanceof PinRequiredException) && !(error instanceof WrongPinException)) {
                 result[0] = Result.FAILED;
                 if (!collectErrors) {
@@ -203,7 +311,8 @@ public class BankActions {
             pinRetry[0] = true;
             String hint = error instanceof WrongPinException ? error.getMessage() : null;
             Platform.runLater(() -> dialogs.askPin(owner, access, hint, accessService.canStorePin()).ifPresentOrElse(
-                    entered -> runWithPin(owner, access, description, entered, work, onSuccess, collectErrors, onDone),
+                    entered -> runWithPin(owner, access, description, entered, work, onSuccess, collectErrors, onDone,
+                            consentTried),
                     () -> {
                         runner.markCancelled();
                         onDone.accept(new Done(Result.CANCELLED, null));

@@ -50,6 +50,9 @@ import java.util.Set;
 @Service
 public class AccountSyncService {
 
+    /** Ab so viel Restlaufzeit weist der PSD2-Abruf auf die ablaufende Freigabe hin. */
+    static final java.time.Duration CONSENT_WARNING = java.time.Duration.ofDays(14);
+
     private final BankAccessRepository accessRepository;
     private final AccountRepository accountRepository;
     private final BookingRepository bookingRepository;
@@ -154,6 +157,14 @@ public class AccountSyncService {
                 throw e;
             }
             SyncSummary summary = tx.execute(s -> store(accessId, request, result));
+            LocalDateTime validUntil = access.getPsd2ValidUntil();
+            if (validUntil.isBefore(LocalDateTime.now(clock).plus(CONSENT_WARNING))) {
+                List<String> warnings = new ArrayList<>(summary.warnings());
+                warnings.add("Die Freigabe für „" + access.getName() + "“ läuft am "
+                        + validUntil.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+                        + " ab. Bitte unter „Bank-Zugänge“ mit „Freigabe erneuern“ verlängern.");
+                summary = summary.withWarnings(warnings);
+            }
             log.info("PSD2-Abruf für Zugang {}: {} Konten ({} neu), {} neue Umsätze, {} Hinweise.", accessId,
                     summary.accounts(), summary.newAccounts(), summary.newBookings(), summary.warnings().size());
             summary.warnings().forEach(warning -> log.warn("PSD2-Abruf für Zugang {}: {}", accessId, warning));
