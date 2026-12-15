@@ -798,8 +798,12 @@ public class FinTsBankConnector implements BankConnector {
     /**
      * Legt für ein Depot den Bestandsabruf (mit Salden) und den Umsatzabruf (mit Umsätzen) in die Warteschlange, je
      * nur, wenn die UPD ihn erlauben. Kennt hbci4j einen Job nicht (fehlende Parameter in den BPD), gibt es einen
-     * Hinweis und das Depot wird ohne diesen Teil übernommen. UNGEPRÜFT (gegen echte Bank): Parameter „my“ (Depot über
-     * die Kontonummer) und Startdatum laut Quellen von hbci4j 4.1.18 ({@code GVWPDepotList}, {@code GVWPDepotUms}).
+     * Hinweis und das Depot wird ohne diesen Teil übernommen.
+     *
+     * <p>GEPRÜFT (flatex, 15.12.2026): Parameter „my“ (Depot über die Kontonummer) und Startdatum werden angenommen,
+     * ohne TAN; der erste Abruf lieferte 5 Positionen und 4 Umsätze ab 19.06.2026 (Speicherzeitraum laut BPD), der
+     * zweite ab dem letzten Handelstag 2 Umsätze, die schon gespeichert waren. GEPRÜFT (Deutsche Bank, 15.12.2026):
+     * leeres Depot, Bestand mit 3010 „Es liegen keine Einträge vor“.
      */
     private static void queueDepotJobs(HBCIHandler handle, Konto depot, SyncRequest request,
                                        Map<Konto, HBCIJob<?>> listJobs, Map<Konto, HBCIJob<?>> transactionJobs,
