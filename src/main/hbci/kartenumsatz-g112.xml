@@ -1,0 +1,94 @@
+<!--
+  BankDesk: Kreditkartenumsätze nach FinTS G112 (HKKKU/HIKKU/HIKKUS, Version 1), die hbci4j noch nicht kennt.
+  Wird beim Build in eine Kopie von hbci-300.xml aus hbci4j eingesetzt (Gradle-Aufgabe kartenSyntax);
+  die Kopie bleibt wie hbci4j unter der LGPL 2.1.
+
+  Aufbau laut lib-fints (LGPL, HKKKU v1) und den BPD der Deutschen Bank vom 15.12.2026
+  (HIKKUS v1 "990+0+0+805:N:J:J").
+  GEPRÜFT (Deutsche Bank, 15.12.2026): Die Anfrage (mit Kontoverbindung, Kartennummer, Startdatum) nimmt die Bank
+  mit BestSign-Freigabe an; HIKKU v1 kommt als Kartennummer, Kontokennung, Saldo (C/D, Betrag, Währung, Datum, Zeit),
+  letztes Abrechnungsdatum, leeres nächstes Abrechnungsdatum und je Umsatz 29 Felder.
+  Datumsfelder der Umsätze als AN, damit eine abweichende Belegung nicht den ganzen Abruf scheitern lässt;
+  BankDesk liest sie selbst (CardStatements).
+-->
+<!-- @DEGs -->
+        <DEGdef id="ParKartenUmsatz1">
+            <DE name="timerange" type="Num" maxsize="4"/>
+            <DE name="canmaxentries" type="JN"/>
+            <DE name="canrange" type="JN"/>
+            <DE name="needaccount" type="JN"/>
+        </DEGdef>
+
+        <!-- Eigene ID: hbci4j sucht DEGdef und SEGdef über dieselben IDs; „KartenUmsatz1“ ist das Anfragesegment. -->
+        <DEGdef id="KartenUmsatzEintrag1">
+            <DE name="cardnumber" type="AN" maxsize="64"/>
+            <DE name="receiptdate" type="AN" maxsize="8" minnum="0"/>
+            <DE name="bookingdate" type="AN" maxsize="8" minnum="0"/>
+            <DE name="statementdate" type="AN" maxsize="8" minnum="0"/>
+            <DE name="valuedate" type="AN" maxsize="8" minnum="0"/>
+            <DE name="originalvalue" type="AN" maxsize="32" minnum="0"/>
+            <DE name="originalcurrency" type="AN" maxsize="3" minnum="0"/>
+            <DE name="originalcreditdebit" type="AN" maxsize="2" minnum="0"/>
+            <DE name="exchangerate" type="AN" maxsize="32" minnum="0"/>
+            <DE name="value" type="AN" maxsize="32" minnum="0"/>
+            <DE name="currency" type="AN" maxsize="3" minnum="0"/>
+            <DE name="creditdebit" type="AN" maxsize="2" minnum="0"/>
+            <DE name="text1" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="text2" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="text3" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="text4" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="text5" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="text6" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="text7" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="text8" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="country" type="AN" maxsize="64" minnum="0"/>
+            <DE name="merchant" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="terminal" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="billed" type="AN" maxsize="2" minnum="0"/>
+            <DE name="reference" type="AN" maxsize="2048" minnum="0"/>
+            <!-- GEPRÜFT (Deutsche Bank, 15.12.2026): 29 Felder je Umsatz, die Felder 0–24 wie oben (21 Händler,
+                 23 abgerechnet J, 24 Referenz), danach 4 leere; Platz für bis zu 8 weitere. -->
+            <DE name="extra1" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra2" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra3" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra4" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra5" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra6" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra7" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra8" type="AN" maxsize="2048" minnum="0"/>
+        </DEGdef>
+<!-- @SEGs -->
+        <SEGdef id="KartenUmsatz1">
+            <DEG type="SegHeadUser" name="SegHead"/>
+            <DEG type="KTVInt" name="KTV" minnum="0"/>
+            <DE name="cardnumber" type="ID"/>
+            <DE name="cardsubnumber" type="ID" minnum="0"/>
+            <DE name="startdate" type="Date" minnum="0"/>
+            <DE name="enddate" type="Date" minnum="0"/>
+            <DE name="maxentries" type="Num" maxsize="4" minnum="0"/>
+            <DE name="offset" type="AN" maxsize="35" minnum="0"/>
+
+            <value path="SegHead.code">HKKKU</value>
+            <value path="SegHead.version">1</value>
+        </SEGdef>
+        <SEGdef id="KartenUmsatzRes1">
+            <DEG type="SegHeadInst" name="SegHead"/>
+            <DE name="cardnumber" type="AN" maxsize="64"/>
+            <DE name="accountid" type="AN" maxsize="64" minnum="0"/>
+            <DEG type="KreditkartenSaldo" name="balance" minnum="0"/>
+            <DE name="laststatementdate" type="AN" maxsize="8" minnum="0"/>
+            <DE name="nextstatementdate" type="AN" maxsize="8" minnum="0"/>
+            <DEG type="KartenUmsatzEintrag1" name="transactions" minnum="0" maxnum="9999"/>
+
+            <value path="SegHead.code">HIKKU</value>
+            <value path="SegHead.version">1</value>
+        </SEGdef>
+        <SEGdef id="KartenUmsatzPar1">
+            &GVP2;
+            <DEG type="ParKartenUmsatz1" name="ParKartenUmsatz"/>
+
+            &SecClassValids;
+
+            <value path="SegHead.code">HIKKUS</value>
+            <value path="SegHead.version">1</value>
+        </SEGdef>
