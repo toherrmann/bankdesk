@@ -19,7 +19,11 @@ import java.util.Properties;
  *
  * <p>Belegung je Umsatz laut lib-fints (LGPL): Kartennummer, Belegdatum, Buchungsdatum, Abrechnungsdatum, Valuta,
  * Originalbetrag (Wert, Währung, Soll/Haben), Kurs, Buchungsbetrag (Wert, Währung, Soll/Haben), acht Textzeilen,
- * Land, Händler, Terminal, abgerechnet (J/N), Buchungsreferenz. UNGEPRÜFT gegen die Deutsche Bank.
+ * Land, Händler, Terminal, abgerechnet (J/N), Buchungsreferenz.
+ *
+ * <p>GEPRÜFT (Deutsche Bank, 15.12.2026): zwei BusinessCards, je 8 gebuchte Umsätze über 805 Tage, alle „abgerechnet
+ * J“, Händler in Feld 21, Referenz in Feld 24; Saldo nur bei einer Karte (bei der anderen leer). Der zweite Abruf ab
+ * dem letzten Buchungstag lieferte je einen Umsatz und speicherte keinen doppelt.
  */
 public final class CardStatements {
 

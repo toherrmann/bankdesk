@@ -13,6 +13,7 @@ import org.kapott.hbci.status.HBCIMsgStatus;
  *
  * <p>GEPRÜFT (Deutsche Bank, 15.12.2026): Die Bank nimmt die Anfrage mit Kontoverbindung aus den UPD (Kartennummer
  * als Kontonummer), Kartennummer und Startdatum an und verlangt eine TAN (BestSign).
+ * Je Karte kommt ein HIKKU; eine Anfrage, eine TAN für beide Karten.
  * UNGEPRÜFT: Blättern über den Aufsetzpunkt (3040, {@link #redoAllowed()}); bisher kam alles in einem Segment.
  */
 public class GVKartenUmsatz extends HBCIJobImpl<CardStatementResult> {
