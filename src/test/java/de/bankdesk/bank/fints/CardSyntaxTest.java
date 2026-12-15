@@ -28,7 +28,7 @@ class CardSyntaxTest {
             int fields = 0;
             for (int i = 0; i < degs.getLength(); i++) {
                 org.w3c.dom.Element deg = (org.w3c.dom.Element) degs.item(i);
-                if ("KartenUmsatz1".equals(deg.getAttribute("id"))) {
+                if ("KartenUmsatzEintrag1".equals(deg.getAttribute("id"))) {
                     fields = deg.getElementsByTagName("DE").getLength();
                 }
             }

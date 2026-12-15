@@ -19,7 +19,8 @@
             <DE name="needaccount" type="JN"/>
         </DEGdef>
 
-        <DEGdef id="KartenUmsatz1">
+        <!-- Eigene ID: hbci4j sucht DEGdef und SEGdef über dieselben IDs; „KartenUmsatz1“ ist das Anfragesegment. -->
+        <DEGdef id="KartenUmsatzEintrag1">
             <DE name="cardnumber" type="AN" maxsize="64"/>
             <DE name="receiptdate" type="AN" maxsize="8" minnum="0"/>
             <DE name="bookingdate" type="AN" maxsize="8" minnum="0"/>
@@ -77,7 +78,7 @@
             <DEG type="KreditkartenSaldo" name="balance" minnum="0"/>
             <DE name="laststatementdate" type="AN" maxsize="8" minnum="0"/>
             <DE name="nextstatementdate" type="AN" maxsize="8" minnum="0"/>
-            <DEG type="KartenUmsatz1" name="transactions" minnum="0" maxnum="9999"/>
+            <DEG type="KartenUmsatzEintrag1" name="transactions" minnum="0" maxnum="9999"/>
 
             <value path="SegHead.code">HIKKU</value>
             <value path="SegHead.version">1</value>
