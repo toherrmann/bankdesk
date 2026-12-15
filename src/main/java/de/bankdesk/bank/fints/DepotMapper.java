@@ -21,7 +21,10 @@ import java.util.List;
  * <p>GEPRÜFT (flatex, 15.12.2026, Aufbau per Diagnose {@code SegmentProbe}): Je Position schickt flatex nur
  * {@code 35B} (ISIN, Name), {@code 90B::MRKT} (Kurs), {@code 93B::AGGR} (Bestand), {@code 19A::HOLD} (Kurswert) und
  * {@code 70E::HOLD} (Zusatzangaben), kein Kursdatum ({@code 98A/C::PRIC}); {@code priceTime} bleibt dort leer.
- * Umsätze kommen mit {@code 98A::ESET}/{@code SETT}. UNGEPRÜFT: Werte der übrigen Felder im Einzelnen.
+ * Umsätze kommen mit {@code 98A::ESET}/{@code SETT}. Mit dem Online-Banking verglichen und stimmig: Stückzahl, Kurs
+ * und Kurswert der 5 Positionen, Datum, Stück mit Vorzeichen und Betrag der 4 Umsätze.
+ * UNGEPRÜFT: Anleihen (Nominal, Kurs in Prozent), Einstandspreis und Stornos – flatex lieferte keine, das Depot der
+ * Deutschen Bank ist leer.
  */
 final class DepotMapper {
 
