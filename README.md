@@ -4,7 +4,7 @@ Open-Source-Desktop-Anwendung für Online-Banking (Kontostand und Umsaetze vorer
 Die Implementierung basiert auf dem hbci4j-Projekt (Dank an Olaf Willuhn und die hbci4j-Community).
 Es wurde Claude benutzt. 
 
-**Status:** Konten/Salden, Umsatzansicht mit Filter und Überweisungen (auch als Echtzeitüberweisung) sind gegen eine Mock-Bank umgesetzt. Konten, Salden und Umsätze sind gegen echte Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex); ebenso die Freigabe per pushTAN (DKB), photoTAN (Commerzbank) und BestSign (Deutsche Bank). Überweisungen und Empfängerprüfung noch nicht. Details: `docs/architektur.md`.
+**Status:** Konten/Salden, Umsatzansicht mit Filter und Überweisungen (auch als Echtzeitüberweisung) sind gegen eine Mock-Bank umgesetzt. Konten, Salden und Umsätze sind gegen echte Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex); ebenso die Freigabe per pushTAN (DKB), photoTAN (Commerzbank) und BestSign (Deutsche Bank). Überweisungen und Empfängerprüfung noch nicht. Details: `.claude/rules/architektur-0.md`.
 
 Umsätze lassen sich zusätzlich aus CSV-Dateien importieren (z. B. ältere Umsätze aus dem Export des Online-Bankings, wenn die Bank per FinTS nur 90 Tage liefert). Erkannt werden das BankDesk-Standardformat (`Buchungstag;Valuta;Betrag;Währung;Empfänger/Auftraggeber;IBAN;Verwendungszweck;Kategorie;Sachkonto`) und über eine Spaltenzuordnung die Exporte der Banken. Übernommen werden nur Tage, an denen das Konto noch keine Umsätze hat.
 
