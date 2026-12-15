@@ -91,6 +91,11 @@ public class Account {
         return accountNumber == null ? "" : accountNumber.strip();
     }
 
+    /** Depot laut UPD (Bestandsabruf erlaubt, Umsatzabruf nicht, siehe {@link de.bankdesk.bank.BankJobs#isDepot}). */
+    public boolean isDepot() {
+        return allowedJobs != null && de.bankdesk.bank.BankJobs.isDepot(java.util.Arrays.asList(allowedJobs.split(",")));
+    }
+
     @Override
     public boolean equals(Object o) {
         return this == o || (o instanceof Account other && id != null && id.equals(other.getId()));

@@ -443,4 +443,25 @@ class FinTsBankConnectorTest {
         depot.allowedGVs = java.util.List.of("HKWPD", "HKWDU");
         assertThat(FinTsBankConnector.isCardWithStatements(depot)).isFalse();
     }
+
+    @Test
+    void depotLautUpdMitDepotnummerMitOderOhneIban() {
+        Konto depot = new Konto();
+        depot.number = "123456789";
+        assertThat(FinTsBankConnector.isDepot(depot)).as("ohne UPD-Liste kein Depot").isFalse();
+
+        depot.allowedGVs = java.util.List.of("HKWPD", "HKWDU", "HKTAN");
+        assertThat(FinTsBankConnector.isDepot(depot)).isTrue();
+        depot.iban = "DE02120300000000202051";
+        assertThat(FinTsBankConnector.isDepot(depot)).as("flatex: Depot mit IBAN").isTrue();
+
+        Konto giro = new Konto();
+        giro.number = "987654321";
+        giro.allowedGVs = java.util.List.of("HKSAL", "HKKAZ", "HKWPD");
+        assertThat(FinTsBankConnector.isDepot(giro)).as("Konto mit Umsatzabruf").isFalse();
+
+        Konto ohneNummer = new Konto();
+        ohneNummer.allowedGVs = java.util.List.of("HKWPD");
+        assertThat(FinTsBankConnector.isDepot(ohneNummer)).isFalse();
+    }
 }

@@ -21,6 +21,19 @@ public final class BankJobs {
     /** Kreditkarte: Umsätze (FinTS G112, HKKKU); bei der Deutschen Bank mit TAN. */
     public static final String CARD_BOOKINGS = "HKKKU";
 
+    /** Depot: Wertpapierbestand (MT535, hbci4j {@code WPDepotList}). */
+    public static final String DEPOT_LIST = "HKWPD";
+
+    /** Depot: Wertpapierumsätze (MT536, hbci4j {@code WPDepotUms}). */
+    public static final String DEPOT_TRANSACTIONS = "HKWDU";
+
+    /**
+     * Depot laut UPD: Bestandsabruf erlaubt, Umsatzabruf (HKKAZ) nicht. {@code null} (unbekannt) ist kein Depot.
+     */
+    public static boolean isDepot(java.util.Collection<String> allowedJobs) {
+        return allowedJobs != null && allowedJobs.contains(DEPOT_LIST) && !allowedJobs.contains(BOOKINGS);
+    }
+
     private BankJobs() {
     }
 }

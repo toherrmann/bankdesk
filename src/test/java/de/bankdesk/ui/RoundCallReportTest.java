@@ -79,4 +79,14 @@ class RoundCallReportTest {
         assertThat(report.rows().getFirst().newBookings()).isNull();
         assertThat(report.headline()).contains("1 Konto, 0 neue Umsätze.");
     }
+
+    @Test
+    void depotZeigtWertpapierumsaetze() {
+        AccountResult depot = new AccountResult("0123456789", "Depot", false, new BigDecimal("1500.00"), "EUR", 3, 0,
+                true);
+        RoundCallReport report = new RoundCallReport(List.of(RoundCallReport.AccessOutcome.success("Testbank",
+                new SyncSummary(1, 0, 3, List.of(), List.of(depot)))));
+
+        assertThat(report.rows().getFirst().result()).isEqualTo("Abgerufen, Depot, 3 Wertpapierumsätze");
+    }
 }

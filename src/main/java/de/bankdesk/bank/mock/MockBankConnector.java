@@ -11,6 +11,9 @@ import de.bankdesk.bank.SyncResult;
 import de.bankdesk.bank.SyncResult.AccountData;
 import de.bankdesk.bank.SyncResult.BalanceData;
 import de.bankdesk.bank.SyncResult.BookingData;
+import de.bankdesk.bank.SyncResult.DepotData;
+import de.bankdesk.bank.SyncResult.DepotTransactionData;
+import de.bankdesk.bank.SyncResult.PositionData;
 import de.bankdesk.bank.TransferOrder;
 import de.bankdesk.bank.TransferResult;
 import de.bankdesk.bank.UserCancelledException;
@@ -83,6 +86,8 @@ public class MockBankConnector implements BankConnector {
         String savings = germanIban(login.bankCode(), "09" + accountBase(login));
         // Kreditkarte ohne IBAN, erkannt über die Kartennummer (erfunden, keine gültige Kartennummer)
         String card = "5400" + accountBase(login) + "0042";
+        // Depot ohne IBAN, erkannt über die Depotnummer; Abruf ohne TAN
+        String depot = "77" + accountBase(login);
 
         if (request.bookings()) {
             LocalDate oldest = List.of(giro, savings, card).stream()
@@ -112,7 +117,14 @@ public class MockBankConnector implements BankConnector {
                         request.balances() ? new BalanceData(new BigDecimal("-456.78"), "EUR", now) : null,
                         request.bookings() ? cardBookings(today, sinceOrDefault(request, card, today)) : null,
                         request.bookings() ? List.of() : null,
-                        Set.of(BankJobs.CARD_BALANCE, BankJobs.CARD_BOOKINGS), card));
+                        Set.of(BankJobs.CARD_BALANCE, BankJobs.CARD_BOOKINGS), card),
+                new AccountData(null, null, "Mock Depot", "30", "EUR", "Erika Mustermann",
+                        request.balances() ? new BalanceData(DEPOT_VALUE, "EUR", now) : null, null, null,
+                        Set.of(BankJobs.DEPOT_LIST, BankJobs.DEPOT_TRANSACTIONS), depot,
+                        new DepotData(request.balances() ? today : null,
+                                request.balances() ? depotPositions(now) : null,
+                                request.bookings() ? depotTransactions(today, sinceOrDefault(request, depot, today))
+                                        : null)));
         return new SyncResult(accounts, List.of(), "MOCK");
     }
 
@@ -211,6 +223,36 @@ public class MockBankConnector implements BankConnector {
         for (LocalDate day = today.minusDays(HISTORY_DAYS); !day.isAfter(today); day = day.plusDays(1)) {
             if (!day.isBefore(since) && day.getDayOfMonth() == 1) {
                 result.add(booking(day, day, "12.34", "Mock-Bank", null, "Zinsen " + day.minusMonths(1).format(MONTH)));
+            }
+        }
+        return result;
+    }
+
+    /** Depotwert: Summe der Kurswerte aus {@link #depotPositions}. */
+    private static final BigDecimal DEPOT_VALUE = new BigDecimal("15950.00");
+
+    /** Drei erfundene Positionen: Fonds (Stück), Aktie (Stück), Anleihe (Nominal, Kurs in Prozent). */
+    private static List<PositionData> depotPositions(LocalDateTime now) {
+        LocalDateTime price = now.toLocalDate().atTime(17, 30);
+        return List.of(
+                new PositionData("DE000MOCK001", "MOCK01", "Mock Welt-ETF", new BigDecimal("80"), false,
+                        new BigDecimal("100.00"), false, "EUR", price, new BigDecimal("8000.00"), "EUR",
+                        new BigDecimal("85.00")),
+                new PositionData("DE000MOCK002", "MOCK02", "Mock Industrie AG", new BigDecimal("25"), false,
+                        new BigDecimal("118.00"), false, "EUR", price, new BigDecimal("2950.00"), "EUR",
+                        new BigDecimal("120.00")),
+                new PositionData("DE000MOCK003", "MOCK03", "Mock Bund 2030", new BigDecimal("5000"), true,
+                        new BigDecimal("100.00"), true, "EUR", price, new BigDecimal("5000.00"), "EUR", null));
+    }
+
+    /** Sparplan: am 15. jedes Monats ein Kauf des ETF. */
+    private static List<DepotTransactionData> depotTransactions(LocalDate today, LocalDate since) {
+        List<DepotTransactionData> result = new ArrayList<>();
+        for (LocalDate day = today.minusDays(HISTORY_DAYS); !day.isAfter(today); day = day.plusDays(1)) {
+            if (!day.isBefore(since) && day.getDayOfMonth() == 15) {
+                result.add(new DepotTransactionData(day, day.plusDays(2), "DE000MOCK001", "MOCK01", "Mock Welt-ETF",
+                        new BigDecimal("2"), new BigDecimal("-200.00"), "EUR", null, "Sparplan",
+                        "SP" + day.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE), false));
             }
         }
         return result;

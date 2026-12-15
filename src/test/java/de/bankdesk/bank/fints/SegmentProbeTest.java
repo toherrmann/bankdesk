@@ -1,5 +1,6 @@
 package de.bankdesk.bank.fints;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.kapott.hbci.rewrite.RBankDeskSegmentProbe;
 
@@ -42,5 +43,23 @@ class SegmentProbeTest {
         assertThat(probe.incomingClearText(MESSAGE, null)).isEqualTo(MESSAGE);
         assertThat(probe.incomingClearText("@99@", null)).isEqualTo("@99@");
         assertThat(probe.incomingClearText(null, null)).isNull();
+    }
+
+    @Test
+    void depotantwortNurMitFeldkennungenOhneWerte() {
+        String swift = ":16R:GENL\r\n:28E:1/ONLY\r\n:98C::STAT//20261215120000\r\n:16S:GENL\r\n"
+                + ":16R:FIN\r\n:35B:ISIN XX0000000001\r\nFonds Beispiel\r\n:90B::MRKT//ACTU/EUR12,34\r\n"
+                + ":98A::PRIC//20261212\r\n:93B::AGGR//UNIT/10,\r\n:16S:FIN\r\n"
+                + ":16R:FIN\r\n:35B:ISIN XX0000000002\r\nAnderer Fonds\r\n:90B::MRKT//ACTU/EUR99,99\r\n"
+                + ":98A::PRIC//20261212\r\n:93B::AGGR//UNIT/2,\r\n:16S:FIN\r\n";
+        String message = "HNHBK:1:3+000000000123+300+DIALOG+2'HIWPD:5:6:4+@" + swift.length() + "@" + swift
+                + "'HNHBS:6:1+2'";
+
+        List<String> lines = SegmentProbe.describeSwift(message);
+
+        assertThat(lines).containsExactly(
+                "HIWPD GENL: 28E=A 98C::STAT//N14",
+                "HIWPD 2× FIN: 35B=A 90B::MRKT//A 98A::PRIC//N8 93B::AGGR//Z");
+        assertThat(String.join("\n", lines)).doesNotContain("XX0000", "12,34", "Fonds", "20261212");
     }
 }

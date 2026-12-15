@@ -62,13 +62,14 @@ public class AccountSyncService {
     private final Psd2KeyStore psd2Keys;
     private final PendingBookingService pendingBookings;
     private final ImportFilterChain importFilters;
+    private final DepotStore depots;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     public AccountSyncService(BankAccessRepository accessRepository, AccountRepository accountRepository,
                               BookingRepository bookingRepository, BankConnector connector, PinService pins,
                               Psd2Connector psd2, Psd2KeyStore psd2Keys, PendingBookingService pendingBookings, ImportFilterChain importFilters,
-                              PlatformTransactionManager transactionManager, Clock clock) {
+                              DepotStore depots, PlatformTransactionManager transactionManager, Clock clock) {
         this.accessRepository = accessRepository;
         this.accountRepository = accountRepository;
         this.bookingRepository = bookingRepository;
@@ -78,6 +79,7 @@ public class AccountSyncService {
         this.psd2Keys = psd2Keys;
         this.pendingBookings = pendingBookings;
         this.importFilters = importFilters;
+        this.depots = depots;
         this.tx = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -198,7 +200,8 @@ public class AccountSyncService {
             if (!account.isBookingHistoryComplete()) {
                 continue;
             }
-            bookingRepository.findLatestBookingDate(account.getId())
+            (account.isDepot() ? depots.latestTradeDate(account.getId())
+                    : bookingRepository.findLatestBookingDate(account.getId()))
                     .or(() -> Optional.ofNullable(account.getBookingsFetchedAt())
                             .map(LocalDateTime::toLocalDate))
                     .ifPresent(date -> since.put(account.identifier(), date));
@@ -261,6 +264,17 @@ public class AccountSyncService {
                     account.setBookingHistoryComplete(true);
                 }
             }
+            if (data.depot() != null) {
+                Integer depotNew = depots.store(account, data.depot(), now.toLocalDate(), warnings);
+                if (depotNew != null) {
+                    accountNewBookings = depotNew;
+                    newBookings += depotNew;
+                    account.setBookingsFetchedAt(now);
+                    if (request.sinceFor(key) == null) {
+                        account.setBookingHistoryComplete(true);
+                    }
+                }
+            }
             if (data.pendingBookings() != null) {
                 // Vormerkungen nur im Speicher, nie in der Datenbank (siehe PendingBookingService)
                 pendingBookings.replace(account.getId(), data.pendingBookings(), account.getCurrency());
@@ -269,7 +283,7 @@ public class AccountSyncService {
                     ? account.getCurrency() : data.balance().currency();
             accountResults.add(new SyncSummary.AccountResult(key, displayName(account), isNew,
                     data.balance() == null ? null : data.balance().amount(), balanceCurrency, accountNewBookings,
-                    data.pendingBookings() == null ? 0 : data.pendingBookings().size()));
+                    data.pendingBookings() == null ? 0 : data.pendingBookings().size(), account.isDepot()));
         }
         return new SyncSummary(result.accounts().size(), newAccounts, newBookings, warnings, accountResults);
     }

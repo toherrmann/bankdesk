@@ -30,10 +30,21 @@ public record SyncResult(List<AccountData> accounts, List<String> warnings, Stri
      *                        {@link de.bankdesk.bank.BankJobs}); {@code null}, wenn die Bank keine Liste liefert
      * @param accountNumber   Kontonummer laut Bank für Konten ohne IBAN (Kreditkarte: Kartennummer), sonst
      *                        {@code null}
+     * @param depot           Wertpapierbestand und -umsätze eines Depots; {@code null} bei anderen Konten oder wenn
+     *                        nichts aus dem Depot abgerufen wurde
      */
     public record AccountData(String iban, String bic, String name, String accountType, String currency,
                               String ownerName, BalanceData balance, List<BookingData> bookings,
-                              List<BookingData> pendingBookings, Set<String> allowedJobs, String accountNumber) {
+                              List<BookingData> pendingBookings, Set<String> allowedJobs, String accountNumber,
+                              DepotData depot) {
+
+        /** Ohne Depotdaten. */
+        public AccountData(String iban, String bic, String name, String accountType, String currency,
+                           String ownerName, BalanceData balance, List<BookingData> bookings,
+                           List<BookingData> pendingBookings, Set<String> allowedJobs, String accountNumber) {
+            this(iban, bic, name, accountType, currency, ownerName, balance, bookings, pendingBookings, allowedJobs,
+                    accountNumber, null);
+        }
 
         /** Konto mit IBAN. */
         public AccountData(String iban, String bic, String name, String accountType, String currency,
@@ -66,6 +77,32 @@ public record SyncResult(List<AccountData> accounts, List<String> warnings, Stri
     }
 
     public record BalanceData(BigDecimal amount, String currency, LocalDateTime timestamp) {
+    }
+
+    /**
+     * Daten eines Depots.
+     *
+     * @param snapshotDate Stichtag des Bestands laut Bank; {@code null}, wenn kein Bestand abgerufen wurde
+     * @param positions    Bestand; {@code null}, wenn kein Bestand abgerufen wurde
+     * @param transactions Wertpapierumsätze; {@code null}, wenn keine abgerufen wurden
+     */
+    public record DepotData(LocalDate snapshotDate, List<PositionData> positions,
+                            List<DepotTransactionData> transactions) {
+    }
+
+    /**
+     * Eine Wertpapierposition. {@code quantityNominal}: Bestand ist ein Nominalbetrag (Anleihen), sonst Stück;
+     * {@code pricePercent}: Kurs in Prozent vom Nominal.
+     */
+    public record PositionData(String isin, String wkn, String name, BigDecimal quantity, boolean quantityNominal,
+                               BigDecimal price, boolean pricePercent, String priceCurrency, LocalDateTime priceTime,
+                               BigDecimal marketValue, String valueCurrency, BigDecimal costPrice) {
+    }
+
+    /** Ein Wertpapierumsatz; Zugänge mit positiver, Abgänge mit negativer Stückzahl. */
+    public record DepotTransactionData(LocalDate tradeDate, LocalDate valueDate, String isin, String wkn,
+                                       String name, BigDecimal quantity, BigDecimal amount, String currency,
+                                       String counterparty, String details, String reference, boolean cancelled) {
     }
 
     /** Ein Umsatz laut Bank (gebucht oder vorgemerkt). Negative Beträge sind Ausgänge. */

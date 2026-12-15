@@ -300,6 +300,9 @@ public class BookingsController {
             TreeItem<Object> accessItem = new TreeItem<>(access);
             accessItem.setExpanded(true);
             for (AccountView account : accountService.accounts(access.getId())) {
+                if (account.isDepot()) {
+                    continue; // Depots haben keine Geldumsätze, sie stehen im Bereich "Depot"
+                }
                 accessItem.getChildren().add(new TreeItem<>(account));
             }
             root.getChildren().add(accessItem);

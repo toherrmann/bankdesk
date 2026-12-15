@@ -33,11 +33,90 @@ public final class SegmentProbe {
     private SegmentProbe() {
     }
 
-    /** Untersucht eine Klartext-Nachricht und loggt die gefundenen Kartensegmente. */
+    /** Depot-Antworten (MT535 Bestand, MT536 Umsätze): nur die SWIFT-Feldkennungen werden geloggt. */
+    static final Set<String> SWIFT_SEGMENTS = Set.of("HIWPD", "HIWDU");
+
+    /** Untersucht eine Klartext-Nachricht und loggt die gefundenen Karten- und Depotsegmente. */
     public static void inspect(String message) {
         for (String line : describe(message)) {
             log.info("Kartensegment: {}", line);
         }
+        for (String line : describeSwift(message)) {
+            log.info("Depotsegment: {}", line);
+        }
+    }
+
+    /**
+     * Aufbau der SWIFT-Daten in Depot-Antworten: je Block ({@code :16R:} … {@code :16S:}) die Feldkennungen mit
+     * Qualifier und der Form des Werts, z. B. {@code 98A::PRIC//N8} oder {@code 90B::MRKT//A16}, nie der Wert selbst
+     * (ISIN, Stückzahl, Kurs). Gleich aufgebaute Blöcke erscheinen einmal mit Anzahl.
+     */
+    static List<String> describeSwift(String message) {
+        List<String> lines = new ArrayList<>();
+        if (message == null) {
+            return lines;
+        }
+        for (String code : SWIFT_SEGMENTS) {
+            int from = 0;
+            while ((from = message.indexOf("'" + code + ":", from)) >= 0) {
+                int at = message.indexOf('@', from);
+                int end = at < 0 ? -1 : message.indexOf('@', at + 1);
+                int segmentEnd = message.indexOf('\'', from + 1);
+                from++;
+                if (at < 0 || end < 0 || (segmentEnd >= 0 && segmentEnd < at)
+                        || !message.substring(at + 1, end).matches("\\d+")) {
+                    continue;
+                }
+                int length = Integer.parseInt(message.substring(at + 1, end));
+                String swift = message.substring(end + 1, Math.min(message.length(), end + 1 + length));
+                java.util.Map<String, Integer> blocks = new java.util.LinkedHashMap<>();
+                java.util.Deque<StringBuilder> open = new java.util.ArrayDeque<>();
+                for (String raw : swift.split("\r?\n")) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern
+                            .compile("^:(\\d{2}[A-Z]?):(.*)$").matcher(raw.strip());
+                    if (!m.matches()) {
+                        continue;
+                    }
+                    String tag = m.group(1);
+                    String value = m.group(2);
+                    if (tag.equals("16R")) {
+                        open.push(new StringBuilder(value.strip()).append(':'));
+                    } else if (tag.equals("16S")) {
+                        if (!open.isEmpty()) {
+                            blocks.merge(open.pop().toString(), 1, Integer::sum);
+                        }
+                    } else if (!open.isEmpty()) {
+                        open.peek().append(' ').append(tag).append(swiftShape(value));
+                    }
+                }
+                blocks.forEach((block, count) -> lines.add(code + " " + (count > 1 ? count + "× " : "") + block));
+            }
+        }
+        return lines;
+    }
+
+    /**
+     * Qualifier ({@code :PRIC//}) bleibt, der Wert dahinter nur als Form: {@code N<n>} reine Ziffern (Datum N8, Datum
+     * mit Uhrzeit N14), {@code Z} Zahl mit Komma, {@code A} Text, {@code -} leer; Längen nur bei Ziffern, damit
+     * gleich aufgebaute Blöcke zusammenfallen.
+     */
+    static String swiftShape(String value) {
+        java.util.regex.Matcher q = java.util.regex.Pattern.compile("^:([A-Z0-9]{4}//?)(.*)$").matcher(value);
+        if (q.matches()) {
+            return "::" + q.group(1) + swiftClass(q.group(2));
+        }
+        return "=" + swiftClass(value);
+    }
+
+    private static String swiftClass(String value) {
+        String plain = value.replace("/", "");
+        if (plain.isEmpty()) {
+            return "-";
+        }
+        if (plain.matches("\\d+")) {
+            return "N" + plain.length();
+        }
+        return plain.matches("[A-Z]{0,4}\\d*,\\d*") ? "Z" : "A";
     }
 
     /** Beschreibung der Kartensegmente einer Nachricht, eine Zeile je Segment (für Log und Tests). */

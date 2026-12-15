@@ -47,6 +47,11 @@ public record AccountView(long id, long accessId, String accessName, String name
         return allowedJobs == null || allowedJobs.contains(job);
     }
 
+    /** Depot (Wertpapiere statt Geldumsätze, siehe {@link de.bankdesk.bank.BankJobs#isDepot}). */
+    public boolean isDepot() {
+        return de.bankdesk.bank.BankJobs.isDepot(allowedJobs);
+    }
+
     /** Muss innerhalb einer Transaktion laufen (Zugang und Kontenplan sind lazy). */
     static AccountView of(Account account) {
         ChartOfAccounts chart = account.getChartOfAccounts();
