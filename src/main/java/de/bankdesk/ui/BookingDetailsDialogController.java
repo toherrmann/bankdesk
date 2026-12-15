@@ -42,7 +42,7 @@ public class BookingDetailsDialogController {
 
     /** @param account Bankkonto des Umsatzes oder {@code null}, falls nicht mehr vorhanden */
     void init(AccountView account, BookingRow booking) {
-        accountLabel.setText(account == null ? "" : account.displayName() + " · " + Ibans.format(account.iban()));
+        accountLabel.setText(account == null ? "" : account.toString());
         amountLabel.setText(booking.amount() == null ? EMPTY : Amounts.format(booking.amount(), booking.currency()));
         amountLabel.getStyleClass().removeAll("negative", "positive");
         if (booking.amount() != null) {

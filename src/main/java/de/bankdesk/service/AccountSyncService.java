@@ -201,7 +201,7 @@ public class AccountSyncService {
             bookingRepository.findLatestBookingDate(account.getId())
                     .or(() -> Optional.ofNullable(account.getBookingsFetchedAt())
                             .map(LocalDateTime::toLocalDate))
-                    .ifPresent(date -> since.put(account.getIban(), date));
+                    .ifPresent(date -> since.put(account.identifier(), date));
         }
         return since;
     }
@@ -221,12 +221,22 @@ public class AccountSyncService {
 
         for (AccountData data : result.accounts()) {
             String iban = Ibans.normalize(data.iban());
-            Account account = accountRepository.findByBankAccessIdAndIban(accessId, iban).orElse(null);
+            String number = iban.isEmpty() && data.accountNumber() != null && !data.accountNumber().isBlank()
+                    ? data.accountNumber().strip() : null;
+            if (iban.isEmpty() && number == null) {
+                warnings.add("Ein Konto ohne IBAN und Kontonummer wurde übersprungen.");
+                continue;
+            }
+            String key = data.key();
+            Account account = (number == null
+                    ? accountRepository.findByBankAccessIdAndIban(accessId, iban)
+                    : accountRepository.findByBankAccessIdAndAccountNumber(accessId, number)).orElse(null);
             boolean isNew = account == null;
             if (isNew) {
                 account = new Account();
                 account.setBankAccess(access);
-                account.setIban(iban);
+                account.setIban(number == null ? iban : null);
+                account.setAccountNumber(number);
                 newAccounts++;
             }
             account.setBic(data.bic());
@@ -247,7 +257,7 @@ public class AccountSyncService {
                 accountNewBookings = storeBookings(account, data.bookings(), warnings);
                 newBookings += accountNewBookings;
                 account.setBookingsFetchedAt(now);
-                if (request.sinceFor(iban) == null) {
+                if (request.sinceFor(key) == null) {
                     account.setBookingHistoryComplete(true);
                 }
             }
@@ -257,14 +267,14 @@ public class AccountSyncService {
             }
             String balanceCurrency = data.balance() == null || data.balance().currency() == null
                     ? account.getCurrency() : data.balance().currency();
-            accountResults.add(new SyncSummary.AccountResult(iban, displayName(account), isNew,
+            accountResults.add(new SyncSummary.AccountResult(key, displayName(account), isNew,
                     data.balance() == null ? null : data.balance().amount(), balanceCurrency, accountNewBookings,
                     data.pendingBookings() == null ? 0 : data.pendingBookings().size()));
         }
         return new SyncSummary(result.accounts().size(), newAccounts, newBookings, warnings, accountResults);
     }
 
-    /** Anzeigename wie {@link AccountView#displayName()}: Bezeichnung, sonst Kontoart, sonst IBAN. */
+    /** Anzeigename wie {@link AccountView#displayName()}: Bezeichnung, sonst Kontoart, sonst IBAN/Kontonummer. */
     private static String displayName(Account account) {
         if (account.getName() != null && !account.getName().isBlank()) {
             return account.getName();
@@ -272,14 +282,14 @@ public class AccountSyncService {
         if (account.getAccountType() != null && !account.getAccountType().isBlank()) {
             return account.getAccountType();
         }
-        return Ibans.format(account.getIban());
+        return Ibans.format(account.identifier());
     }
 
     private int storeBookings(Account account, List<BookingData> bookings, List<String> warnings) {
         List<BookingData> valid = new ArrayList<>();
         for (BookingData booking : bookings) {
             if (booking.bookingDate() == null || booking.amount() == null) {
-                warnings.add("Ein Umsatz ohne Buchungsdatum oder Betrag auf " + Ibans.format(account.getIban())
+                warnings.add("Ein Umsatz ohne Buchungsdatum oder Betrag auf " + displayName(account)
                         + " wurde übersprungen.");
             } else {
                 valid.add(booking);
@@ -297,7 +307,7 @@ public class AccountSyncService {
         }
 
         Set<String> known = new HashSet<>(bookingRepository.findFingerprintsByAccountId(account.getId()));
-        List<String> fingerprints = BookingFingerprint.compute(account.getIban(), valid);
+        List<String> fingerprints = BookingFingerprint.compute(account.identifier(), valid);
         List<BookingEntry> fresh = new ArrayList<>();
         for (int i = 0; i < valid.size(); i++) {
             if (known.add(fingerprints.get(i))) {

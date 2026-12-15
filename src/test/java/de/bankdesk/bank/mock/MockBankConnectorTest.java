@@ -77,26 +77,32 @@ class MockBankConnectorTest {
     }
 
     @Test
-    void liefertZweiKontenMitGueltigerIbanUndSaldo() {
+    void liefertZweiKontenMitGueltigerIbanUndEineKreditkarte() {
         SyncResult result = connector.synchronize(login(), ENDPOINT, SyncRequest.accountsAndBalances());
 
-        assertThat(result.accounts()).hasSize(2);
+        assertThat(result.accounts()).hasSize(3);
         assertThat(result.accounts()).allSatisfy(a -> {
-            assertThat(Ibans.isValid(a.iban())).isTrue();
             assertThat(a.balance()).isNotNull();
             assertThat(a.bookings()).isNull();
         });
-        assertThat(result.accounts()).extracting(AccountData::name).containsExactly("Girokonto", "Tagesgeld");
+        assertThat(result.accounts()).extracting(AccountData::name)
+                .containsExactly("Girokonto", "Tagesgeld", "Mock Business Card");
+        assertThat(result.accounts().subList(0, 2)).allSatisfy(a -> assertThat(Ibans.isValid(a.iban())).isTrue());
+        AccountData card = result.accounts().get(2);
+        assertThat(card.iban()).isNull();
+        assertThat(card.accountNumber()).hasSize(16).startsWith("5400");
+        assertThat(card.key()).isEqualTo(card.accountNumber());
+        assertThat(card.allowedJobs()).containsExactlyInAnyOrder("HKKKS", "HKKKU");
     }
 
     @Test
     void kontenSindJeZugangStabil() {
         List<String> first = connector.synchronize(login(), ENDPOINT, SyncRequest.accountsAndBalances())
-                .accounts().stream().map(AccountData::iban).toList();
+                .accounts().stream().map(AccountData::key).toList();
         List<String> second = connector.synchronize(login(), ENDPOINT, SyncRequest.accountsAndBalances())
-                .accounts().stream().map(AccountData::iban).toList();
+                .accounts().stream().map(AccountData::key).toList();
         List<String> other = connector.synchronize(new BankLogin("12345678", "anderer", "1".toCharArray(), null),
-                ENDPOINT, SyncRequest.accountsAndBalances()).accounts().stream().map(AccountData::iban).toList();
+                ENDPOINT, SyncRequest.accountsAndBalances()).accounts().stream().map(AccountData::key).toList();
 
         assertThat(first).isEqualTo(second).doesNotContainAnyElementsOf(other);
     }

@@ -81,9 +81,11 @@ public class MockBankConnector implements BankConnector {
 
         String giro = germanIban(login.bankCode(), "00" + accountBase(login));
         String savings = germanIban(login.bankCode(), "09" + accountBase(login));
+        // Kreditkarte ohne IBAN, erkannt über die Kartennummer (erfunden, keine gültige Kartennummer)
+        String card = "5400" + accountBase(login) + "0042";
 
         if (request.bookings()) {
-            LocalDate oldest = List.of(giro, savings).stream()
+            LocalDate oldest = List.of(giro, savings, card).stream()
                     .map(iban -> sinceOrDefault(request, iban, today))
                     .min(Comparator.naturalOrder())
                     .orElseThrow();
@@ -105,7 +107,12 @@ public class MockBankConnector implements BankConnector {
                         "Erika Mustermann",
                         request.balances() ? new BalanceData(new BigDecimal("10000.00"), "EUR", now) : null,
                         request.bookings() ? savingsBookings(today, sinceOrDefault(request, savings, today)) : null,
-                        null, Set.of(BankJobs.BALANCE, BankJobs.BOOKINGS)));
+                        null, Set.of(BankJobs.BALANCE, BankJobs.BOOKINGS)),
+                new AccountData(null, null, "Mock Business Card", "50", "EUR", "Erika Mustermann",
+                        request.balances() ? new BalanceData(new BigDecimal("-456.78"), "EUR", now) : null,
+                        request.bookings() ? cardBookings(today, sinceOrDefault(request, card, today)) : null,
+                        request.bookings() ? List.of() : null,
+                        Set.of(BankJobs.CARD_BALANCE, BankJobs.CARD_BOOKINGS), card));
         return new SyncResult(accounts, List.of(), "MOCK");
     }
 
@@ -204,6 +211,29 @@ public class MockBankConnector implements BankConnector {
         for (LocalDate day = today.minusDays(HISTORY_DAYS); !day.isAfter(today); day = day.plusDays(1)) {
             if (!day.isBefore(since) && day.getDayOfMonth() == 1) {
                 result.add(booking(day, day, "12.34", "Mock-Bank", null, "Zinsen " + day.minusMonths(1).format(MONTH)));
+            }
+        }
+        return result;
+    }
+
+    /** Kartenzahlungen jeden Montag und Donnerstag, am Monatsersten der Ausgleich vom Girokonto. */
+    private static List<BookingData> cardBookings(LocalDate today, LocalDate since) {
+        List<BookingData> result = new ArrayList<>();
+        for (LocalDate day = today.minusDays(HISTORY_DAYS); !day.isAfter(today); day = day.plusDays(1)) {
+            if (day.isBefore(since)) {
+                continue;
+            }
+            switch (day.getDayOfWeek()) {
+                case MONDAY -> result.add(booking(day, day.minusDays(2), "-23.90", "Tankstelle Nord", null,
+                        "Kartenzahlung Tankstelle Nord"));
+                case THURSDAY -> result.add(booking(day, day.minusDays(1), "-64.50", "Hotel am Markt", null,
+                        "Kartenzahlung Hotel am Markt"));
+                default -> {
+                }
+            }
+            if (day.getDayOfMonth() == 1) {
+                result.add(booking(day, day, "350.00", "Erika Mustermann", null,
+                        "Ausgleich Kreditkarte " + day.minusMonths(1).format(MONTH)));
             }
         }
         return result;

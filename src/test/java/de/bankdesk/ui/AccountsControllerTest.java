@@ -228,6 +228,29 @@ class AccountsControllerTest {
     }
 
     @Test
+    void kreditkarteZeigtKartennummerUndKopiertSie(FxRobot robot) {
+        // erfundene Kartennummer
+        AccountView card = new AccountView(10L, 2L, "Zweitbank", "Business Card", "50", null, null, "EUR", null,
+                new BigDecimal("-12.34"), null, null, null, null, java.util.Set.of("HKKKS", "HKKKU"),
+                "5400000000001234");
+        select(robot, TAGESGELD);
+        when(accountService.allAccounts()).thenReturn(List.of(GIRO, TAGESGELD, DEPOT, card));
+        robot.clickOn("#refreshButton");
+        ArgumentCaptor<Runnable> onFinished = ArgumentCaptor.forClass(Runnable.class);
+        verify(actions).synchronize(same(stage), eq(1L), eq(false), onFinished.capture());
+        robot.interact(onFinished.getValue());
+        robot.interact(() -> Clipboard.getSystemClipboard().clear());
+
+        robot.clickOn(copyButtonOf(robot, "5400 0000 0000 1234"));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        String[] copied = new String[1];
+        robot.interact(() -> copied[0] = Clipboard.getSystemClipboard().getString());
+        assertThat(copied[0]).isEqualTo("5400000000001234");
+        assertThat(statusInfo.getMessage().text()).isEqualTo("Kartennummer kopiert: 5400 0000 0000 1234");
+    }
+
+    @Test
     void ibanBleibtInMarkierterZeileDunkel(FxRobot robot) {
         Label iban = robot.lookup("DE40 1234 5678 0000 1234 56").queryAs(Label.class);
 

@@ -18,6 +18,8 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     Optional<Account> findByBankAccessIdAndIban(Long bankAccessId, String iban);
 
+    Optional<Account> findByBankAccessIdAndAccountNumber(Long bankAccessId, String accountNumber);
+
     @EntityGraph(attributePaths = {"bankAccess", "chartOfAccounts"})
     Optional<Account> findWithBankAccessById(Long id);
 

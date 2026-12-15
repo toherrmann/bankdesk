@@ -177,6 +177,50 @@ class AccountSyncServiceTest {
                         org.assertj.core.groups.Tuple.tuple(de.bankdesk.domain.Ibans.format(IBAN_TAGESGELD), "EUR"));
     }
 
+    private static AccountData card(String number, String saldo, List<BookingData> bookings) {
+        return new AccountData(null, null, "Business Card", "50", "EUR", null,
+                new SyncResult.BalanceData(new BigDecimal(saldo), "EUR", null), bookings, List.of(),
+                java.util.Set.of("HKKKS", "HKKKU"), number);
+    }
+
+    @Test
+    void kreditkartenOhneIbanSindGetrennteKontenUndOhneDuplikate() {
+        // erfundene Kartennummern
+        List<BookingData> bookings = List.of(booking(TODAY.minusDays(2), "-23.90", "Tankstelle", "Kartenzahlung"));
+        bankReturns(card("5400000000000001", "-100.00", bookings), card("5400000000000002", "-5.00", List.of()));
+
+        SyncSummary first = service.synchronize(access.getId(), entered("1234"), true);
+        SyncSummary second = service.synchronize(access.getId(), entered("1234"), true);
+
+        assertThat(first.newAccounts()).isEqualTo(2);
+        assertThat(first.newBookings()).isEqualTo(1);
+        assertThat(second.newAccounts()).isZero();
+        assertThat(second.newBookings()).isZero();
+        List<AccountView> views = accountService.accounts(access.getId());
+        assertThat(views).extracting(AccountView::identifier)
+                .containsExactlyInAnyOrder("5400000000000001", "5400000000000002");
+        assertThat(views).allSatisfy(view -> {
+            assertThat(view.iban()).isNull();
+            assertThat(view.toString()).endsWith("5400 0000 0000 000" + view.identifier().charAt(15));
+        });
+
+        org.mockito.ArgumentCaptor<de.bankdesk.bank.SyncRequest> requests =
+                org.mockito.ArgumentCaptor.forClass(de.bankdesk.bank.SyncRequest.class);
+        org.mockito.Mockito.verify(connector, org.mockito.Mockito.times(2)).synchronize(any(), any(), requests.capture());
+        assertThat(requests.getAllValues().get(1).sinceFor("5400000000000001")).isEqualTo(TODAY.minusDays(2));
+    }
+
+    @Test
+    void kontoOhneIbanUndNummerWirdUebersprungen() {
+        bankReturns(new AccountData(null, null, "?", null, "EUR", null, null, null));
+
+        SyncSummary summary = service.synchronize(access.getId(), entered("1234"), false);
+
+        assertThat(summary.newAccounts()).isZero();
+        assertThat(summary.warnings()).anyMatch(w -> w.contains("ohne IBAN und Kontonummer"));
+        assertThat(accountRepository.count()).isZero();
+    }
+
     @Test
     void zweiterAbrufAktualisiertSaldoStattKontoDoppeltAnzulegen() {
         bankReturns(giro(new BigDecimal("100.00"), null));
