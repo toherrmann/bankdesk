@@ -62,3 +62,6 @@ bankdesk:
     product-id: ${BANKDESK_FINTS_PRODUCT_ID:}
     product-version: "0.1"
     passport-dir: data/passports
+    # Diagnose der Kreditkarten-Segmente (HIKKUS/HIKKSS mit Werten, HIKKU/HIKKS nur als Struktur) ins Log.
+    # Einschalten mit --bankdesk.fints.segment-probe=true.
+    segment-probe: false

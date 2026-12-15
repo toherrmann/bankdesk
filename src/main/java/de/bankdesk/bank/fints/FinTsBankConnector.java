@@ -82,6 +82,7 @@ public class FinTsBankConnector implements BankConnector {
     private final String productId;
     private final String productVersion;
     private final Path passportDir;
+    private boolean segmentProbe;
 
     /**
      * @param productId      Registrierungsnummer bei der Deutschen Kreditwirtschaft (leer = Test-Registrierung von hbci4j)
@@ -428,12 +429,36 @@ public class FinTsBankConnector implements BankConnector {
         }
     }
 
+    /** Diagnose der Kreditkarten-Segmente einschalten ({@link SegmentProbe}); Vorgabe aus. */
+    @org.springframework.beans.factory.annotation.Value("${bankdesk.fints.segment-probe:false}")
+    void setSegmentProbe(boolean segmentProbe) {
+        this.segmentProbe = segmentProbe;
+        if (segmentProbe) {
+            log.info("Diagnose der Kreditkarten-Segmente ist eingeschaltet.");
+        }
+    }
+
     /**
      * Kernel-Parameter für {@code HBCIUtils.init}. Die Produktregistrierung muss schon hier gesetzt
      * sein, weil hbci4j in {@code init} prüft, ob seine Test-Registrierung verwendet wird.
      */
     Properties kernelParameters() {
         Properties properties = new Properties();
+        if (segmentProbe) {
+            // Rewriter von hbci4j behalten, Diagnose der Kartensegmente anhängen (siehe SegmentProbe)
+            String rewriters = new org.hbci4java.HBCI4JavaConfig().getString("kernel.rewriter", "");
+            properties.setProperty("kernel.rewriter", rewriters.isBlank()
+                    ? org.kapott.hbci.rewrite.RBankDeskSegmentProbe.NAME
+                    : rewriters + "," + org.kapott.hbci.rewrite.RBankDeskSegmentProbe.NAME);
+            // Die Bank schickt die BPD nur bei abweichender Version. Mit negativem Höchstalter gelten die
+            // gespeicherten BPD als abgelaufen (HBCIInstitute.isBPDExpired) und hbci4j holt sie neu; so sieht die
+            // Diagnose die Kartenparameter (HIKKUS/HIKKSS).
+            // GEPRÜFT (Deutsche Bank u. a., 15.12.2026): passport.clearBPD() taugt dafür nicht, hbci4j bricht beim
+            // Anmelden mit NullPointerException ab (bpd null in HBCIDialogTanMedia).
+            // GEPRÜFT (Deutsche Bank, 15.12.2026): Die BPD kommen neu, die Sitzung läuft normal weiter. Gesehen:
+            // HIKKSS v1 „990+1+0+J“ und HIKKUS v1 „990+0+0+805:N:J:J“ (Zeitraum 805 Tage, maxentries nicht erlaubt).
+            properties.setProperty("bpd.maxage.days", "-1");
+        }
         if (!productId.isEmpty()) {
             properties.setProperty("client.product.name", productId);
             if (!productVersion.isEmpty()) {

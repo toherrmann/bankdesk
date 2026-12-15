@@ -9,7 +9,7 @@ plugins {
 group = "de.bankdesk"
 version = "0.1.0-SNAPSHOT"
 
-val hbci4jVersion = "4.1.8"
+val hbci4jVersion = "4.1.18"
 val javaFxVersion = "27.0.1.1"
 val testFxVersion = "4.0.18"
 val ibanCommonsVersion = "1.8.14"
