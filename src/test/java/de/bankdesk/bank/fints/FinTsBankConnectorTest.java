@@ -384,4 +384,30 @@ class FinTsBankConnectorTest {
         assertThat(FinTsBankConnector.earliestAvailable(zero, today)).isNull();
         assertThat(FinTsBankConnector.earliestAvailable(null, today)).isNull();
     }
+
+    @Test
+    void kontenOhneIbanMitBekannterKontoartOhneHinweis() {
+        java.util.List<String> warnings = new java.util.ArrayList<>();
+        org.kapott.hbci.structures.Konto karte = new org.kapott.hbci.structures.Konto();
+        karte.number = "5400000000001234";
+        karte.acctype = "50";
+        org.kapott.hbci.structures.Konto unbekannt = new org.kapott.hbci.structures.Konto();
+        unbekannt.number = "123456789";
+
+        FinTsBankConnector.skipWithoutIban(karte, warnings);
+        FinTsBankConnector.skipWithoutIban(unbekannt, warnings);
+
+        assertThat(warnings).containsExactly("Konto …6789 ohne IBAN wurde übersprungen.");
+    }
+
+    @Test
+    void kontoartUndGekuerzteNummer() {
+        assertThat(FinTsBankConnector.accountKind("30")).isEqualTo("Depot");
+        assertThat(FinTsBankConnector.accountKind("59")).isEqualTo("Kreditkarte");
+        assertThat(FinTsBankConnector.accountKind("1")).isNull();
+        assertThat(FinTsBankConnector.accountKind(null)).isNull();
+        assertThat(FinTsBankConnector.masked("5400000000001234")).isEqualTo("…1234");
+        assertThat(FinTsBankConnector.masked("12")).isEqualTo("12");
+        assertThat(FinTsBankConnector.masked(null)).isEqualTo("(ohne Nummer)");
+    }
 }

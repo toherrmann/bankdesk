@@ -117,8 +117,7 @@ public class FinTsBankConnector implements BankConnector {
             Konto[] known = passport.getAccounts();
             for (Konto konto : known == null ? new Konto[0] : known) {
                 if (normalizeIban(konto.iban).isEmpty()) {
-                    // z. B. Depots oder Kreditkarten ohne IBAN; werden (noch) nicht unterstützt
-                    warnings.add("Konto " + konto.number + " ohne IBAN wurde übersprungen.");
+                    skipWithoutIban(konto, warnings);
                     continue;
                 }
                 // GEPRÜFT (flatex, 06.12.2026): Für das Depot (mit IBAN) meldet die Bank in den UPD nur
@@ -641,6 +640,53 @@ public class FinTsBankConnector implements BankConnector {
         List<?> allowed = konto.allowedGVs;
         return allowed == null ? null
                 : allowed.stream().map(String::valueOf).collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    /**
+     * Konten ohne IBAN (Kreditkarten, Depots, Darlehen …) werden (noch) nicht unterstützt. Kennt die UPD die Kontoart,
+     * wird das Konto still übersprungen (nur Log); sonst gibt es einen Hinweis. Die Kontonummer erscheint nur
+     * gekürzt: bei Kreditkarten ist sie die Kartennummer.
+     *
+     * <p>UNGEPRÜFT (Deutsche Bank): ob die Bank für BusinessCards und Depot die Kontoart in den UPD angibt; das Log
+     * zeigt sie beim nächsten Abruf.
+     */
+    static void skipWithoutIban(Konto konto, List<String> warnings) {
+        String kind = accountKind(konto.acctype);
+        if (kind != null) {
+            log.info("{} {} ohne IBAN übersprungen (Kontoart {}), wird noch nicht unterstützt.", kind,
+                    masked(konto.number), konto.acctype);
+        } else {
+            log.info("Konto {} ohne IBAN übersprungen (Kontoart {}).", masked(konto.number), konto.acctype);
+            warnings.add("Konto " + masked(konto.number) + " ohne IBAN wurde übersprungen.");
+        }
+    }
+
+    /** Kontoart laut FinTS (UPD, Feld „Kontoart“): Bereich der Zahl, z. B. 50–59 Kreditkarte. {@code null} = unbekannt. */
+    static String accountKind(String acctype) {
+        int code;
+        try {
+            code = Integer.parseInt(acctype == null ? "" : acctype.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return switch (code / 10) {
+            case 3 -> "Depot";
+            case 4 -> "Darlehen";
+            case 5 -> "Kreditkarte";
+            case 6 -> "Fondsdepot";
+            case 7 -> "Bausparvertrag";
+            case 8 -> "Versicherung";
+            default -> null;
+        };
+    }
+
+    /** Kontonummer gekürzt auf die letzten vier Stellen, z. B. „…0139“. */
+    static String masked(String number) {
+        if (number == null || number.isBlank()) {
+            return "(ohne Nummer)";
+        }
+        String trimmed = number.trim();
+        return trimmed.length() <= 4 ? trimmed : "…" + trimmed.substring(trimmed.length() - 4);
     }
 
     static boolean allows(Konto konto, String segment) {
