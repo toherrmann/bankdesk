@@ -35,6 +35,7 @@ public class MainController {
     @FXML private ToggleButton accessNav;
     @FXML private ToggleButton accountsNav;
     @FXML private ToggleButton bookingsNav;
+    @FXML private ToggleButton depotNav;
     @FXML private ToggleButton chartsNav;
     @FXML private ToggleButton rulesNav;
     @FXML private Label modeLabel;
@@ -48,6 +49,7 @@ public class MainController {
     @FXML private Node bankAccess;
     @FXML private Node accounts;
     @FXML private Node bookings;
+    @FXML private Node depot;
     @FXML private Node charts;
     @FXML private Node rules;
 
@@ -55,6 +57,7 @@ public class MainController {
     @FXML private BankAccessController bankAccessController;
     @FXML private AccountsController accountsController;
     @FXML private BookingsController bookingsController;
+    @FXML private DepotController depotController;
     @FXML private ChartsOfAccountsController chartsController;
     @FXML private RulesController rulesController;
 
@@ -78,8 +81,8 @@ public class MainController {
         modeLabel.setText(fints ? "FinTS – echte Bank" : "Mock-Bank (Testdaten)");
         modeLabel.getStyleClass().add(fints ? "mode-live" : "mode-mock");
 
-        views = Map.of(accessNav, bankAccess, accountsNav, accounts, bookingsNav, bookings, chartsNav, charts,
-                rulesNav, rules);
+        views = Map.of(accessNav, bankAccess, accountsNav, accounts, bookingsNav, bookings, depotNav, depot,
+                chartsNav, charts, rulesNav, rules);
         navGroup.selectedToggleProperty().addListener((obs, previous, selected) -> {
             if (selected == null) {
                 // Ein Bereich bleibt immer gewählt: erneutes Klicken auf den aktiven Button ignorieren
@@ -97,13 +100,28 @@ public class MainController {
         bankAccessController.setOnDataChanged(() -> {
             accountsController.reload();
             bookingsController.reloadTree();
+            depotController.reload();
         });
         accountsController.setOnOpenAccount(accountId -> {
             navGroup.selectToggle(bookingsNav);
             bookingsController.showAccount(accountId);
         });
-        accountsController.setOnDataChanged(bookingsController::reloadTree);
-        bookingsController.setOnDataChanged(accountsController::reload);
+        accountsController.setOnOpenDepot(accountId -> {
+            navGroup.selectToggle(depotNav);
+            depotController.showDepot(accountId);
+        });
+        accountsController.setOnDataChanged(() -> {
+            bookingsController.reloadTree();
+            depotController.reload();
+        });
+        bookingsController.setOnDataChanged(() -> {
+            accountsController.reload();
+            depotController.reload();
+        });
+        depotController.setOnDataChanged(() -> {
+            accountsController.reload();
+            bookingsController.reloadTree();
+        });
         // Neue oder geänderte Sachkonten und Pläne ändern die Bezeichnungen in Konten und Umsätzen.
         chartsController.setOnDataChanged(() -> {
             accountsController.reload();
@@ -159,6 +177,8 @@ public class MainController {
             accountsController.showAll();
         } else if (selected == bookingsNav) {
             bookingsController.reloadTree();
+        } else if (selected == depotNav) {
+            depotController.reload();
         } else if (selected == chartsNav) {
             chartsController.reload(null);
         } else if (selected == rulesNav) {

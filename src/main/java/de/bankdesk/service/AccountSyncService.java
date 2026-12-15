@@ -283,7 +283,7 @@ public class AccountSyncService {
                     ? account.getCurrency() : data.balance().currency();
             accountResults.add(new SyncSummary.AccountResult(key, displayName(account), isNew,
                     data.balance() == null ? null : data.balance().amount(), balanceCurrency, accountNewBookings,
-                    data.pendingBookings() == null ? 0 : data.pendingBookings().size()));
+                    data.pendingBookings() == null ? 0 : data.pendingBookings().size(), account.isDepot()));
         }
         return new SyncSummary(result.accounts().size(), newAccounts, newBookings, warnings, accountResults);
     }

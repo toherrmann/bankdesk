@@ -78,6 +78,7 @@ public class AccountsController {
     private final ObservableList<AccountView> accounts = FXCollections.observableArrayList();
     private final ObservableList<ChartChoice> chartChoices = FXCollections.observableArrayList();
     private LongConsumer onOpenAccount = id -> { };
+    private LongConsumer onOpenDepot = id -> { };
     private Runnable onDataChanged = () -> { };
     /** Unterdrückt das Neuladen der Konten, während die Selectbox neu befüllt wird. */
     private boolean updatingChoices;
@@ -112,6 +113,11 @@ public class AccountsController {
     /** "Umsätze anzeigen" bzw. Doppelklick auf ein Konto: öffnet die Umsatzansicht. */
     void setOnOpenAccount(LongConsumer onOpenAccount) {
         this.onOpenAccount = onOpenAccount;
+    }
+
+    /** "Depot anzeigen" bzw. Doppelklick auf ein Depot: öffnet den Bereich "Depot". */
+    void setOnOpenDepot(LongConsumer onOpenDepot) {
+        this.onOpenDepot = onOpenDepot;
     }
 
     /** Ein Abruf oder eine Überweisung hat Daten geändert (andere Ansichten neu laden). */
@@ -149,7 +155,7 @@ public class AccountsController {
                     .then((ContextMenu) null).otherwise(menu));
             row.setOnMouseClicked(e -> {
                 if (e.getClickCount() == 2 && !row.isEmpty() && !ignoresDoubleClick(e.getPickResult().getIntersectedNode())) {
-                    onOpenAccount.accept(row.getItem().id());
+                    open(row.getItem());
                 }
             });
             return row;
@@ -169,6 +175,9 @@ public class AccountsController {
         refreshButton.disableProperty().bind(noTargetAccess.or(busy));
         fetchBookingsButton.disableProperty().bind(noTargetAccess.or(busy));
         showBookingsButton.disableProperty().bind(noAccount);
+        accountTable.getSelectionModel().selectedItemProperty().addListener((o, old, account) ->
+                showBookingsButton.setText(account != null && account.isDepot() ? "Depot anzeigen"
+                        : "Umsätze anzeigen"));
         transferButton.disableProperty().bind(noAccount.or(busy));
 
         reload();
@@ -215,6 +224,15 @@ public class AccountsController {
     private void onShowBookings() {
         AccountView account = selectedAccount();
         if (account != null) {
+            open(account);
+        }
+    }
+
+    /** Depots öffnen den Bereich "Depot", alle anderen Konten die Umsätze. */
+    private void open(AccountView account) {
+        if (account.isDepot()) {
+            onOpenDepot.accept(account.id());
+        } else {
             onOpenAccount.accept(account.id());
         }
     }

@@ -41,6 +41,11 @@
                     <FontIcon iconLiteral="fas-list-alt" />
                 </graphic>
             </ToggleButton>
+            <ToggleButton fx:id="depotNav" minWidth="-Infinity" styleClass="nav-button" text="Depot" toggleGroup="$navGroup">
+                <graphic>
+                    <FontIcon iconLiteral="fas-chart-line" />
+                </graphic>
+            </ToggleButton>
             <ToggleButton fx:id="chartsNav" minWidth="-Infinity" styleClass="nav-button" text="Kontenpläne" toggleGroup="$navGroup">
                 <graphic>
                     <FontIcon iconLiteral="fas-book" />
@@ -70,6 +75,7 @@
             <fx:include fx:id="bankAccess" source="bankaccess.fxml" />
             <fx:include fx:id="accounts" source="accounts.fxml" />
             <fx:include fx:id="bookings" source="bookings.fxml" />
+            <fx:include fx:id="depot" source="depot.fxml" />
             <fx:include fx:id="charts" source="chartsofaccounts.fxml" />
             <fx:include fx:id="rules" source="rules.fxml" />
         </StackPane>

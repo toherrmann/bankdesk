@@ -118,6 +118,13 @@ record RoundCallReport(List<AccessOutcome> outcomes) {
     private static String result(SyncSummary.AccountResult result) {
         List<String> parts = new ArrayList<>();
         parts.add(result.newAccount() ? "Neues Konto" : "Abgerufen");
+        if (result.depot()) {
+            parts.add("Depot");
+            if (result.newBookings() != null && result.newBookings() > 0) {
+                parts.add(result.newBookings() == 1 ? "1 Wertpapierumsatz"
+                        : result.newBookings() + " Wertpapierumsätze");
+            }
+        }
         if (result.pendingBookings() > 0) {
             parts.add(result.pendingBookings() == 1 ? "1 Vormerkung" : result.pendingBookings() + " Vormerkungen");
         }
