@@ -22,6 +22,17 @@ class CardSyntaxTest {
             assertThat(gen.getGVParameterNames("KartenUmsatz", "1"))
                     .anyMatch(name -> name.endsWith("cardnumber"))
                     .anyMatch(name -> name.endsWith("startdate"));
+
+            // Deutsche Bank: 29 Felder je Umsatz (15.12.2026)
+            org.w3c.dom.NodeList degs = gen.getSyntax().getElementsByTagName("DEGdef");
+            int fields = 0;
+            for (int i = 0; i < degs.getLength(); i++) {
+                org.w3c.dom.Element deg = (org.w3c.dom.Element) degs.item(i);
+                if ("KartenUmsatz1".equals(deg.getAttribute("id"))) {
+                    fields = deg.getElementsByTagName("DE").getLength();
+                }
+            }
+            assertThat(fields).isGreaterThanOrEqualTo(29);
         }
     }
 }

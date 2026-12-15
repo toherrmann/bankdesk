@@ -4,7 +4,10 @@
   die Kopie bleibt wie hbci4j unter der LGPL 2.1.
 
   Aufbau laut lib-fints (LGPL, HKKKU v1) und den BPD der Deutschen Bank vom 15.12.2026
-  (HIKKUS v1 "990+0+0+805:N:J:J"). UNGEPRÜFT: Anfrage und Antwort gegen die Bank.
+  (HIKKUS v1 "990+0+0+805:N:J:J").
+  GEPRÜFT (Deutsche Bank, 15.12.2026): Die Anfrage (mit Kontoverbindung, Kartennummer, Startdatum) nimmt die Bank
+  mit BestSign-Freigabe an; HIKKU v1 kommt als Kartennummer, Kontokennung, Saldo (C/D, Betrag, Währung, Datum, Zeit),
+  letztes Abrechnungsdatum, leeres nächstes Abrechnungsdatum und je Umsatz 29 Felder.
   Datumsfelder der Umsätze als AN, damit eine abweichende Belegung nicht den ganzen Abruf scheitern lässt;
   BankDesk liest sie selbst (CardStatements).
 -->
@@ -42,6 +45,16 @@
             <DE name="terminal" type="AN" maxsize="2048" minnum="0"/>
             <DE name="billed" type="AN" maxsize="2" minnum="0"/>
             <DE name="reference" type="AN" maxsize="2048" minnum="0"/>
+            <!-- GEPRÜFT (Deutsche Bank, 15.12.2026): 29 Felder je Umsatz, die Felder 0–24 wie oben (21 Händler,
+                 23 abgerechnet J, 24 Referenz), danach 4 leere; Platz für bis zu 8 weitere. -->
+            <DE name="extra1" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra2" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra3" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra4" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra5" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra6" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra7" type="AN" maxsize="2048" minnum="0"/>
+            <DE name="extra8" type="AN" maxsize="2048" minnum="0"/>
         </DEGdef>
 <!-- @SEGs -->
         <SEGdef id="KartenUmsatz1">

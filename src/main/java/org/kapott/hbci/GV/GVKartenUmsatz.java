@@ -11,8 +11,9 @@ import org.kapott.hbci.status.HBCIMsgStatus;
  * die Syntax dazu setzt der Build in eine Kopie von {@code hbci-300.xml} ein ({@code src/main/hbci}).
  * Vorlage: {@code GVKreditkartenUmsatz} (DKKKU) aus hbci4j 4.1.18, LGPL 2.1.
  *
- * <p>UNGEPRÜFT (Deutsche Bank): Belegung der Kontoverbindung (Kartennummer als Kontonummer, wie in den UPD) und
- * Blättern über den Aufsetzpunkt (3040, {@link #redoAllowed()}).
+ * <p>GEPRÜFT (Deutsche Bank, 15.12.2026): Die Bank nimmt die Anfrage mit Kontoverbindung aus den UPD (Kartennummer
+ * als Kontonummer), Kartennummer und Startdatum an und verlangt eine TAN (BestSign).
+ * UNGEPRÜFT: Blättern über den Aufsetzpunkt (3040, {@link #redoAllowed()}); bisher kam alles in einem Segment.
  */
 public class GVKartenUmsatz extends HBCIJobImpl<CardStatementResult> {
 

@@ -757,8 +757,11 @@ public class FinTsBankConnector implements BankConnector {
                         masked(number), booked.size(), pending.size(), result.segments().size(),
                         bankNotes(warningsOf(jobResult)));
             } else {
-                warnings.add(withBankMessage("Umsätze der Karte " + masked(number) + " konnten nicht abgerufen werden",
-                        errorsOf(jobResult)));
+                HBCIRetVal[] errors = errorsOf(jobResult);
+                boolean bankError = errors != null && java.util.Arrays.stream(errors).anyMatch(HBCIRetVal::isError);
+                // Ohne Fehlermeldung der Bank passte meist die Antwort nicht zur Syntax (src/main/hbci).
+                warnings.add(withBankMessage("Umsätze der Karte " + masked(number) + " konnten nicht "
+                        + (bankError ? "abgerufen" : "gelesen") + " werden", errors));
             }
         }
         return new AccountData(null, null, normalizeBlank(card.type), normalizeBlank(card.acctype),
