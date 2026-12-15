@@ -298,12 +298,6 @@ public class FinTsBankConnector implements BankConnector {
                 passport.setHost(hostAndPath(endpoint.fintsUrl()));
                 passport.setPort(portOf(endpoint.fintsUrl()));
                 passport.setFilterType("Base64");
-                if (segmentProbe) {
-                    // Die Bank schickt die BPD nur, wenn sich die Version unterscheidet; ohne gespeicherte BPD
-                    // kommen sie neu und die Diagnose sieht die Kartenparameter (HIKKUS/HIKKSS).
-                    // UNGEPRÜFT: dass hbci4j die BPD dann im selben Dialog neu anfordert.
-                    passport.clearBPD();
-                }
 
                 // Der Konstruktor baut die Verbindung auf.
                 // Nur die BLZ, nicht die Benutzerkennung (Teil der Zugangsdaten).
@@ -456,6 +450,13 @@ public class FinTsBankConnector implements BankConnector {
             properties.setProperty("kernel.rewriter", rewriters.isBlank()
                     ? org.kapott.hbci.rewrite.RBankDeskSegmentProbe.NAME
                     : rewriters + "," + org.kapott.hbci.rewrite.RBankDeskSegmentProbe.NAME);
+            // Die Bank schickt die BPD nur bei abweichender Version. Mit negativem Höchstalter gelten die
+            // gespeicherten BPD als abgelaufen (HBCIInstitute.isBPDExpired) und hbci4j holt sie neu; so sieht die
+            // Diagnose die Kartenparameter (HIKKUS/HIKKSS).
+            // GEPRÜFT (Deutsche Bank u. a., 15.12.2026): passport.clearBPD() taugt dafür nicht, hbci4j bricht beim
+            // Anmelden mit NullPointerException ab (bpd null in HBCIDialogTanMedia).
+            // UNGEPRÜFT: dass die Bank die BPD so im Klartext liefert und die Sitzung normal weiterläuft.
+            properties.setProperty("bpd.maxage.days", "-1");
         }
         if (!productId.isEmpty()) {
             properties.setProperty("client.product.name", productId);
