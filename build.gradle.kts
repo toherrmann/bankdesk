@@ -74,3 +74,41 @@ tasks.withType<Test> {
     systemProperty("prism.order", "sw")
     systemProperty("testfx.robot", "glass")
 }
+
+// Syntax von hbci4j um die Kreditkartenumsätze nach FinTS G112 (HKKKU) erweitern, die hbci4j noch nicht kennt.
+// Die erweiterte Kopie von hbci-300.xml liegt unter bankdesk/hbci/ im Classpath; FinTsBankConnector setzt dafür
+// kernel.kernel.xmlpath. Sobald hbci4j HKKKU selbst kann, fällt das weg.
+val kartenSyntax by tasks.registering {
+    val fragment = layout.projectDirectory.file("src/main/hbci/kartenumsatz-g112.xml")
+    val hbci4jJar = configurations.runtimeClasspath.map { classpath ->
+        classpath.files.single { it.name == "hbci4j-core-$hbci4jVersion.jar" }
+    }
+    val output = layout.buildDirectory.dir("generated/hbci")
+    inputs.file(fragment)
+    inputs.files(hbci4jJar)
+    outputs.dir(output)
+    doLast {
+        val original = zipTree(hbci4jJar.get()).matching { include("hbci-300.xml") }.singleFile.readText(Charsets.UTF_8)
+        val parts = fragment.asFile.readText(Charsets.UTF_8)
+        val degs = parts.substringAfter("<!-- @DEGs -->").substringBefore("<!-- @SEGs -->")
+        val segs = parts.substringAfter("<!-- @SEGs -->")
+        var syntax = original
+        fun insert(anchor: String, text: String, before: Boolean) {
+            val count = syntax.split(anchor).size - 1
+            check(count == 1) { "hbci-300.xml: Anker „$anchor“ kommt $count-mal vor; Erweiterung prüfen." }
+            syntax = syntax.replace(anchor, if (before) text + anchor else anchor + text)
+        }
+        insert("    </DEGs>", degs, before = true)
+        insert("    </SEGs>", segs, before = true)
+        insert("<SEG type=\"KreditkartenUmsatz2\" minnum=\"0\"/>", "\n            <SEG type=\"KartenUmsatz1\" minnum=\"0\"/>", before = false)
+        insert("<SEG type=\"KreditkartenUmsatzRes2\" minnum=\"0\"/>", "\n            <SEG type=\"KartenUmsatzRes1\" minnum=\"0\"/>", before = false)
+        insert("<SEG type=\"KreditkartenUmsatzPar2\" minnum=\"0\"/>", "\n            <SEG type=\"KartenUmsatzPar1\" minnum=\"0\"/>", before = false)
+        val target = output.get().file("bankdesk/hbci/hbci-300.xml").asFile
+        target.parentFile.mkdirs()
+        target.writeText(syntax, Charsets.UTF_8)
+    }
+}
+
+sourceSets.main {
+    resources.srcDir(kartenSyntax)
+}

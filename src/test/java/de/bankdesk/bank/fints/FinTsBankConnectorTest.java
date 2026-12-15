@@ -59,7 +59,10 @@ class FinTsBankConnectorTest {
 
     @Test
     void ohneProduktregistrierungBleibtHbci4jBeiSeinerTestRegistrierung() {
-        assertThat(connector("").kernelParameters()).isEmpty();
+        var parameters = connector("").kernelParameters();
+
+        assertThat(parameters.getProperty("client.product.name")).isNull();
+        assertThat(parameters.getProperty("kernel.kernel.xmlpath")).isEqualTo("bankdesk/hbci/");
     }
 
     @Test
@@ -423,5 +426,21 @@ class FinTsBankConnectorTest {
         assertThat(FinTsBankConnector.masked("5400000000001234")).isEqualTo("…1234");
         assertThat(FinTsBankConnector.masked("12")).isEqualTo("12");
         assertThat(FinTsBankConnector.masked(null)).isEqualTo("(ohne Nummer)");
+    }
+
+    @Test
+    void kreditkarteNurMitHkkkuInDenUpd() {
+        org.kapott.hbci.structures.Konto card = new org.kapott.hbci.structures.Konto();
+        card.number = "5400000000001234";
+        card.acctype = "50";
+        assertThat(FinTsBankConnector.isCardWithStatements(card)).isFalse();
+
+        card.allowedGVs = java.util.List.of("HKKKS", "HKKKU", "HKTAN");
+        assertThat(FinTsBankConnector.isCardWithStatements(card)).isTrue();
+
+        org.kapott.hbci.structures.Konto depot = new org.kapott.hbci.structures.Konto();
+        depot.number = "123456789";
+        depot.allowedGVs = java.util.List.of("HKWPD", "HKWDU");
+        assertThat(FinTsBankConnector.isCardWithStatements(depot)).isFalse();
     }
 }

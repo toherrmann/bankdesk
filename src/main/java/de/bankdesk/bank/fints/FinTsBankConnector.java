@@ -84,6 +84,12 @@ public class FinTsBankConnector implements BankConnector {
     private final Path passportDir;
     private boolean segmentProbe;
 
+    /** Ordner der erweiterten hbci4j-Syntax im Classpath (Gradle-Aufgabe kartenSyntax). */
+    static final String CARD_SYNTAX_PATH = "bankdesk/hbci/";
+
+    /** hbci4j-Job für Kreditkartenumsätze nach G112 ({@code org.kapott.hbci.GV.GVKartenUmsatz}). */
+    static final String CARD_BOOKINGS_JOB = "KartenUmsatz";
+
     /**
      * @param productId      Registrierungsnummer bei der Deutschen Kreditwirtschaft (leer = Test-Registrierung von hbci4j)
      * @param productVersion Produktversion, die an die Bank gemeldet wird (FinTS: höchstens 5 Zeichen)
@@ -115,10 +121,19 @@ public class FinTsBankConnector implements BankConnector {
             Map<Konto, String> bookingRequests = new LinkedHashMap<>();
 
             List<Konto> accounts = new ArrayList<>();
+            List<Konto> cards = new ArrayList<>();
+            Map<Konto, HBCIJob<?>> cardJobs = new LinkedHashMap<>();
             Konto[] known = passport.getAccounts();
             for (Konto konto : known == null ? new Konto[0] : known) {
                 if (normalizeIban(konto.iban).isEmpty()) {
-                    skipWithoutIban(konto, warnings);
+                    if (isCardWithStatements(konto)) {
+                        cards.add(konto);
+                        if (request.bookings()) {
+                            cardJobs.put(konto, cardBookingsJob(handle, konto, request));
+                        }
+                    } else {
+                        skipWithoutIban(konto, warnings);
+                    }
                     continue;
                 }
                 // GEPRÜFT (flatex, 06.12.2026): Für das Depot (mit IBAN) meldet die Bank in den UPD nur
@@ -173,10 +188,11 @@ public class FinTsBankConnector implements BankConnector {
                 }
             }
 
-            if (!balanceJobs.isEmpty() || !bookingJobs.isEmpty()) {
+            if (!balanceJobs.isEmpty() || !bookingJobs.isEmpty() || !cardJobs.isEmpty()) {
                 HBCIExecStatus status = handle.execute();
                 boolean anyOk = balanceJobs.values().stream().anyMatch(j -> j.getJobResult().isOK())
-                        || bookingJobs.values().stream().anyMatch(j -> j.getJobResult().isOK());
+                        || bookingJobs.values().stream().anyMatch(j -> j.getJobResult().isOK())
+                        || cardJobs.values().stream().anyMatch(j -> j.getJobResult().isOK());
                 if (!status.isOK() && !anyOk) {
                     throw new IllegalStateException("Abruf fehlgeschlagen: " + status.getErrorString());
                 }
@@ -206,6 +222,9 @@ public class FinTsBankConnector implements BankConnector {
                         normalizeBlank(konto.acctype), normalizeBlank(konto.curr),
                         normalizeBlank(joinNotBlank(konto.name, konto.name2)), balance, bookings, pending,
                         allowedJobs(konto)));
+            }
+            for (Konto card : cards) {
+                result.add(mapCard(card, cardJobs.get(card), warnings));
             }
             return new SyncResult(result, warnings, callback.chosenTanMethod());
         });
@@ -298,6 +317,13 @@ public class FinTsBankConnector implements BankConnector {
                 passport.setHost(hostAndPath(endpoint.fintsUrl()));
                 passport.setPort(portOf(endpoint.fintsUrl()));
                 passport.setFilterType("Base64");
+                if (missesCardParameters(passport)) {
+                    // Die BPD wurden mit der Syntax ohne HKKKU gespeichert, die Kartenparameter fehlen darin; die
+                    // Bank schickt sie erst bei abgelaufenen BPD neu (siehe kernelParameters, Probe).
+                    log.info("BPD für BLZ {} werden neu abgerufen (Parameter der Kreditkartenumsätze fehlen).",
+                            login.bankCode());
+                    HBCIUtils.setParam("bpd.maxage.days", "-1");
+                }
 
                 // Der Konstruktor baut die Verbindung auf.
                 // Nur die BLZ, nicht die Benutzerkennung (Teil der Zugangsdaten).
@@ -444,6 +470,8 @@ public class FinTsBankConnector implements BankConnector {
      */
     Properties kernelParameters() {
         Properties properties = new Properties();
+        // Syntax von hbci4j mit den Kreditkartenumsätzen (HKKKU), siehe GVKartenUmsatz und src/main/hbci
+        properties.setProperty("kernel.kernel.xmlpath", CARD_SYNTAX_PATH);
         if (segmentProbe) {
             // Rewriter von hbci4j behalten, Diagnose der Kartensegmente anhängen (siehe SegmentProbe)
             String rewriters = new org.hbci4java.HBCI4JavaConfig().getString("kernel.rewriter", "");
@@ -665,6 +693,77 @@ public class FinTsBankConnector implements BankConnector {
         List<?> allowed = konto.allowedGVs;
         return allowed == null ? null
                 : allowed.stream().map(String::valueOf).collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    /**
+     * Kreditkarte, deren Umsätze die Bank per HKKKU herausgibt (laut UPD; ohne Liste der Bank nicht, weil sonst jedes
+     * Konto ohne IBAN als Karte gälte).
+     */
+    static boolean isCardWithStatements(Konto konto) {
+        return konto.allowedGVs != null && konto.allowedGVs.contains(BankJobs.CARD_BOOKINGS)
+                && konto.number != null && !konto.number.isBlank();
+    }
+
+    /**
+     * Fehlen in den gespeicherten BPD die Parameter von HKKKU, obwohl ein Konto die Kartenumsätze erlaubt? Dann
+     * kennt hbci4j den Job nicht, bis die BPD mit der erweiterten Syntax neu gelesen sind.
+     */
+    static boolean missesCardParameters(HBCIPassport passport) {
+        Konto[] known = passport.getAccounts();
+        boolean anyCard = known != null && java.util.Arrays.stream(known).anyMatch(FinTsBankConnector::isCardWithStatements);
+        Properties bpd = passport.getBPD();
+        return anyCard && bpd != null && bpd.stringPropertyNames().stream().noneMatch(k -> k.contains("KartenUmsatzPar"));
+    }
+
+    /** Job für die Kartenumsätze ab dem letzten bekannten Buchungstag bzw. so weit zurück, wie die Bank sie hält. */
+    private static HBCIJob<?> cardBookingsJob(HBCIHandler handle, Konto card, SyncRequest request) {
+        HBCIJob<?> job = handle.newJob(CARD_BOOKINGS_JOB);
+        job.setParam("my", card);
+        job.setParam("cardnumber", card.number.strip());
+        LocalDate since = request.sinceFor(card.number.strip());
+        if (since == null) {
+            // GEPRÜFT (Deutsche Bank, 15.12.2026): HIKKUS nennt 805 Tage Speicherzeitraum.
+            since = earliestAvailable(job.getJobRestrictions(), LocalDate.now());
+        }
+        if (since != null) {
+            job.setParam("startdate", Date.valueOf(since));
+        }
+        job.addToQueue();
+        log.info("Kartenumsätze {}: Startdatum {}.", masked(card.number), since == null ? "ohne" : since);
+        return job;
+    }
+
+    /**
+     * Kreditkarte als Konto ohne IBAN, erkannt über die Kartennummer. Ohne Umsatzabruf (nur Konten und Salden) kommt
+     * kein Saldo: Den liefert die Bank nur mit den Umsätzen (HIKKU); HKKKS ist nicht nachgerüstet.
+     */
+    private static AccountData mapCard(Konto card, HBCIJob<?> job, List<String> warnings) {
+        String number = card.number.strip();
+        BalanceData balance = null;
+        List<BookingData> booked = null;
+        List<BookingData> pending = null;
+        if (job != null) {
+            HBCIJobResult jobResult = job.getJobResult();
+            if (jobResult instanceof CardStatementResult result && result.isOK()) {
+                CardStatements.Statement statement = CardStatements.read(result.segments(), normalizeBlank(card.curr));
+                balance = statement.balance();
+                booked = statement.booked();
+                pending = statement.pending();
+                if (statement.skipped() > 0) {
+                    warnings.add(statement.skipped() + " Kartenumsätze ohne Datum oder Betrag auf Karte "
+                            + masked(number) + " wurden übersprungen.");
+                }
+                log.info("Kartenumsätze {}: {} gebucht, {} vorgemerkt, {} Antwortsegmente; Hinweise der Bank: {}",
+                        masked(number), booked.size(), pending.size(), result.segments().size(),
+                        bankNotes(warningsOf(jobResult)));
+            } else {
+                warnings.add(withBankMessage("Umsätze der Karte " + masked(number) + " konnten nicht abgerufen werden",
+                        errorsOf(jobResult)));
+            }
+        }
+        return new AccountData(null, null, normalizeBlank(card.type), normalizeBlank(card.acctype),
+                normalizeBlank(card.curr), normalizeBlank(joinNotBlank(card.name, card.name2)), balance, booked,
+                pending, allowedJobs(card), number);
     }
 
     /**
