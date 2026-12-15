@@ -47,7 +47,7 @@ import java.util.UUID;
 
 /**
  * {@link Psd2Connector} für Enable Banking (REST, JWT mit RS256, signiert mit dem privaten Schlüssel der
- * Application). Hervorgegangen aus dem Prototyp {@code EnableBankingClient}.
+ * Application).
  *
  * <p>Nie geloggt werden Schlüssel, JWT, Session-ID, Code, {@code state} und Antwortinhalte (Kontodaten), nur
  * Statuscodes und Fehlercodes der API.
@@ -66,8 +66,9 @@ public class EnableBankingConnector implements Psd2Connector {
     static final List<String> BALANCE_TYPES = List.of("CLBD", "ITBD", "XPCD", "ITAV");
 
     /**
-     * Startdatum, wenn alle Umsätze geholt werden sollen. UNGEPRÜFT: wie weit die ING per PSD2 zurück liefert;
-     * PSD2 schreibt ohne starke Authentifizierung nur 90 Tage vor, viele Banken liefern mehr.
+     * Startdatum, wenn alle Umsätze geholt werden sollen. PSD2 schreibt ohne starke Authentifizierung nur 90 Tage
+     * vor, viele Banken liefern mehr. GEPRÜFT (ING, 15.12.2026): Die Anfrage über zwei Jahre nimmt die ING an, der
+     * Ersatz-Zeitraum war nicht nötig. UNGEPRÜFT: wie weit die gelieferten Umsätze tatsächlich zurückreichen.
      */
     static final Period FULL_HISTORY = Period.ofYears(2);
 
@@ -114,7 +115,8 @@ public class EnableBankingConnector implements Psd2Connector {
         body.putObject("aspsp").put("name", aspsp.name()).put("country", aspsp.country());
         body.put("state", state);
         body.put("redirect_url", redirectUrl);
-        // UNGEPRÜFT: "business" für das ING-Geschäftskonto (so im Prototyp getestet); Privatkonten bräuchten "personal".
+        // GEPRÜFT (ING, 15.12.2026): Freigabe für das Geschäftskonto mit "business" erteilt.
+        // UNGEPRÜFT: Privatkonten bräuchten "personal".
         body.put("psu_type", "business");
         JsonNode response = post(credentials, "/auth", body);
         return new Authorization(URI.create(response.path("url").asString()), state);
@@ -154,7 +156,10 @@ public class EnableBankingConnector implements Psd2Connector {
 
     // ---- Abruf -----------------------------------------------------------------------------------
 
-    /** UNGEPRÜFT: Status-Werte der Session laut API-Doku ("AUTHORIZED" = nutzbar). */
+    /**
+     * Status-Werte der Session laut API-Doku ("AUTHORIZED" = nutzbar). GEPRÜFT (ING, 15.12.2026): nach der Freigabe
+     * nutzbar, mehrere Abrufe mit derselben Session.
+     */
     private JsonNode getSession(Psd2Credentials credentials, String sessionId) {
         JsonNode session;
         try {
@@ -282,10 +287,12 @@ public class EnableBankingConnector implements Psd2Connector {
     }
 
     /**
-     * Ein Umsatz. UNGEPRÜFT gegen die ING: Vorzeichen über {@code credit_debit_indicator} (Beträge kommen ohne
-     * Vorzeichen; fehlt die Angabe, bleibt das Vorzeichen der Bank), Gegenpartei bei Ausgängen der Empfänger
-     * ({@code creditor}), sonst der Auftraggeber ({@code debtor}); {@code entry_reference} als Bankreferenz.
-     * Buchungstag ersatzweise aus {@code transaction_date} bzw. {@code value_date} (Vormerkungen haben oft keinen).
+     * Ein Umsatz: Vorzeichen über {@code credit_debit_indicator} (Beträge kommen ohne Vorzeichen; fehlt die Angabe,
+     * bleibt das Vorzeichen der Bank), Gegenpartei bei Ausgängen der Empfänger ({@code creditor}), sonst der
+     * Auftraggeber ({@code debtor}); {@code entry_reference} als Bankreferenz. GEPRÜFT (ING, 15.12.2026): 95 Umsätze
+     * stimmen mit dem Online-Banking überein, ein erneuter Abruf speichert keine Duplikate.
+     * UNGEPRÜFT: Buchungstag ersatzweise aus {@code transaction_date} bzw. {@code value_date} (Vormerkungen haben oft
+     * keinen).
      */
     static BookingData booking(JsonNode transaction) {
         String indicator = transaction.path("credit_debit_indicator").asString("");
