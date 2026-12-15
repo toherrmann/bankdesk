@@ -170,13 +170,14 @@ class Psd2AuthorizationServiceTest {
                 java.net.InetAddress.getByName("127.0.0.1"))) {
             access.setPsd2RedirectUrl("https://localhost:" + busy.getLocalPort() + "/cb");
             accessRepository.save(access);
-            doReturn(new Psd2Connector.Authorization(URI.create("https://bank.example/login"), "st-1"))
-                    .when(psd2).startAuthorization(any(), any(), anyString(), any());
+            doReturn(true).when(psd2).needsBrowser();
 
             assertThatThrownBy(() -> service.authorize(access.getId()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("belegt");
 
+            // weder Freigabe bei Enable Banking noch Browser
+            verify(psd2, never()).startAuthorization(any(), any(), anyString(), any());
             verify(interaction, never()).awaitBrowserAuthorization(any(), any(), anyBoolean());
             assertThat(reload().getPsd2SessionId()).isNull();
         }

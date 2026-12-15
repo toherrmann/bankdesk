@@ -87,10 +87,20 @@ public class Psd2AuthorizationService {
                     && aspsp.maxConsentValidity().compareTo(WANTED_VALIDITY) < 0
                     ? aspsp.maxConsentValidity() : WANTED_VALIDITY;
             URI redirectUrl = URI.create(access.getPsd2RedirectUrl());
-            Authorization authorization = psd2.startAuthorization(credentials, aspsp, redirectUrl.toString(),
-                    clock.instant().plus(validity));
-
-            String code = awaitCode(authorization, redirectUrl);
+            String code;
+            // Server zuerst: bei belegtem Port wird gar keine Freigabe bei Enable Banking angelegt.
+            AuthorizationWait wait = new AuthorizationWait();
+            CallbackServer server = psd2.needsBrowser() ? startServer(redirectUrl, wait) : null;
+            try {
+                Authorization authorization = psd2.startAuthorization(credentials, aspsp, redirectUrl.toString(),
+                        clock.instant().plus(validity));
+                wait.expect(authorization.state());
+                code = awaitCode(authorization, redirectUrl, wait, server);
+            } finally {
+                if (server != null) {
+                    server.close();
+                }
+            }
             Session session = psd2.createSession(credentials, code);
             LocalDateTime validUntil = session.validUntil() != null ? session.validUntil()
                     : LocalDateTime.now(clock).plus(validity);
@@ -126,38 +136,42 @@ public class Psd2AuthorizationService {
         }
     }
 
-    private String awaitCode(Authorization authorization, URI redirectUrl) {
-        AuthorizationWait wait = new AuthorizationWait(authorization.state());
+    /**
+     * Startet den Rückleitungs-Server, wenn die Redirect-URL auf localhost zeigt; sonst oder bei anderen Fehlern
+     * {@code null} (Rückleitung per „Adresse einfügen“).
+     *
+     * @throws IllegalStateException wenn der Port belegt ist: dann kein Browser, sonst ginge der Code an das Programm,
+     *                               das den Port hält
+     */
+    private static CallbackServer startServer(URI redirectUrl, AuthorizationWait wait) {
+        if (!CallbackServer.supports(redirectUrl)) {
+            return null;
+        }
+        try {
+            return CallbackServer.start(redirectUrl, wait);
+        } catch (PortInUseException e) {
+            log.warn("Freigabe abgebrochen: {}", e.getMessage());
+            throw new IllegalStateException("Die Freigabe kann nicht starten: " + e.getMessage()
+                    + " Bitte das andere Programm beenden oder in Enable Banking und im Zugang eine "
+                    + "Redirect-URL mit einem freien Port eintragen.", e);
+        } catch (IOException e) {
+            log.warn("Rückleitungs-Server nicht gestartet ({}); Adresse muss eingefügt werden.", e.getMessage());
+            return null;
+        }
+    }
+
+    private String awaitCode(Authorization authorization, URI redirectUrl, AuthorizationWait wait,
+                             CallbackServer server) {
         // Liefert der Anbieter direkt die Rückleitung (Mock-Bank), braucht es keinen Browser.
         if (isRedirect(authorization.url(), redirectUrl) && wait.accept(authorization.url().getRawQuery())) {
             return code(wait);
         }
-        CallbackServer server = null;
-        if (CallbackServer.supports(redirectUrl)) {
-            try {
-                server = CallbackServer.start(redirectUrl, wait);
-            } catch (PortInUseException e) {
-                // Kein Browser: die Rückleitung mit dem Code ginge an das Programm, das den Port hält.
-                log.warn("Freigabe abgebrochen: {}", e.getMessage());
-                throw new IllegalStateException("Die Freigabe kann nicht starten: " + e.getMessage()
-                        + " Bitte das andere Programm beenden oder in Enable Banking und im Zugang eine "
-                        + "Redirect-URL mit einem freien Port eintragen.", e);
-            } catch (IOException e) {
-                log.warn("Rückleitungs-Server nicht gestartet ({}); Adresse muss eingefügt werden.", e.getMessage());
-            }
-        }
         wait.code().orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
-        try {
-            if (!interaction.awaitBrowserAuthorization(authorization.url(), wait, server != null)) {
-                wait.fail(new UserCancelledException());
-                throw new UserCancelledException();
-            }
-            return code(wait);
-        } finally {
-            if (server != null) {
-                server.close();
-            }
+        if (!interaction.awaitBrowserAuthorization(authorization.url(), wait, server != null)) {
+            wait.fail(new UserCancelledException());
+            throw new UserCancelledException();
         }
+        return code(wait);
     }
 
     private static boolean isRedirect(URI url, URI redirectUrl) {

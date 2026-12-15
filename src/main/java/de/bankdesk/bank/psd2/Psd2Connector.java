@@ -24,6 +24,14 @@ public interface Psd2Connector {
     List<Aspsp> aspsps(Psd2Credentials credentials, String country);
 
     /** Startet die Freigabe; die URL wird im Browser geöffnet. */
+    /**
+     * Braucht die Freigabe den Browser und eine Rückleitung? Dann startet der Rückleitungs-Server, bevor die
+     * Freigabe angelegt wird. Nur die Mock-Bank leitet sofort zurück.
+     */
+    default boolean needsBrowser() {
+        return true;
+    }
+
     Authorization startAuthorization(Psd2Credentials credentials, Aspsp aspsp, String redirectUrl,
                                      Instant validUntil);
 

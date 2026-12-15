@@ -33,11 +33,22 @@ public final class AuthorizationWait {
         }
     }
 
-    private final String expectedState;
+    /** {@code null}, solange die Freigabe noch nicht gestartet ist: dann passt keine Rückleitung. */
+    private volatile String expectedState;
     private final CompletableFuture<String> code = new CompletableFuture<>();
 
     public AuthorizationWait(String expectedState) {
         this.expectedState = expectedState;
+    }
+
+    /** Ohne {@code state}: der Rückleitungs-Server kann so vor der Freigabe starten; siehe {@link #expect}. */
+    public AuthorizationWait() {
+        this(null);
+    }
+
+    /** Setzt den {@code state} der gestarteten Freigabe. */
+    public void expect(String state) {
+        this.expectedState = state;
     }
 
     /** Wird mit dem Code erfüllt, mit einem Fehler beendet (Bank lehnt ab, Zeitlimit) oder abgebrochen. */
@@ -47,7 +58,8 @@ public final class AuthorizationWait {
 
     /** Prüft die Abfrageparameter einer Rückleitung, ohne die Freigabe abzuschließen. */
     public Outcome check(String rawQuery) {
-        if (!expectedState.equals(queryParam(rawQuery, "state").orElse(null))) {
+        String expected = expectedState;
+        if (expected == null || !expected.equals(queryParam(rawQuery, "state").orElse(null))) {
             return new Outcome.NoMatch();
         }
         Optional<String> error = queryParam(rawQuery, "error");

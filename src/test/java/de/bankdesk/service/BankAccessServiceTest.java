@@ -242,4 +242,14 @@ class BankAccessServiceTest {
         verify(psd2, org.mockito.Mockito.timeout(2000)).deleteSession(any(), org.mockito.ArgumentMatchers.eq("sess-1"));
         verify(keys, org.mockito.Mockito.timeout(2000)).delete("app-123");
     }
+
+    @Test
+    void redirectUrlAufLocalhostBrauchtPortAb1024() {
+        assertThat(service.validate(BankAccessForm.psd2("ING", "app-9", "https://localhost/cb", "ING", pem())))
+                .anyMatch(e -> e.contains("Port ab 1024"));
+        assertThat(service.validate(BankAccessForm.psd2("ING", "app-9", "https://localhost:80/cb", "ING", pem())))
+                .anyMatch(e -> e.contains("Port ab 1024"));
+        assertThat(service.validate(BankAccessForm.psd2("ING", "app-9", "https://localhost:8765/cb", "ING", pem())))
+                .noneMatch(e -> e.contains("Port"));
+    }
 }

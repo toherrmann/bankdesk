@@ -112,6 +112,9 @@ public class BankAccessService {
         String url = trim(form.redirectUrl());
         if (!url.startsWith("https://") || !hasHost(url)) {
             errors.add("Die Redirect-URL muss eine gültige https-Adresse sein.");
+        } else if (CallbackServer.supports(URI.create(url)) && URI.create(url).getPort() < CallbackServer.MIN_PORT) {
+            errors.add("Die Redirect-URL braucht einen Port ab " + CallbackServer.MIN_PORT
+                    + ", z. B. " + BankAccessForm.DEFAULT_REDIRECT_URL + ".");
         } else if (!CallbackServer.supports(URI.create(url))) {
             // Erlaubt (Adresse wird dann eingefügt), aber ungewöhnlich: kein Fehler.
             log.info("PSD2-Zugang mit Redirect-URL ohne localhost; Rückleitung nur per „Adresse einfügen“.");

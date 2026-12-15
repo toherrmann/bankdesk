@@ -20,8 +20,7 @@ import java.math.BigInteger;
 import java.net.BindException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.NetworkInterface;
-import java.net.SocketException;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
@@ -60,6 +59,9 @@ public final class CallbackServer implements AutoCloseable {
         this.certificate = certificate;
     }
 
+    /** Kleinster Port für den Rückleitungs-Server; darunter braucht das Binden Administratorrechte. */
+    public static final int MIN_PORT = 1024;
+
     /** Lässt sich für diese Redirect-URL ein lokaler Server starten (https, localhost)? */
     public static boolean supports(URI redirectUrl) {
         return "https".equalsIgnoreCase(redirectUrl.getScheme()) && redirectUrl.getHost() != null
@@ -76,7 +78,11 @@ public final class CallbackServer implements AutoCloseable {
         if (!supports(redirectUrl)) {
             throw new IllegalArgumentException("Die Redirect-URL muss mit https://localhost beginnen.");
         }
-        int port = redirectUrl.getPort() == -1 ? 443 : redirectUrl.getPort();
+        int port = redirectUrl.getPort();
+        if (port < MIN_PORT) {
+            // ohne Port 443; ohne Rechte nicht zu binden, und ein Bindefehler hieße sonst „belegt“
+            throw new IOException("Die Redirect-URL braucht einen Port ab " + MIN_PORT + ".");
+        }
         String path = redirectUrl.getPath() == null || redirectUrl.getPath().isEmpty() ? "/" : redirectUrl.getPath();
         KeyPair keyPair = keyPair();
         X509Certificate certificate = selfSigned(keyPair);
@@ -91,26 +97,30 @@ public final class CallbackServer implements AutoCloseable {
             throw new PortInUseException(port, "127.0.0.1", e);
         }
         InetAddress ipv6 = InetAddress.getByName("::1");
-        if (hasLoopback(ipv6)) {
-            try {
-                servers.add(listen(ipv6, port, path, tls, wait));
-            } catch (IOException e) {
-                // ::1 gibt es, also ist der Port dort belegt (gebunden, ob mit oder ohne listen())
+        try {
+            servers.add(listen(ipv6, port, path, tls, wait));
+        } catch (BindException e) {
+            if (canBind(ipv6)) {
+                // ::1 ist nutzbar, nur dieser Port nicht: belegt (gebunden, mit oder ohne listen()) oder gesperrt
                 servers.forEach(server -> server.stop(0));
                 throw new PortInUseException(port, "::1", e);
             }
-        } else {
-            log.debug("Rückleitungs-Server ohne IPv6 (kein ::1 auf diesem System).");
+            log.debug("Rückleitungs-Server ohne IPv6 (::1 nicht nutzbar).");
+        } catch (IOException e) {
+            log.debug("Rückleitungs-Server ohne IPv6 ({}).", e.getClass().getSimpleName());
         }
         log.info("Rückleitungs-Server für die PSD2-Freigabe gestartet (Port {}).", port);
         return new CallbackServer(servers, certificate);
     }
 
-    /** Hat das System diese Loopback-Adresse? Ohne Verbindungsaufbau zu einem anderen Programm. */
-    static boolean hasLoopback(InetAddress address) {
-        try {
-            return NetworkInterface.getByInetAddress(address) != null;
-        } catch (SocketException e) {
+    /**
+     * Lässt sich auf dieser Adresse überhaupt ein Port binden (irgendein freier)? Unterscheidet „Port belegt“ von
+     * „Adresse nicht nutzbar“, ohne Fehlertexte auszuwerten und ohne Verbindung zu einem anderen Programm.
+     */
+    static boolean canBind(InetAddress address) {
+        try (ServerSocket probe = new ServerSocket(0, 1, address)) {
+            return true;
+        } catch (IOException e) {
             return false;
         }
     }
