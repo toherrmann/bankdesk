@@ -44,6 +44,18 @@ class FinTsBankConnectorTest {
     }
 
     @Test
+    void segmentProbeWirdAnDieRewriterVonHbci4jAngehaengt() {
+        FinTsBankConnector connector = connector("");
+        assertThat(connector.kernelParameters().getProperty("kernel.rewriter")).isNull();
+
+        connector.setSegmentProbe(true);
+
+        assertThat(connector.kernelParameters().getProperty("kernel.rewriter"))
+                .startsWith("InvalidSegment,")
+                .endsWith(",BankDeskSegmentProbe");
+    }
+
+    @Test
     void ohneProduktregistrierungBleibtHbci4jBeiSeinerTestRegistrierung() {
         assertThat(connector("").kernelParameters()).isEmpty();
     }

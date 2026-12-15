@@ -82,6 +82,7 @@ public class FinTsBankConnector implements BankConnector {
     private final String productId;
     private final String productVersion;
     private final Path passportDir;
+    private boolean segmentProbe;
 
     /**
      * @param productId      Registrierungsnummer bei der Deutschen Kreditwirtschaft (leer = Test-Registrierung von hbci4j)
@@ -297,6 +298,12 @@ public class FinTsBankConnector implements BankConnector {
                 passport.setHost(hostAndPath(endpoint.fintsUrl()));
                 passport.setPort(portOf(endpoint.fintsUrl()));
                 passport.setFilterType("Base64");
+                if (segmentProbe) {
+                    // Die Bank schickt die BPD nur, wenn sich die Version unterscheidet; ohne gespeicherte BPD
+                    // kommen sie neu und die Diagnose sieht die Kartenparameter (HIKKUS/HIKKSS).
+                    // UNGEPRÜFT: dass hbci4j die BPD dann im selben Dialog neu anfordert.
+                    passport.clearBPD();
+                }
 
                 // Der Konstruktor baut die Verbindung auf.
                 // Nur die BLZ, nicht die Benutzerkennung (Teil der Zugangsdaten).
@@ -428,12 +435,28 @@ public class FinTsBankConnector implements BankConnector {
         }
     }
 
+    /** Diagnose der Kreditkarten-Segmente einschalten ({@link SegmentProbe}); Vorgabe aus. */
+    @org.springframework.beans.factory.annotation.Value("${bankdesk.fints.segment-probe:false}")
+    void setSegmentProbe(boolean segmentProbe) {
+        this.segmentProbe = segmentProbe;
+        if (segmentProbe) {
+            log.info("Diagnose der Kreditkarten-Segmente ist eingeschaltet.");
+        }
+    }
+
     /**
      * Kernel-Parameter für {@code HBCIUtils.init}. Die Produktregistrierung muss schon hier gesetzt
      * sein, weil hbci4j in {@code init} prüft, ob seine Test-Registrierung verwendet wird.
      */
     Properties kernelParameters() {
         Properties properties = new Properties();
+        if (segmentProbe) {
+            // Rewriter von hbci4j behalten, Diagnose der Kartensegmente anhängen (siehe SegmentProbe)
+            String rewriters = new org.hbci4java.HBCI4JavaConfig().getString("kernel.rewriter", "");
+            properties.setProperty("kernel.rewriter", rewriters.isBlank()
+                    ? org.kapott.hbci.rewrite.RBankDeskSegmentProbe.NAME
+                    : rewriters + "," + org.kapott.hbci.rewrite.RBankDeskSegmentProbe.NAME);
+        }
         if (!productId.isEmpty()) {
             properties.setProperty("client.product.name", productId);
             if (!productVersion.isEmpty()) {
