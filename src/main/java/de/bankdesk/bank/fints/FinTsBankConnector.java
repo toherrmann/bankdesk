@@ -455,7 +455,8 @@ public class FinTsBankConnector implements BankConnector {
             // Diagnose die Kartenparameter (HIKKUS/HIKKSS).
             // GEPRÜFT (Deutsche Bank u. a., 15.12.2026): passport.clearBPD() taugt dafür nicht, hbci4j bricht beim
             // Anmelden mit NullPointerException ab (bpd null in HBCIDialogTanMedia).
-            // UNGEPRÜFT: dass die Bank die BPD so im Klartext liefert und die Sitzung normal weiterläuft.
+            // GEPRÜFT (Deutsche Bank, 15.12.2026): Die BPD kommen neu, die Sitzung läuft normal weiter. Gesehen:
+            // HIKKSS v1 „990+1+0+J“ und HIKKUS v1 „990+0+0+805:N:J:J“ (Zeitraum 805 Tage, maxentries nicht erlaubt).
             properties.setProperty("bpd.maxage.days", "-1");
         }
         if (!productId.isEmpty()) {
