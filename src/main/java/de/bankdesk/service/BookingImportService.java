@@ -109,7 +109,7 @@ public class BookingImportService {
             }
         }
         // Ganze Tage aus einer Datei: die laufende Nummer für inhaltsgleiche Buchungen bleibt stabil.
-        List<String> fingerprints = BookingFingerprint.compute(account.getIban(),
+        List<String> fingerprints = BookingFingerprint.compute(account.identifier(),
                 fresh.stream().map(ImportedBooking::toBookingData).toList());
         Set<String> known = new HashSet<>(bookings.findFingerprintsByAccountId(accountId));
         List<BookingEntry> entries = new ArrayList<>();

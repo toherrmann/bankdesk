@@ -14,7 +14,10 @@ import lombok.ToString;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-/** Ein Konto eines Bank-Zugangs. Wird beim Abruf über die IBAN wiedererkannt. */
+/**
+ * Ein Konto eines Bank-Zugangs. Wird beim Abruf über die IBAN wiedererkannt, Konten ohne IBAN (Kreditkarten) über
+ * die Kontonummer der Bank ({@link #identifier()}).
+ */
 @Entity
 @Getter
 @Setter
@@ -31,7 +34,14 @@ public class Account {
     @ToString.Exclude
     private BankAccess bankAccess;
 
+    /** {@code null} bei Konten ohne IBAN (Kreditkarten). */
     private String iban;
+    /**
+     * Kontonummer laut Bank, nur bei Konten ohne IBAN; bei Kreditkarten die volle Kartennummer (unverschlüsselt in der
+     * Datenbank, in Logs nur gekürzt, deshalb nicht in {@code toString}).
+     */
+    @ToString.Exclude
+    private String accountNumber;
     private String bic;
     /** Bezeichnung des Kontos laut Bank (z. B. "Girokonto"). */
     private String name;
@@ -67,6 +77,19 @@ public class Account {
     @ManyToOne(fetch = FetchType.LAZY)
     @ToString.Exclude
     private ChartOfAccounts chartOfAccounts;
+
+    /** Kennung des Kontos bei der Bank: IBAN, sonst Kontonummer; nie {@code null}. */
+    public String identifier() {
+        return identifier(iban, accountNumber);
+    }
+
+    /** IBAN, wenn vorhanden, sonst Kontonummer; nie {@code null}. */
+    public static String identifier(String iban, String accountNumber) {
+        if (iban != null && !iban.isBlank()) {
+            return iban;
+        }
+        return accountNumber == null ? "" : accountNumber.strip();
+    }
 
     @Override
     public boolean equals(Object o) {

@@ -123,8 +123,9 @@ public class AccountsController {
     private void initialize() {
         accessColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().accessName()));
         nameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().displayName()));
-        ibanColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().iban()));
-        ibanColumn.setCellFactory(c -> new IbanCell<>(iban -> statusInfo.show("IBAN kopiert", Ibans.format(iban))));
+        ibanColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().identifier()));
+        ibanColumn.setCellFactory(c -> new IbanCell<>(value -> statusInfo.show(
+                Ibans.isValid(value) ? "IBAN kopiert" : "Kartennummer kopiert", Ibans.format(value))));
         balanceColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().balance()));
         balanceColumn.setCellFactory(c -> new AmountCell<>(AccountView::currency));
         timestampColumn.setCellValueFactory(c -> new SimpleStringProperty(

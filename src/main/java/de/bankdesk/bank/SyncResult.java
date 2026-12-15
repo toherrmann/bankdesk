@@ -28,10 +28,28 @@ public record SyncResult(List<AccountData> accounts, List<String> warnings, Stri
      *                        {@code null}, wenn keine Umsätze abgerufen wurden
      * @param allowedJobs     für das Konto freigeschaltete Geschäftsvorfälle (Segmentcodes aus den UPD, siehe
      *                        {@link de.bankdesk.bank.BankJobs}); {@code null}, wenn die Bank keine Liste liefert
+     * @param accountNumber   Kontonummer laut Bank für Konten ohne IBAN (Kreditkarte: Kartennummer), sonst
+     *                        {@code null}
      */
     public record AccountData(String iban, String bic, String name, String accountType, String currency,
                               String ownerName, BalanceData balance, List<BookingData> bookings,
-                              List<BookingData> pendingBookings, Set<String> allowedJobs) {
+                              List<BookingData> pendingBookings, Set<String> allowedJobs, String accountNumber) {
+
+        /** Konto mit IBAN. */
+        public AccountData(String iban, String bic, String name, String accountType, String currency,
+                           String ownerName, BalanceData balance, List<BookingData> bookings,
+                           List<BookingData> pendingBookings, Set<String> allowedJobs) {
+            this(iban, bic, name, accountType, currency, ownerName, balance, bookings, pendingBookings, allowedJobs,
+                    null);
+        }
+
+        /**
+         * Schlüssel des Kontos in {@link SyncRequest#sinceFor}: IBAN (ohne Leerraum), sonst Kontonummer.
+         */
+        public String key() {
+            String normalized = iban == null ? "" : iban.replaceAll("\\s", "").toUpperCase(java.util.Locale.ROOT);
+            return de.bankdesk.domain.Account.identifier(normalized, accountNumber);
+        }
 
         /** Ohne Angabe der freigeschalteten Geschäftsvorfälle. */
         public AccountData(String iban, String bic, String name, String accountType, String currency,

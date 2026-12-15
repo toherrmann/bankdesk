@@ -15,6 +15,12 @@ public final class BankJobs {
     /** Umsatzabfrage (MT940). */
     public static final String BOOKINGS = "HKKAZ";
 
+    /** Kreditkarte: Saldo (FinTS G112, HKKKS); hbci4j kennt den Geschäftsvorfall nicht, BankDesk rüstet ihn nach. */
+    public static final String CARD_BALANCE = "HKKKS";
+
+    /** Kreditkarte: Umsätze (FinTS G112, HKKKU); bei der Deutschen Bank mit TAN. */
+    public static final String CARD_BOOKINGS = "HKKKU";
+
     private BankJobs() {
     }
 }

@@ -143,7 +143,10 @@ public class LedgerRuleService {
     private static String label(Account account) {
         String name = account.getName() == null || account.getName().isBlank() ? account.getAccountType()
                 : account.getName();
-        return name == null || name.isBlank() ? Ibans.format(account.getIban())
-                : name + " · " + Ibans.format(account.getIban());
+        String identifier = Ibans.format(account.identifier());
+        if (name == null || name.isBlank()) {
+            return identifier;
+        }
+        return identifier.isEmpty() ? name : name + " · " + identifier;
     }
 }

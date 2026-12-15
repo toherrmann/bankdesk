@@ -451,7 +451,11 @@ public class BookingsController {
         current = account;
         noAccount.set(false);
         accountTitle.setText(account.displayName());
-        StringBuilder details = new StringBuilder(Ibans.format(account.iban())).append(" · ").append(account.accessName());
+        StringBuilder details = new StringBuilder();
+        if (!account.formattedIdentifier().isEmpty()) {
+            details.append(account.formattedIdentifier()).append(" · ");
+        }
+        details.append(account.accessName());
         if (account.balance() != null) {
             details.append(" · Saldo ").append(Amounts.format(account.balance(), account.currency()));
             if (account.balanceTimestamp() != null) {

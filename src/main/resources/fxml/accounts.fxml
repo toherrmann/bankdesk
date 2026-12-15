@@ -41,7 +41,7 @@
             <columns>
                 <TableColumn fx:id="accessColumn" prefWidth="200.0" text="Bank-Zugang" />
                 <TableColumn fx:id="nameColumn" prefWidth="200.0" text="Bezeichnung" />
-                <TableColumn fx:id="ibanColumn" prefWidth="260.0" text="IBAN" />
+                <TableColumn fx:id="ibanColumn" prefWidth="260.0" text="IBAN / Kartennummer" />
                 <TableColumn fx:id="balanceColumn" prefWidth="150.0" styleClass="amount-column" text="Saldo" />
                 <TableColumn fx:id="timestampColumn" prefWidth="150.0" text="Stand" />
                 <TableColumn fx:id="chartColumn" prefWidth="180.0" text="Kontenplan" />

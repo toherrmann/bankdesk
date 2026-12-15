@@ -12,12 +12,23 @@ import java.util.stream.Collectors;
 
 /**
  * Lesemodell eines Kontos für die Oberfläche (keine JPA-Entität, kein Lazy Loading). Ohne Kontenplan sind
- * {@code chartOfAccountsId} und {@code chartOfAccountsName} {@code null}.
+ * {@code chartOfAccountsId} und {@code chartOfAccountsName} {@code null}. Konten ohne IBAN (Kreditkarten) haben
+ * {@code iban == null} und eine {@code accountNumber}.
  */
 public record AccountView(long id, long accessId, String accessName, String name, String accountType, String iban,
                           String bic, String currency, String ownerName, BigDecimal balance,
                           LocalDateTime balanceTimestamp, LocalDateTime bookingsFetchedAt,
-                          Long chartOfAccountsId, String chartOfAccountsName, Set<String> allowedJobs) {
+                          Long chartOfAccountsId, String chartOfAccountsName, Set<String> allowedJobs,
+                          String accountNumber) {
+
+    /** Konto mit IBAN. */
+    public AccountView(long id, long accessId, String accessName, String name, String accountType, String iban,
+                       String bic, String currency, String ownerName, BigDecimal balance,
+                       LocalDateTime balanceTimestamp, LocalDateTime bookingsFetchedAt,
+                       Long chartOfAccountsId, String chartOfAccountsName, Set<String> allowedJobs) {
+        this(id, accessId, accessName, name, accountType, iban, bic, currency, ownerName, balance, balanceTimestamp,
+                bookingsFetchedAt, chartOfAccountsId, chartOfAccountsName, allowedJobs, null);
+    }
 
     /** Ohne Angabe der freigeschalteten Geschäftsvorfälle (unbekannt). */
     public AccountView(long id, long accessId, String accessName, String name, String accountType, String iban,
@@ -43,7 +54,7 @@ public record AccountView(long id, long accessId, String accessName, String name
                 account.getName(), account.getAccountType(), account.getIban(), account.getBic(),
                 account.getCurrency(), account.getOwnerName(), account.getBalance(), account.getBalanceTimestamp(),
                 account.getBookingsFetchedAt(), chart == null ? null : chart.getId(),
-                chart == null ? null : chart.getName(), jobs(account.getAllowedJobs()));
+                chart == null ? null : chart.getName(), jobs(account.getAllowedJobs()), account.getAccountNumber());
     }
 
     private static Set<String> jobs(String allowedJobs) {
@@ -51,7 +62,17 @@ public record AccountView(long id, long accessId, String accessName, String name
                 .map(String::strip).filter(job -> !job.isEmpty()).collect(Collectors.toUnmodifiableSet());
     }
 
-    /** Bezeichnung, sonst Kontoart, sonst IBAN. */
+    /** IBAN, sonst Kontonummer (Kreditkarte: Kartennummer); nie {@code null}. */
+    public String identifier() {
+        return Account.identifier(iban, accountNumber);
+    }
+
+    /** {@link #identifier()} in Vierergruppen für die Anzeige. */
+    public String formattedIdentifier() {
+        return Ibans.format(identifier());
+    }
+
+    /** Bezeichnung, sonst Kontoart, sonst IBAN bzw. Kontonummer. */
     public String displayName() {
         if (name != null && !name.isBlank()) {
             return name;
@@ -59,11 +80,12 @@ public record AccountView(long id, long accessId, String accessName, String name
         if (accountType != null && !accountType.isBlank()) {
             return accountType;
         }
-        return Ibans.format(iban);
+        return formattedIdentifier();
     }
 
     @Override
     public String toString() {
-        return displayName() + " · " + Ibans.format(iban);
+        String identifier = formattedIdentifier();
+        return identifier.isEmpty() ? displayName() : displayName() + " · " + identifier;
     }
 }

@@ -51,7 +51,7 @@ class MockSyncIntegrationTest {
         long stored = bookingRepository.count();
         SyncSummary second = service.synchronize(access.getId(), new PinEntry("1234".toCharArray(), false), true);
 
-        assertThat(first.accounts()).isEqualTo(2);
+        assertThat(first.accounts()).isEqualTo(3);
         assertThat(first.newBookings()).isPositive().isEqualTo((int) stored);
         assertThat(second.newAccounts()).isZero();
         assertThat(second.newBookings()).isZero();
