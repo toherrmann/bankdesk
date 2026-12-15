@@ -47,6 +47,11 @@ public class MockPsd2Connector implements Psd2Connector {
     }
 
     @Override
+    public boolean needsBrowser() {
+        return false;
+    }
+
+    @Override
     public Authorization startAuthorization(Psd2Credentials credentials, Aspsp aspsp, String redirectUrl,
                                             Instant validUntil) {
         // Gleich die Rückleitung mit Code: die Freigabe gelingt ohne Browser.
