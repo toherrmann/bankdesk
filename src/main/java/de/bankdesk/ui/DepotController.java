@@ -231,6 +231,8 @@ public class DepotController {
         AccountView depot = depotBox.getValue();
         LocalDate date = dateBox.getValue();
         positions.setAll(depot == null || date == null ? List.of() : depotService.positions(depot.id(), date));
+        // Nicht jede Bank liefert ein Kursdatum (flatex nicht); dann keine leere Spalte.
+        priceTimeColumn.setVisible(positions.stream().anyMatch(p -> p.priceTime() != null));
         Map<String, BigDecimal> totals = DepotService.totalsByCurrency(positions);
         totalsLabel.setText(positions.isEmpty() ? "" : positions.size() + " Positionen · Kurswert "
                 + totals.entrySet().stream().map(e -> Amounts.format(e.getValue(), e.getKey()))

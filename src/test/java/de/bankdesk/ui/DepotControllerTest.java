@@ -83,6 +83,9 @@ class DepotControllerTest {
         assertThat(robot.lookup("100,00 %").tryQuery()).isPresent();
         assertThat(robot.lookup("+2,5").tryQuery()).isPresent();
         assertThat(robot.lookup("Storno").tryQuery()).isPresent();
+        // Ohne Kursdatum der Bank (flatex) keine leere Spalte
+        assertThat(table(robot, "#positionTable").getColumns()).filteredOn(c -> "Kursdatum".equals(c.getText()))
+                .singleElement().satisfies(c -> assertThat(c.isVisible()).isFalse());
     }
 
     @Test

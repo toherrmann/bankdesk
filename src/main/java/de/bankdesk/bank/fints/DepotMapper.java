@@ -16,7 +16,12 @@ import java.util.List;
 
 /**
  * Bildet die Depot-Ergebnisse von hbci4j ({@code WPDepotList}: MT535, {@code WPDepotUms}: MT536) auf die Records der
- * Bankschicht ab. UNGEPRÜFT (gegen echte Bank): Belegung der Felder bei Deutscher Bank und flatex.
+ * Bankschicht ab.
+ *
+ * <p>GEPRÜFT (flatex, 15.12.2026, Aufbau per Diagnose {@code SegmentProbe}): Je Position schickt flatex nur
+ * {@code 35B} (ISIN, Name), {@code 90B::MRKT} (Kurs), {@code 93B::AGGR} (Bestand), {@code 19A::HOLD} (Kurswert) und
+ * {@code 70E::HOLD} (Zusatzangaben), kein Kursdatum ({@code 98A/C::PRIC}); {@code priceTime} bleibt dort leer.
+ * Umsätze kommen mit {@code 98A::ESET}/{@code SETT}. UNGEPRÜFT: Werte der übrigen Felder im Einzelnen.
  */
 final class DepotMapper {
 
