@@ -647,8 +647,8 @@ public class FinTsBankConnector implements BankConnector {
      * wird das Konto still übersprungen (nur Log); sonst gibt es einen Hinweis. Die Kontonummer erscheint nur
      * gekürzt: bei Kreditkarten ist sie die Kartennummer.
      *
-     * <p>UNGEPRÜFT (Deutsche Bank): ob die Bank für BusinessCards und Depot die Kontoart in den UPD angibt; das Log
-     * zeigt sie beim nächsten Abruf.
+     * <p>GEPRÜFT (Deutsche Bank, 15.12.2026): Die UPD geben die Kontoart an, 50 für die beiden BusinessCards und 30
+     * für das Depot; der Abruf meldet keine Hinweise mehr.
      */
     static void skipWithoutIban(Konto konto, List<String> warnings) {
         String kind = accountKind(konto.acctype);
