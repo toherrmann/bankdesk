@@ -147,6 +147,12 @@ public class Psd2AuthorizationService {
         if (!CallbackServer.supports(redirectUrl)) {
             return null;
         }
+        if (!CallbackServer.usablePort(redirectUrl)) {
+            // Kein Browser: ohne eigenen Server ginge die Rückleitung an das, was dort lauscht (z. B. auf 443).
+            throw new IllegalStateException("Die Freigabe kann nicht starten: Die Redirect-URL braucht einen Port von "
+                    + CallbackServer.MIN_PORT + " bis " + CallbackServer.MAX_PORT + ". Bitte im Zugang und bei der "
+                    + "Application in Enable Banking ändern, z. B. auf " + BankAccessForm.DEFAULT_REDIRECT_URL + ".");
+        }
         try {
             return CallbackServer.start(redirectUrl, wait);
         } catch (PortInUseException e) {

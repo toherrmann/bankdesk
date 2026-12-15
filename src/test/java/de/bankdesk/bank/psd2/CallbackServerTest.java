@@ -254,9 +254,10 @@ class CallbackServerTest {
         URI redirect = URI.create("https://localhost/cb"); // ohne Port: 443
 
         assertThatThrownBy(() -> CallbackServer.start(redirect, new AuthorizationWait("s")))
-                .isInstanceOf(IOException.class)
-                .isNotInstanceOf(PortInUseException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("1024");
+        assertThat(CallbackServer.usablePort(URI.create("https://localhost:99999/cb"))).isFalse();
+        assertThat(CallbackServer.usablePort(URI.create("https://localhost:8765/cb"))).isTrue();
     }
 
     @Test

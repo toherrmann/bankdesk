@@ -59,8 +59,17 @@ public final class CallbackServer implements AutoCloseable {
         this.certificate = certificate;
     }
 
-    /** Kleinster Port für den Rückleitungs-Server; darunter braucht das Binden Administratorrechte. */
+    /**
+     * Kleinster Port für den Rückleitungs-Server. Darunter braucht das Binden unter Linux Administratorrechte, und
+     * dort laufen oft andere Dienste (z. B. 443 ohne Port in der URL).
+     */
     public static final int MIN_PORT = 1024;
+    public static final int MAX_PORT = 65535;
+
+    /** Hat die Redirect-URL einen ausdrücklichen Port, den der Rückleitungs-Server nutzen darf? */
+    public static boolean usablePort(URI redirectUrl) {
+        return redirectUrl.getPort() >= MIN_PORT && redirectUrl.getPort() <= MAX_PORT;
+    }
 
     /** Lässt sich für diese Redirect-URL ein lokaler Server starten (https, localhost)? */
     public static boolean supports(URI redirectUrl) {
@@ -79,9 +88,9 @@ public final class CallbackServer implements AutoCloseable {
             throw new IllegalArgumentException("Die Redirect-URL muss mit https://localhost beginnen.");
         }
         int port = redirectUrl.getPort();
-        if (port < MIN_PORT) {
-            // ohne Port 443; ohne Rechte nicht zu binden, und ein Bindefehler hieße sonst „belegt“
-            throw new IOException("Die Redirect-URL braucht einen Port ab " + MIN_PORT + ".");
+        if (!usablePort(redirectUrl)) {
+            throw new IllegalArgumentException("Die Redirect-URL braucht einen Port von " + MIN_PORT + " bis "
+                    + MAX_PORT + ".");
         }
         String path = redirectUrl.getPath() == null || redirectUrl.getPath().isEmpty() ? "/" : redirectUrl.getPath();
         KeyPair keyPair = keyPair();

@@ -182,4 +182,43 @@ class Psd2AuthorizationServiceTest {
             assertThat(reload().getPsd2SessionId()).isNull();
         }
     }
+
+    @Test
+    void imBrowserLaeuftDerServerVorDerFreigabeUndNimmtDieRueckleitungAn() throws Exception {
+        int port;
+        try (java.net.ServerSocket probe = new java.net.ServerSocket(0, 1,
+                java.net.InetAddress.getByName("127.0.0.1"))) {
+            port = probe.getLocalPort();
+        }
+        access.setPsd2RedirectUrl("https://localhost:" + port + "/cb");
+        accessRepository.save(access);
+        doReturn(true).when(psd2).needsBrowser();
+        doReturn(new Psd2Connector.Authorization(URI.create("https://bank.example/login"), "st-1"))
+                .when(psd2).startAuthorization(any(), any(), anyString(), any());
+        when(interaction.awaitBrowserAuthorization(any(), any(), anyBoolean())).thenAnswer(call -> {
+            de.bankdesk.bank.psd2.AuthorizationWait wait = call.getArgument(1);
+            assertThat(wait.accept("code=fremd&state=anders")).isFalse();
+            return wait.accept("code=abc&state=st-1");
+        });
+
+        service.authorize(access.getId());
+
+        verify(interaction).awaitBrowserAuthorization(any(), any(), org.mockito.ArgumentMatchers.eq(true));
+        verify(psd2).createSession(any(), org.mockito.ArgumentMatchers.eq("abc"));
+        assertThat(reload().getPsd2SessionId()).isNotNull();
+    }
+
+    @Test
+    void redirectUrlOhnePortBrichtAbOhneFreigabe() {
+        access.setPsd2RedirectUrl("https://localhost/cb");
+        accessRepository.save(access);
+        doReturn(true).when(psd2).needsBrowser();
+
+        assertThatThrownBy(() -> service.authorize(access.getId()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Port von 1024");
+
+        verify(psd2, never()).startAuthorization(any(), any(), anyString(), any());
+        verify(interaction, never()).awaitBrowserAuthorization(any(), any(), anyBoolean());
+    }
 }

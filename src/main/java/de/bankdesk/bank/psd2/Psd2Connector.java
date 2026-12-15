@@ -23,7 +23,6 @@ public interface Psd2Connector {
     /** Banken (ASPSPs) eines Landes, für die Auswahl beim Einrichten. */
     List<Aspsp> aspsps(Psd2Credentials credentials, String country);
 
-    /** Startet die Freigabe; die URL wird im Browser geöffnet. */
     /**
      * Braucht die Freigabe den Browser und eine Rückleitung? Dann startet der Rückleitungs-Server, bevor die
      * Freigabe angelegt wird. Nur die Mock-Bank leitet sofort zurück.
@@ -32,6 +31,7 @@ public interface Psd2Connector {
         return true;
     }
 
+    /** Startet die Freigabe; die URL wird im Browser geöffnet. */
     Authorization startAuthorization(Psd2Credentials credentials, Aspsp aspsp, String redirectUrl,
                                      Instant validUntil);
 

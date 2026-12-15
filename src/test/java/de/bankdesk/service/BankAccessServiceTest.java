@@ -246,9 +246,11 @@ class BankAccessServiceTest {
     @Test
     void redirectUrlAufLocalhostBrauchtPortAb1024() {
         assertThat(service.validate(BankAccessForm.psd2("ING", "app-9", "https://localhost/cb", "ING", pem())))
-                .anyMatch(e -> e.contains("Port ab 1024"));
+                .anyMatch(e -> e.contains("Port von 1024"));
         assertThat(service.validate(BankAccessForm.psd2("ING", "app-9", "https://localhost:80/cb", "ING", pem())))
-                .anyMatch(e -> e.contains("Port ab 1024"));
+                .anyMatch(e -> e.contains("Port von 1024"));
+        assertThat(service.validate(BankAccessForm.psd2("ING", "app-9", "https://localhost:99999/cb", "ING", pem())))
+                .anyMatch(e -> e.contains("Port von 1024 bis 65535"));
         assertThat(service.validate(BankAccessForm.psd2("ING", "app-9", "https://localhost:8765/cb", "ING", pem())))
                 .noneMatch(e -> e.contains("Port"));
     }
