@@ -62,13 +62,14 @@ public class AccountSyncService {
     private final Psd2KeyStore psd2Keys;
     private final PendingBookingService pendingBookings;
     private final ImportFilterChain importFilters;
+    private final DepotStore depots;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     public AccountSyncService(BankAccessRepository accessRepository, AccountRepository accountRepository,
                               BookingRepository bookingRepository, BankConnector connector, PinService pins,
                               Psd2Connector psd2, Psd2KeyStore psd2Keys, PendingBookingService pendingBookings, ImportFilterChain importFilters,
-                              PlatformTransactionManager transactionManager, Clock clock) {
+                              DepotStore depots, PlatformTransactionManager transactionManager, Clock clock) {
         this.accessRepository = accessRepository;
         this.accountRepository = accountRepository;
         this.bookingRepository = bookingRepository;
@@ -78,6 +79,7 @@ public class AccountSyncService {
         this.psd2Keys = psd2Keys;
         this.pendingBookings = pendingBookings;
         this.importFilters = importFilters;
+        this.depots = depots;
         this.tx = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -198,7 +200,8 @@ public class AccountSyncService {
             if (!account.isBookingHistoryComplete()) {
                 continue;
             }
-            bookingRepository.findLatestBookingDate(account.getId())
+            (account.isDepot() ? depots.latestTradeDate(account.getId())
+                    : bookingRepository.findLatestBookingDate(account.getId()))
                     .or(() -> Optional.ofNullable(account.getBookingsFetchedAt())
                             .map(LocalDateTime::toLocalDate))
                     .ifPresent(date -> since.put(account.identifier(), date));
@@ -259,6 +262,17 @@ public class AccountSyncService {
                 account.setBookingsFetchedAt(now);
                 if (request.sinceFor(key) == null) {
                     account.setBookingHistoryComplete(true);
+                }
+            }
+            if (data.depot() != null) {
+                Integer depotNew = depots.store(account, data.depot(), now.toLocalDate(), warnings);
+                if (depotNew != null) {
+                    accountNewBookings = depotNew;
+                    newBookings += depotNew;
+                    account.setBookingsFetchedAt(now);
+                    if (request.sinceFor(key) == null) {
+                        account.setBookingHistoryComplete(true);
+                    }
                 }
             }
             if (data.pendingBookings() != null) {

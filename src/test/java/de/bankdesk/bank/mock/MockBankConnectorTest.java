@@ -77,16 +77,16 @@ class MockBankConnectorTest {
     }
 
     @Test
-    void liefertZweiKontenMitGueltigerIbanUndEineKreditkarte() {
+    void liefertZweiKontenMitGueltigerIbanEineKreditkarteUndEinDepot() {
         SyncResult result = connector.synchronize(login(), ENDPOINT, SyncRequest.accountsAndBalances());
 
-        assertThat(result.accounts()).hasSize(3);
+        assertThat(result.accounts()).hasSize(4);
         assertThat(result.accounts()).allSatisfy(a -> {
             assertThat(a.balance()).isNotNull();
             assertThat(a.bookings()).isNull();
         });
         assertThat(result.accounts()).extracting(AccountData::name)
-                .containsExactly("Girokonto", "Tagesgeld", "Mock Business Card");
+                .containsExactly("Girokonto", "Tagesgeld", "Mock Business Card", "Mock Depot");
         assertThat(result.accounts().subList(0, 2)).allSatisfy(a -> assertThat(Ibans.isValid(a.iban())).isTrue());
         AccountData card = result.accounts().get(2);
         assertThat(card.iban()).isNull();

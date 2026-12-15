@@ -55,7 +55,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest
-@Import({AccountSyncService.class, AccountService.class, PinService.class, PendingBookingService.class,
+@Import({AccountSyncService.class, DepotStore.class, AccountService.class, PinService.class, PendingBookingService.class,
         BookingQueryService.class, ImportFilterChain.class, LedgerRuleFilter.class, PurposeCleanupFilter.class, FixedClockConfig.class})
 class AccountSyncServiceTest {
 
@@ -67,6 +67,8 @@ class AccountSyncServiceTest {
     @Autowired private LedgerRuleRepository ruleRepository;
     @Autowired private PendingBookingService pendingBookings;
     @Autowired private BookingQueryService bookingQueryService;
+    @Autowired private de.bankdesk.repo.DepotPositionRepository positionRepository;
+    @Autowired private de.bankdesk.repo.DepotTransactionRepository depotTransactionRepository;
     @MockitoBean private BankConnector connector;
     @MockitoBean private PinStore pinStore;
     @MockitoBean private de.bankdesk.bank.psd2.Psd2Connector psd2Connector;
@@ -105,6 +107,94 @@ class AccountSyncServiceTest {
     private void bankReturns(AccountData... accounts) {
         when(connector.synchronize(any(), any(), any()))
                 .thenReturn(new SyncResult(List.of(accounts), List.of(), null));
+    }
+
+    private static final java.util.Set<String> DEPOT_JOBS = java.util.Set.of("HKWPD", "HKWDU");
+
+    /** Depot ohne IBAN (wie bei der Deutschen Bank) mit Bestand und Umsätzen. */
+    private static AccountData depot(LocalDate snapshot, List<de.bankdesk.bank.SyncResult.PositionData> positions,
+                                     List<de.bankdesk.bank.SyncResult.DepotTransactionData> transactions) {
+        return new AccountData(null, null, "Depot", "30", "EUR", null,
+                new BalanceData(new BigDecimal("1000.00"), "EUR", null), null, null, DEPOT_JOBS, "0123456789",
+                new de.bankdesk.bank.SyncResult.DepotData(snapshot, positions, transactions));
+    }
+
+    private static de.bankdesk.bank.SyncResult.PositionData position(String isin, String quantity) {
+        return new de.bankdesk.bank.SyncResult.PositionData(isin, null, "Fonds " + isin, new BigDecimal(quantity),
+                false, new BigDecimal("10.00"), false, "EUR", null, new BigDecimal(quantity).multiply(BigDecimal.TEN),
+                "EUR", null);
+    }
+
+    private static de.bankdesk.bank.SyncResult.DepotTransactionData trade(LocalDate date, String quantity) {
+        return new de.bankdesk.bank.SyncResult.DepotTransactionData(date, date.plusDays(2), "DE0000000001", null,
+                "Fonds", new BigDecimal(quantity), new BigDecimal("-100.00"), "EUR", null, "Kauf", null, false);
+    }
+
+    @Test
+    void depotOhneIbanSpeichertBestandUndUmsaetzeOhneDuplikate() {
+        bankReturns(depot(TODAY, List.of(position("DE0000000001", "5"), position("DE0000000002", "1.5")),
+                List.of(trade(TODAY.minusDays(3), "2"), trade(TODAY.minusDays(3), "2"))));
+
+        SyncSummary first = service.synchronize(access.getId(), entered("1234"), true);
+        SyncSummary second = service.synchronize(access.getId(), entered("1234"), true);
+
+        long depotId = accountRepository.findByBankAccessIdAndAccountNumber(access.getId(), "0123456789")
+                .orElseThrow().getId();
+        assertThat(first.newBookings()).isEqualTo(2);
+        assertThat(first.accountResults().getFirst().newBookings()).isEqualTo(2);
+        assertThat(second.newBookings()).isZero();
+        assertThat(depotTransactionRepository.findByAccountIdOrderByTradeDateDescIdDesc(depotId)).hasSize(2)
+                .allSatisfy(t -> assertThat(t.getQuantity()).isEqualByComparingTo("2"));
+        assertThat(positionRepository.findSnapshotDates(depotId)).containsExactly(TODAY);
+        assertThat(positionRepository.findByAccountIdAndSnapshotDateOrderByNameAscIdAsc(depotId, TODAY))
+                .extracting(de.bankdesk.domain.DepotPosition::getIsin)
+                .containsExactly("DE0000000001", "DE0000000002");
+        assertThat(bookingRepository.count()).isZero();
+        AccountView view = accountService.accounts(access.getId()).getFirst();
+        assertThat(view.isDepot()).isTrue();
+        assertThat(view.balance()).isEqualByComparingTo("1000.00");
+    }
+
+    @Test
+    void depotbestandJeStichtagSelberTagWirdErsetzt() {
+        bankReturns(depot(TODAY.minusDays(1), List.of(position("DE0000000001", "5")), null));
+        service.synchronize(access.getId(), entered("1234"), false);
+        bankReturns(depot(TODAY, List.of(position("DE0000000001", "5"), position("DE0000000002", "1")), null));
+        service.synchronize(access.getId(), entered("1234"), false);
+        bankReturns(depot(TODAY, List.of(position("DE0000000001", "7")), null));
+        service.synchronize(access.getId(), entered("1234"), false);
+
+        long depotId = accountRepository.findAll().getFirst().getId();
+        assertThat(positionRepository.findSnapshotDates(depotId)).containsExactly(TODAY, TODAY.minusDays(1));
+        assertThat(positionRepository.findByAccountIdAndSnapshotDateOrderByNameAscIdAsc(depotId, TODAY))
+                .singleElement().satisfies(p -> assertThat(p.getQuantity()).isEqualByComparingTo("7"));
+        assertThat(positionRepository.findByAccountIdAndSnapshotDateOrderByNameAscIdAsc(depotId,
+                TODAY.minusDays(1))).hasSize(1);
+    }
+
+    @Test
+    void depotOhneStichtagDerBankNimmtHeuteUndFlatexDepotMitIbanWirdErkannt() {
+        bankReturns(new AccountData(IBAN_TAGESGELD, null, "Depot", null, "EUR", null, null, null, null,
+                DEPOT_JOBS, null, new de.bankdesk.bank.SyncResult.DepotData(null,
+                List.of(position("DE0000000001", "1")), null)));
+        service.synchronize(access.getId(), entered("1234"), false);
+
+        long depotId = accountRepository.findByBankAccessIdAndIban(access.getId(), IBAN_TAGESGELD).orElseThrow()
+                .getId();
+        assertThat(positionRepository.findSnapshotDates(depotId)).containsExactly(TODAY);
+        assertThat(accountService.accounts(access.getId()).getFirst().isDepot()).isTrue();
+    }
+
+    @Test
+    void depotumsaetzeAbDemLetztenHandelstag() {
+        bankReturns(depot(null, null, List.of(trade(TODAY.minusDays(10), "1"), trade(TODAY.minusDays(4), "1"))));
+        service.synchronize(access.getId(), entered("1234"), true);
+        service.synchronize(access.getId(), entered("1234"), true);
+
+        ArgumentCaptor<SyncRequest> request = ArgumentCaptor.forClass(SyncRequest.class);
+        verify(connector, org.mockito.Mockito.times(2)).synchronize(any(), any(), request.capture());
+        assertThat(request.getAllValues().get(0).sinceFor("0123456789")).isNull();
+        assertThat(request.getAllValues().get(1).sinceFor("0123456789")).isEqualTo(TODAY.minusDays(4));
     }
 
     @Test

@@ -20,6 +20,8 @@ import org.kapott.hbci.GV_Result.GVRKUms;
 import org.kapott.hbci.status.HBCIMsgStatus;
 import org.kapott.hbci.exceptions.ProcessException;
 import org.kapott.hbci.GV_Result.GVRSaldoReq;
+import org.kapott.hbci.GV_Result.GVRWPDepotList;
+import org.kapott.hbci.GV_Result.GVRWPDepotUms;
 import org.kapott.hbci.GV_Result.HBCIJobResult;
 import org.kapott.hbci.manager.BankInfo;
 import org.kapott.hbci.manager.HBCIHandler;
@@ -123,8 +125,16 @@ public class FinTsBankConnector implements BankConnector {
             List<Konto> accounts = new ArrayList<>();
             List<Konto> cards = new ArrayList<>();
             Map<Konto, HBCIJob<?>> cardJobs = new LinkedHashMap<>();
+            List<Konto> depots = new ArrayList<>();
+            Map<Konto, HBCIJob<?>> depotListJobs = new LinkedHashMap<>();
+            Map<Konto, HBCIJob<?>> depotTransactionJobs = new LinkedHashMap<>();
             Konto[] known = passport.getAccounts();
             for (Konto konto : known == null ? new Konto[0] : known) {
+                if (isDepot(konto)) {
+                    depots.add(konto);
+                    queueDepotJobs(handle, konto, request, depotListJobs, depotTransactionJobs, warnings);
+                    continue;
+                }
                 if (normalizeIban(konto.iban).isEmpty()) {
                     if (isCardWithStatements(konto)) {
                         cards.add(konto);
@@ -188,11 +198,15 @@ public class FinTsBankConnector implements BankConnector {
                 }
             }
 
-            if (!balanceJobs.isEmpty() || !bookingJobs.isEmpty() || !cardJobs.isEmpty()) {
+            List<HBCIJob<?>> allJobs = new ArrayList<>();
+            allJobs.addAll(balanceJobs.values());
+            allJobs.addAll(bookingJobs.values());
+            allJobs.addAll(cardJobs.values());
+            allJobs.addAll(depotListJobs.values());
+            allJobs.addAll(depotTransactionJobs.values());
+            if (!allJobs.isEmpty()) {
                 HBCIExecStatus status = handle.execute();
-                boolean anyOk = balanceJobs.values().stream().anyMatch(j -> j.getJobResult().isOK())
-                        || bookingJobs.values().stream().anyMatch(j -> j.getJobResult().isOK())
-                        || cardJobs.values().stream().anyMatch(j -> j.getJobResult().isOK());
+                boolean anyOk = allJobs.stream().anyMatch(j -> j.getJobResult().isOK());
                 if (!status.isOK() && !anyOk) {
                     throw new IllegalStateException("Abruf fehlgeschlagen: " + status.getErrorString());
                 }
@@ -225,6 +239,9 @@ public class FinTsBankConnector implements BankConnector {
             }
             for (Konto card : cards) {
                 result.add(mapCard(card, cardJobs.get(card), warnings));
+            }
+            for (Konto depot : depots) {
+                result.add(mapDepot(depot, depotListJobs.get(depot), depotTransactionJobs.get(depot), warnings));
             }
             return new SyncResult(result, warnings, callback.chosenTanMethod());
         });
@@ -770,7 +787,120 @@ public class FinTsBankConnector implements BankConnector {
     }
 
     /**
-     * Konten ohne IBAN (Kreditkarten, Depots, Darlehen …) werden (noch) nicht unterstützt. Kennt die UPD die Kontoart,
+     * Depot laut UPD: Bestandsabruf (HKWPD) erlaubt, Umsatzabruf (HKKAZ) nicht, mit Depotnummer. Ohne Liste der Bank
+     * kein Depot. GEPRÜFT (Deutsche Bank, 15.12.2026; flatex, 06.12.2026): Beide Depots melden HKWPD und HKWDU, das
+     * flatex-Depot mit, das der Deutschen Bank ohne IBAN.
+     */
+    static boolean isDepot(Konto konto) {
+        return BankJobs.isDepot(allowedJobs(konto)) && konto.number != null && !konto.number.isBlank();
+    }
+
+    /**
+     * Legt für ein Depot den Bestandsabruf (mit Salden) und den Umsatzabruf (mit Umsätzen) in die Warteschlange, je
+     * nur, wenn die UPD ihn erlauben. Kennt hbci4j einen Job nicht (fehlende Parameter in den BPD), gibt es einen
+     * Hinweis und das Depot wird ohne diesen Teil übernommen. UNGEPRÜFT (gegen echte Bank): Parameter „my“ (Depot über
+     * die Kontonummer) und Startdatum laut Quellen von hbci4j 4.1.18 ({@code GVWPDepotList}, {@code GVWPDepotUms}).
+     */
+    private static void queueDepotJobs(HBCIHandler handle, Konto depot, SyncRequest request,
+                                       Map<Konto, HBCIJob<?>> listJobs, Map<Konto, HBCIJob<?>> transactionJobs,
+                                       List<String> warnings) {
+        String label = depotLabel(depot);
+        if (request.balances() && allows(depot, BankJobs.DEPOT_LIST)) {
+            try {
+                HBCIJob<?> job = handle.newJob("WPDepotList");
+                job.setParam("my", depot);
+                job.addToQueue();
+                listJobs.put(depot, job);
+            } catch (RuntimeException e) {
+                log.warn("Depotbestand {} nicht angefordert: {}", label, e.getMessage());
+                warnings.add("Der Bestand des Depots " + label + " konnte nicht angefordert werden.");
+            }
+        }
+        if (request.bookings() && allows(depot, BankJobs.DEPOT_TRANSACTIONS)) {
+            try {
+                HBCIJob<?> job = handle.newJob("WPDepotUms");
+                job.setParam("my", depot);
+                LocalDate since = request.sinceFor(depotKey(depot));
+                if (since == null) {
+                    since = earliestAvailable(job.getJobRestrictions(), LocalDate.now());
+                }
+                if (since != null) {
+                    job.setParam("startdate", Date.valueOf(since));
+                }
+                job.addToQueue();
+                transactionJobs.put(depot, job);
+                log.info("Depotumsätze {}: Startdatum {}.", label, since == null ? "ohne" : since);
+            } catch (RuntimeException e) {
+                log.warn("Depotumsätze {} nicht angefordert: {}", label, e.getMessage());
+                warnings.add("Die Umsätze des Depots " + label + " konnten nicht angefordert werden.");
+            }
+        }
+    }
+
+    /** Schlüssel in {@link SyncRequest#sinceFor}: IBAN, sonst Depotnummer (wie {@code AccountData.key()}). */
+    private static String depotKey(Konto depot) {
+        String iban = normalizeIban(depot.iban);
+        return iban.isEmpty() ? depot.number.strip() : iban;
+    }
+
+    /** Für Logs und Hinweise: IBAN, sonst gekürzte Depotnummer. */
+    private static String depotLabel(Konto depot) {
+        String iban = normalizeIban(depot.iban);
+        return iban.isEmpty() ? masked(depot.number) : iban;
+    }
+
+    /** Depot mit Bestand (Depotwert als Saldo) und Wertpapierumsätzen, soweit abgerufen und lesbar. */
+    private static AccountData mapDepot(Konto depot, HBCIJob<?> listJob, HBCIJob<?> transactionJob,
+                                        List<String> warnings) {
+        String label = depotLabel(depot);
+        BalanceData balance = null;
+        LocalDate snapshot = null;
+        List<de.bankdesk.bank.SyncResult.PositionData> positions = null;
+        List<de.bankdesk.bank.SyncResult.DepotTransactionData> transactions = null;
+        if (listJob != null) {
+            HBCIJobResult jobResult = listJob.getJobResult();
+            if (jobResult instanceof GVRWPDepotList result && result.isOK()) {
+                DepotMapper.Holdings holdings = DepotMapper.holdings(result);
+                positions = holdings.positions();
+                snapshot = holdings.snapshotDate();
+                if (holdings.total() != null) {
+                    balance = new BalanceData(holdings.total(),
+                            holdings.currency() != null ? holdings.currency() : normalizeBlank(depot.curr), null);
+                }
+                if (holdings.skipped() > 0) {
+                    warnings.add(holdings.skipped() + " Positionen ohne ISIN und WKN im Depot " + label
+                            + " wurden übersprungen.");
+                }
+                log.info("Depotbestand {}: {} Positionen, Stichtag {}, Depotwert {}; Hinweise der Bank: {}", label,
+                        positions.size(), snapshot == null ? "ohne" : snapshot,
+                        balance == null ? "ohne" : "geliefert", bankNotes(warningsOf(jobResult)));
+            } else {
+                warnings.add(withBankMessage("Bestand des Depots " + label + " konnte nicht abgerufen werden",
+                        errorsOf(jobResult)));
+            }
+        }
+        if (transactionJob != null) {
+            HBCIJobResult jobResult = transactionJob.getJobResult();
+            if (jobResult instanceof GVRWPDepotUms result && result.isOK()) {
+                transactions = DepotMapper.transactions(result);
+                log.info("Depotumsätze {}: {} geliefert; Hinweise der Bank: {}", label, transactions.size(),
+                        bankNotes(warningsOf(jobResult)));
+            } else {
+                warnings.add(withBankMessage("Umsätze des Depots " + label + " konnten nicht abgerufen werden",
+                        errorsOf(jobResult)));
+            }
+        }
+        String iban = normalizeIban(depot.iban);
+        de.bankdesk.bank.SyncResult.DepotData data = positions == null && transactions == null ? null
+                : new de.bankdesk.bank.SyncResult.DepotData(snapshot, positions, transactions);
+        return new AccountData(iban.isEmpty() ? null : iban, normalizeBlank(depot.bic), normalizeBlank(depot.type),
+                normalizeBlank(depot.acctype), normalizeBlank(depot.curr),
+                normalizeBlank(joinNotBlank(depot.name, depot.name2)), balance, null, null, allowedJobs(depot),
+                iban.isEmpty() ? depot.number.strip() : null, data);
+    }
+
+    /**
+     * Andere Konten ohne IBAN (Darlehen, Kreditkarten ohne HKKKU, Depots ohne Depotnummer …) werden nicht unterstützt. Kennt die UPD die Kontoart,
      * wird das Konto still übersprungen (nur Log); sonst gibt es einen Hinweis. Die Kontonummer erscheint nur
      * gekürzt: bei Kreditkarten ist sie die Kartennummer.
      *

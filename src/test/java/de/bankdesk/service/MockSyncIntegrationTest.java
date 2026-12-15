@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
 
 /** Abruf über die Mock-Bank bis in die Datenbank: weitere Abrufe dürfen nichts doppelt speichern. */
 @DataJpaTest
-@Import({AccountSyncService.class, AccountService.class, PinService.class, PendingBookingService.class, MockBankConnector.class,
+@Import({AccountSyncService.class, DepotStore.class, AccountService.class, PinService.class, PendingBookingService.class, MockBankConnector.class,
         ImportFilterChain.class, LedgerRuleFilter.class, PurposeCleanupFilter.class, FixedClockConfig.class})
 class MockSyncIntegrationTest {
 
@@ -37,6 +37,8 @@ class MockSyncIntegrationTest {
     @Autowired private BankAccessRepository accessRepository;
     @Autowired private AccountRepository accountRepository;
     @Autowired private BookingRepository bookingRepository;
+    @Autowired private de.bankdesk.repo.DepotPositionRepository positionRepository;
+    @Autowired private de.bankdesk.repo.DepotTransactionRepository depotTransactionRepository;
     @MockitoBean private BankInteraction interaction;
     @MockitoBean private PinStore pinStore;
     @MockitoBean private de.bankdesk.bank.psd2.Psd2Connector psd2Connector;
@@ -49,13 +51,21 @@ class MockSyncIntegrationTest {
 
         SyncSummary first = service.synchronize(access.getId(), new PinEntry("1234".toCharArray(), false), true);
         long stored = bookingRepository.count();
+        long depotStored = depotTransactionRepository.count();
+        long positions = positionRepository.count();
         SyncSummary second = service.synchronize(access.getId(), new PinEntry("1234".toCharArray(), false), true);
 
-        assertThat(first.accounts()).isEqualTo(3);
-        assertThat(first.newBookings()).isPositive().isEqualTo((int) stored);
+        assertThat(first.accounts()).isEqualTo(4);
+        // Wertpapierumsätze zählen bei den neuen Umsätzen mit (Rundruf-Bericht).
+        assertThat(depotStored).isPositive();
+        assertThat(first.newBookings()).isPositive().isEqualTo((int) (stored + depotStored));
         assertThat(second.newAccounts()).isZero();
         assertThat(second.newBookings()).isZero();
         assertThat(bookingRepository.count()).isEqualTo(stored);
+        assertThat(depotTransactionRepository.count()).isEqualTo(depotStored);
+        // Gleicher Tag: der Bestand wird ersetzt, nicht verdoppelt.
+        assertThat(positions).isEqualTo(3);
+        assertThat(positionRepository.count()).isEqualTo(positions);
         assertThat(accountService.accounts(access.getId())).allSatisfy(a -> assertThat(a.balance()).isNotNull());
         assertThat(bookingRepository.findAll()).anyMatch(b -> b.getBookingDate().isBefore(TODAY.minusDays(365)));
         // Nur der erste, vollständige Abruf reicht über 90 Tage zurück und braucht eine TAN.
@@ -81,6 +91,7 @@ class MockSyncIntegrationTest {
 
         assertThat(recent).isLessThan(all);
         assertThat(backfill.newBookings()).isEqualTo((int) (all - recent));
+        assertThat(depotTransactionRepository.count()).isPositive();
         assertThat(bookingRepository.count()).isEqualTo(all);
     }
 }
