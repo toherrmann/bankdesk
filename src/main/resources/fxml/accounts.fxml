@@ -45,6 +45,7 @@
                 <TableColumn fx:id="balanceColumn" prefWidth="150.0" styleClass="amount-column" text="Saldo" />
                 <TableColumn fx:id="timestampColumn" prefWidth="150.0" text="Stand" />
                 <TableColumn fx:id="chartColumn" prefWidth="180.0" text="Kontenplan" />
+                <TableColumn fx:id="ledgerColumn" prefWidth="180.0" text="Sachkonto" />
             </columns>
             <columnResizePolicy>
                 <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN" />

@@ -102,6 +102,33 @@ class ChartOfAccountsServiceTest {
     }
 
     @Test
+    void sachkontoDesBankkontosMitBezeichnungAusDemKontenplan() {
+        long skr04 = service.saveChart(null, "SKR04");
+        service.saveLedgerAccount(skr04, null, "1800", "Bank");
+        Account giro = giro();
+        em.flush();
+
+        assertThat(service.assignLedgerAccount(giro.getId(), " 1800 ")).isEqualTo("1800");
+        em.flush();
+        em.clear();
+        AccountView withoutChart = accountService.account(giro.getId()).orElseThrow();
+        assertThat(withoutChart.ledgerAccountLabel()).as("ohne Kontenplan nur die Nummer").isEqualTo("1800");
+
+        service.assignChart(giro.getId(), skr04);
+        em.flush();
+        em.clear();
+        assertThat(accountService.account(giro.getId()).orElseThrow().ledgerAccountLabel()).isEqualTo("1800 Bank");
+        assertThat(accountService.allAccounts()).extracting(AccountView::ledgerAccountName).containsExactly("Bank");
+
+        assertThatThrownBy(() -> service.assignLedgerAccount(giro.getId(), "18x"))
+                .isInstanceOf(ValidationException.class);
+        service.assignLedgerAccount(giro.getId(), " ");
+        em.flush();
+        em.clear();
+        assertThat(accountService.account(giro.getId()).orElseThrow().ledgerAccountNumber()).isNull();
+    }
+
+    @Test
     void zuordnungLiefertBezeichnungenInDerUmsatzansicht() {
         long skr03 = service.saveChart(null, "SKR03");
         service.saveLedgerAccount(skr03, null, "4210", "Miete");

@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<!-- DATEV-Export der Umsätze eines Bankkontos als Buchungsstapel (EXTF). -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="de.bankdesk.ui.DatevExportDialogController"
+            prefWidth="600">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css"/>
+    </stylesheets>
+
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-file-export"/>
+            <VBox spacing="2">
+                <Label text="DATEV-Export" styleClass="dialog-title"/>
+                <Label fx:id="accountLabel" styleClass="muted-small"/>
+            </VBox>
+        </HBox>
+    </top>
+
+    <center>
+        <VBox spacing="12">
+            <padding>
+                <Insets top="22" right="28" bottom="24" left="28"/>
+            </padding>
+
+            <!-- Label über dem Feld, alle Felder gleich breit -->
+            <VBox spacing="4">
+                <Label text="Beraternummer" styleClass="field-label"/>
+                <TextField fx:id="consultantField" promptText="z. B. 1234567" maxWidth="Infinity"/>
+            </VBox>
+
+            <VBox spacing="4">
+                <Label text="Mandantennummer" styleClass="field-label"/>
+                <TextField fx:id="clientField" promptText="z. B. 10001" maxWidth="Infinity"/>
+            </VBox>
+
+            <VBox spacing="4">
+                <!-- Text mit Bezeichnung aus dem Kontenplan, z. B. „Sachkonto des Bankkontos: Bank“ -->
+                <Label fx:id="ledgerLabel" text="Sachkonto des Bankkontos" styleClass="field-label"/>
+                <TextField fx:id="ledgerField" promptText="z. B. 1800" maxWidth="Infinity"/>
+            </VBox>
+
+            <HBox spacing="12">
+                <VBox spacing="4" HBox.hgrow="ALWAYS">
+                    <Label text="Zeitraum von" styleClass="field-label"/>
+                    <DatePicker fx:id="fromPicker" maxWidth="Infinity"/>
+                </VBox>
+                <VBox spacing="4" HBox.hgrow="ALWAYS">
+                    <Label text="bis" styleClass="field-label"/>
+                    <DatePicker fx:id="toPicker" maxWidth="Infinity"/>
+                </VBox>
+            </HBox>
+
+            <VBox spacing="4">
+                <Label text="Exportdatei" styleClass="field-label"/>
+                <HBox spacing="8" alignment="CENTER_LEFT">
+                    <TextField fx:id="fileField" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                    <Button fx:id="browseButton" minWidth="-Infinity" styleClass="secondary" onAction="#onBrowse">
+                        <graphic><FontIcon iconLiteral="fas-folder-open"/></graphic>
+                        <tooltip><Tooltip text="Exportdatei auswählen"/></tooltip>
+                    </Button>
+                </HBox>
+            </VBox>
+
+            <Label fx:id="filterLabel" styleClass="hint" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"
+                   visible="false" managed="false"/>
+            <Label fx:id="summaryLabel" styleClass="field-label-strong" wrapText="true" maxWidth="Infinity"
+                   minHeight="-Infinity"/>
+            <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" maxWidth="Infinity"
+                   minHeight="-Infinity" visible="false" managed="false"/>
+        </VBox>
+    </center>
+
+    <bottom>
+        <HBox styleClass="dialog-buttons">
+            <Button text="Abbrechen" minWidth="-Infinity" cancelButton="true" styleClass="secondary"
+                    onAction="#onCancel">
+                <graphic><FontIcon iconLiteral="fas-times"/></graphic>
+            </Button>
+            <Button fx:id="exportButton" text="Exportieren" minWidth="-Infinity" defaultButton="true"
+                    styleClass="primary" onAction="#onExport">
+                <graphic><FontIcon iconLiteral="fas-file-export"/></graphic>
+            </Button>
+        </HBox>
+    </bottom>
+
+</BorderPane>

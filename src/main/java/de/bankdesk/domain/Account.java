@@ -65,6 +65,12 @@ public class Account {
     private LocalDateTime ordersFetchedAt;
     /** Zeitpunkt des letzten Abrufs elektronischer Kontoauszüge; {@code null} = nie abgerufen. */
     private LocalDateTime statementsFetchedAt;
+    /** Sachkonto des Bankkontos im Kontenplan (z. B. 1800), Gegenkonto im DATEV-Export; {@code null} = keins. */
+    private String ledgerAccountNumber;
+    /** Zuletzt im DATEV-Export verwendete Beraternummer, Mandantennummer und Exportordner. */
+    private String datevConsultantNumber;
+    private String datevClientNumber;
+    private String datevExportDir;
 
     /**
      * Für das Konto freigeschaltete Geschäftsvorfälle laut Bank (Segmentcodes aus den UPD, kommagetrennt, z. B.
