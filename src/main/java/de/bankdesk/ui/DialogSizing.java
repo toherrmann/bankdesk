@@ -13,6 +13,9 @@ import lombok.experimental.UtilityClass;
  * Hinweise oder Fehlermeldungen eingeblendet werden. Dann wird unten die Button-Zeile abgeschnitten.
  * Höchstens so hoch wie der nutzbare Bereich des Bildschirms: Ist der Inhalt höher, schrumpfen Tabellen und
  * Listen im Inhalt, und die Button-Zeile ({@code bottom} des {@code BorderPane}) bleibt sichtbar.
+ * In der Breite wächst das Fenster, wenn der Inhalt mehr Mindestbreite braucht, z. B. weil ein Button einen
+ * längeren Text bekommt (Buttons mit {@code minWidth="-Infinity"} schrumpfen nicht, ihr Text wird nie mit
+ * „…“ gekürzt). Schmaler wird es nicht, damit es beim Hin- und Herschalten nicht springt.
  */
 @UtilityClass
 public class DialogSizing {
@@ -29,8 +32,9 @@ public class DialogSizing {
         if (!stage.isShowing() || scene.getWidth() <= 0) {
             return;
         }
-        double wanted = Math.ceil(root.prefHeight(scene.getWidth()));
         Rectangle2D screen = screenOf(stage);
+        fitWidth(stage, root, screen);
+        double wanted = Math.ceil(root.prefHeight(scene.getWidth()));
         // Fensterrahmen und Titelleiste gehören zur Stage, nicht zur Scene
         double decoration = Math.max(0, stage.getHeight() - scene.getHeight());
         wanted = Math.min(wanted, Math.floor(screen.getHeight() - decoration));
@@ -42,6 +46,21 @@ public class DialogSizing {
         // Ragt das Fenster unten über den Bildschirm, nach oben schieben
         if (stage.getY() + stage.getHeight() > screen.getMaxY()) {
             stage.setY(Math.max(screen.getMinY(), screen.getMaxY() - stage.getHeight()));
+        }
+    }
+
+    /** Fenster verbreitern, wenn der Inhalt breiter sein muss; höchstens so breit wie der Bildschirm. */
+    private static void fitWidth(Stage stage, Parent root, Rectangle2D screen) {
+        Scene scene = stage.getScene();
+        double needed = Math.ceil(root.minWidth(-1));
+        double decoration = Math.max(0, stage.getWidth() - scene.getWidth());
+        needed = Math.min(needed, Math.floor(screen.getWidth() - decoration));
+        double difference = needed - scene.getWidth();
+        if (difference >= 1) {
+            stage.setWidth(stage.getWidth() + difference);
+        }
+        if (stage.getX() + stage.getWidth() > screen.getMaxX()) {
+            stage.setX(Math.max(screen.getMinX(), screen.getMaxX() - stage.getWidth()));
         }
     }
 

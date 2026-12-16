@@ -194,4 +194,56 @@ class TransferDialogControllerTest {
         assertThat(robot.lookup("#confirmButton").queryAs(javafx.scene.control.Button.class).getText())
                 .isEqualTo("Echtzeitüberweisung freigeben");
     }
+
+    /**
+     * Bug 6: Bei Echtzeit wurden die Button-Texte im Schritt „Überweisung prüfen“ mit „…“ gekürzt. Eigene Stage
+     * wie im echten Dialog ({@link DialogService#stage}), nicht die von TestFX geteilte Primär-Stage.
+     */
+    @Test
+    void buttonsImPruefschrittNichtAbgeschnittenBeiEchtzeit(FxRobot robot) {
+        TransferPreview instantPreview = new TransferPreview(7L, "Girokonto", "DE40123456780000123456",
+                "Erika Mustermann", "Max Mustermann", "DE89370400440532013000", null, new BigDecimal("10.00"),
+                "EUR", "Test", null, true);
+        when(service.prepare(any())).thenReturn(instantPreview);
+        Stage[] dialog = new Stage[1];
+        robot.interact(() -> {
+            javafx.fxml.FXMLLoader loader = new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/transfer-dialog.fxml"));
+            loader.setControllerFactory(type -> new TransferDialogController(service));
+            try {
+                javafx.scene.Parent root = loader.load();
+                ((TransferDialogController) loader.getController()).init(List.of(GIRO), 7L);
+                dialog[0] = DialogService.stage(null, root, "Überweisung");
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            dialog[0].show();
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        javafx.scene.Parent root = dialog[0].getScene().getRoot();
+
+        robot.interact(() -> {
+            ((javafx.scene.control.TextField) root.lookup("#recipientNameField")).setText("Max Mustermann");
+            ((javafx.scene.control.TextField) root.lookup("#ibanField")).setText("DE89370400440532013000");
+            ((javafx.scene.control.TextField) root.lookup("#amountField")).setText("10,00");
+            ((CheckBox) root.lookup("#instantCheck")).setSelected(true);
+            ((javafx.scene.control.Button) root.lookup("#nextButton")).fire();
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+
+        javafx.scene.control.Button confirm = (javafx.scene.control.Button) root.lookup("#confirmButton");
+        assertThat(confirm.isVisible()).isTrue();
+        assertThat(confirm.getText()).isEqualTo("Echtzeitüberweisung freigeben");
+        double sceneWidth = dialog[0].getScene().getWidth();
+        root.lookupAll(".dialog-buttons .button").stream()
+                .map(javafx.scene.control.Button.class::cast)
+                .filter(Node::isVisible)
+                .forEach(button -> {
+                    assertThat(button.getWidth()).as(button.getText())
+                            .isGreaterThanOrEqualTo(button.prefWidth(-1) - 0.5);
+                    assertThat(button.localToScene(button.getLayoutBounds()).getMaxX()).as(button.getText())
+                            .isLessThanOrEqualTo(sceneWidth + 0.5);
+                });
+
+        robot.interact(dialog[0]::close);
+    }
 }

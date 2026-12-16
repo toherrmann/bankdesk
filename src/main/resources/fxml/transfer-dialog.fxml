@@ -128,18 +128,20 @@
         </HBox>
     </top>
 
+    <!-- Buttons nie schmaler als ihr Text (minWidth = USE_PREF_SIZE), sonst kürzt JavaFX ihn mit „…“;
+         DialogSizing verbreitert das Fenster dann, z. B. für „Echtzeitüberweisung freigeben“ (Bug 6). -->
     <bottom>
         <HBox styleClass="dialog-buttons">
-            <Button text="Abbrechen" cancelButton="true" styleClass="secondary" onAction="#onCancel">
+            <Button minWidth="-Infinity" text="Abbrechen" cancelButton="true" styleClass="secondary" onAction="#onCancel">
                 <graphic><FontIcon iconLiteral="fas-times"/></graphic>
             </Button>
-            <Button fx:id="backButton" text="Zurück" styleClass="secondary" onAction="#onBack" visible="false" managed="false">
+            <Button minWidth="-Infinity" fx:id="backButton" text="Zurück" styleClass="secondary" onAction="#onBack" visible="false" managed="false">
                 <graphic><FontIcon iconLiteral="fas-arrow-left"/></graphic>
             </Button>
-            <Button fx:id="nextButton" text="Weiter" defaultButton="true" styleClass="primary" onAction="#onNext">
+            <Button minWidth="-Infinity" fx:id="nextButton" text="Weiter" defaultButton="true" styleClass="primary" onAction="#onNext">
                 <graphic><FontIcon iconLiteral="fas-arrow-right"/></graphic>
             </Button>
-            <Button fx:id="confirmButton" text="Überweisung freigeben" styleClass="primary" onAction="#onConfirm"
+            <Button minWidth="-Infinity" fx:id="confirmButton" text="Überweisung freigeben" styleClass="primary" onAction="#onConfirm"
                     visible="false" managed="false">
                 <graphic><FontIcon iconLiteral="fas-check"/></graphic>
             </Button>
