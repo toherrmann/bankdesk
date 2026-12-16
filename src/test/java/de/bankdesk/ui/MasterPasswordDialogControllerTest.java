@@ -3,10 +3,13 @@ package de.bankdesk.ui;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.kordamp.ikonli.javafx.FontIcon;
 import org.testfx.api.FxRobot;
 import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
@@ -110,6 +113,66 @@ class MasterPasswordDialogControllerTest {
         assertThat(robot.lookup("#passwordField").queryAs(Node.class).isDisabled()).isFalse();
         assertThat(text(robot, "#errorLabel")).isEqualTo("Das Masterpasswort ist falsch.");
         assertThat(visible(robot, "#errorLabel")).isTrue();
+    }
+
+    @Test
+    void passwortIstAnfangsVerdeckt(FxRobot robot) {
+        init(robot, true);
+
+        assertThat(visible(robot, "#passwordField")).isTrue();
+        assertThat(visible(robot, "#passwordVisibleField")).isFalse();
+        assertThat(visible(robot, "#repeatField")).isTrue();
+        assertThat(visible(robot, "#repeatVisibleField")).isFalse();
+        assertThat(robot.lookup("#showPasswordToggle").queryAs(ToggleButton.class).isSelected()).isFalse();
+    }
+
+    @Test
+    void augeZeigtUndVerbirgtPasswortUndWiederholung(FxRobot robot) {
+        init(robot, true);
+        robot.clickOn("#passwordField").write("geheim12");
+        robot.clickOn("#repeatField").write("geheim12");
+
+        robot.clickOn("#showPasswordToggle");
+
+        assertThat(visible(robot, "#passwordVisibleField")).isTrue();
+        assertThat(visible(robot, "#passwordField")).isFalse();
+        assertThat(visible(robot, "#repeatVisibleField")).isTrue();
+        assertThat(visible(robot, "#repeatField")).isFalse();
+        assertThat(robot.lookup("#passwordVisibleField").queryAs(TextField.class).getText()).isEqualTo("geheim12");
+        assertThat(robot.lookup("#repeatVisibleField").queryAs(TextField.class).getText()).isEqualTo("geheim12");
+        assertThat(robot.lookup("#showPasswordIcon").queryAs(FontIcon.class).getIconLiteral()).isEqualTo("fas-eye-slash");
+
+        robot.write("3"); // Fokus liegt nach dem Umschalten im sichtbaren Passwortfeld
+        robot.clickOn("#showPasswordToggle");
+
+        assertThat(visible(robot, "#passwordField")).isTrue();
+        assertThat(visible(robot, "#repeatField")).isTrue();
+        assertThat(robot.lookup("#passwordField").queryAs(PasswordField.class).getText()).isEqualTo("geheim123");
+        assertThat(robot.lookup("#showPasswordIcon").queryAs(FontIcon.class).getIconLiteral()).isEqualTo("fas-eye");
+    }
+
+    @Test
+    void liefertPasswortAuchBeiSichtbarerEingabeUndLeertDieFelder(FxRobot robot) {
+        init(robot, true);
+        robot.clickOn("#showPasswordToggle");
+        robot.clickOn("#passwordVisibleField").write("geheim12");
+        robot.clickOn("#repeatVisibleField").write("geheim12");
+
+        robot.clickOn("#openButton");
+
+        assertThat(submitted).containsExactly("geheim12");
+        assertThat(robot.lookup("#passwordVisibleField").queryAs(TextField.class).getText()).isEmpty();
+        assertThat(robot.lookup("#repeatVisibleField").queryAs(TextField.class).getText()).isEmpty();
+    }
+
+    @Test
+    void sperrtAuchSichtbareEingabeUndAugeWaehrendDesOeffnens(FxRobot robot) {
+        init(robot, false);
+        robot.clickOn("#showPasswordToggle");
+        robot.interact(controller::showBusy);
+
+        assertThat(robot.lookup("#passwordVisibleField").queryAs(Node.class).isDisabled()).isTrue();
+        assertThat(robot.lookup("#showPasswordToggle").queryAs(Node.class).isDisabled()).isTrue();
     }
 
     @Test

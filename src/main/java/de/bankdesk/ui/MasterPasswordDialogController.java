@@ -5,8 +5,13 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+
+import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.util.Arrays;
 import java.util.function.Consumer;
@@ -17,7 +22,8 @@ import java.util.function.Consumer;
  * wird nicht über {@link DialogService} geöffnet, sondern von {@code FxApplication}. Er prüft nur
  * die Eingabe und gibt das Passwort als char[] weiter; Öffnen der Datenbank, Fehlerauswertung
  * und Schließen übernimmt der Aufrufer. Wie beim PIN-Dialog hält das {@link PasswordField} den
- * Text intern als String; die Felder werden nach jeder Übergabe geleert.
+ * Text intern als String; die Felder werden nach jeder Übergabe geleert. Das "Auge" zeigt das
+ * Passwort (und die Wiederholung) im Klartext, wie die PIN im PIN-Dialog.
  */
 public class MasterPasswordDialogController {
 
@@ -27,6 +33,11 @@ public class MasterPasswordDialogController {
     @FXML private PasswordField passwordField;
     @FXML private VBox repeatBox;
     @FXML private PasswordField repeatField;
+    @FXML private TextField passwordVisibleField;
+    @FXML private TextField repeatVisibleField;
+    @FXML private ToggleButton showPasswordToggle;
+    @FXML private FontIcon showPasswordIcon;
+    @FXML private Tooltip showPasswordTooltip;
     @FXML private HBox busyBox;
     @FXML private Label errorLabel;
     @FXML private Button openButton;
@@ -35,6 +46,13 @@ public class MasterPasswordDialogController {
     private boolean newDatabase;
     private Consumer<char[]> onSubmit = password -> { };
     private Runnable onCancel = () -> { };
+
+    @FXML
+    private void initialize() {
+        passwordVisibleField.textProperty().bindBidirectional(passwordField.textProperty());
+        repeatVisibleField.textProperty().bindBidirectional(repeatField.textProperty());
+        showPasswordToggle.selectedProperty().addListener((obs, wasShown, show) -> showPassword(show));
+    }
 
     /**
      * @param newDatabase {@code true}: noch keine Datenbank, Passwort wird mit Wiederholung festgelegt
@@ -68,7 +86,7 @@ public class MasterPasswordDialogController {
         clearFields();
         errorLabel.setText(message);
         show(errorLabel, true);
-        passwordField.requestFocus();
+        activePasswordField().requestFocus();
     }
 
     @FXML
@@ -110,7 +128,10 @@ public class MasterPasswordDialogController {
 
     private void setInputDisabled(boolean disabled) {
         passwordField.setDisable(disabled);
+        passwordVisibleField.setDisable(disabled);
         repeatField.setDisable(disabled);
+        repeatVisibleField.setDisable(disabled);
+        showPasswordToggle.setDisable(disabled);
         openButton.setDisable(disabled);
         cancelButton.setDisable(disabled);
     }
@@ -118,6 +139,28 @@ public class MasterPasswordDialogController {
     private void clearFields() {
         passwordField.clear();
         repeatField.clear();
+    }
+
+    /** Schaltet beide Felder zwischen verdeckter und sichtbarer Eingabe um; Fokus und Cursor bleiben im Passwortfeld. */
+    private void showPassword(boolean show) {
+        swap(passwordField, passwordVisibleField, show);
+        swap(repeatField, repeatVisibleField, show);
+        showPasswordIcon.setIconLiteral(show ? "fas-eye-slash" : "fas-eye");
+        showPasswordTooltip.setText(show ? "Passwort verbergen" : "Passwort anzeigen");
+        TextField active = activePasswordField();
+        active.requestFocus();
+        active.positionCaret(active.getText() == null ? 0 : active.getText().length());
+    }
+
+    private TextField activePasswordField() {
+        return showPasswordToggle.isSelected() ? passwordVisibleField : passwordField;
+    }
+
+    private static void swap(TextField hidden, TextField plain, boolean showPlain) {
+        hidden.setVisible(!showPlain);
+        hidden.setManaged(!showPlain);
+        plain.setVisible(showPlain);
+        plain.setManaged(showPlain);
     }
 
     /** Blendet ein und passt die Fenstergröße an, damit die Buttons sichtbar bleiben. */

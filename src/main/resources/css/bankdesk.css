@@ -111,18 +111,10 @@
 .button.secondary:focused { -fx-border-color: -bd-blue; }
 .button.danger { -fx-background-color: -bd-red; }
 .button.danger:hover { -fx-background-color: #8F1E18; }
-/* Kleiner Umschalter mit Icon neben einem Eingabefeld, z. B. PIN anzeigen ("Auge") */
-.toggle-button.icon-toggle {
-    -fx-background-color: white;
-    -fx-border-color: -bd-line;
-    -fx-border-radius: 4;
-    -fx-background-radius: 4;
-    -fx-padding: 6 10 6 10;
-    -fx-cursor: hand;
-}
-.toggle-button.icon-toggle .ikonli-font-icon { -fx-icon-color: -bd-text; -fx-icon-size: 16; }
-.toggle-button.icon-toggle:hover { -fx-background-color: -bd-sand-light; }
-.toggle-button.icon-toggle:selected { -fx-background-color: -bd-sand-light; -fx-border-color: -bd-blue; }
+/* "Auge" rechts im Eingabefeld (PIN, Masterpasswort): ohne Rahmen; das Feld lässt rechts Platz dafür */
+.toggle-button.field-eye { -fx-background-color: transparent; -fx-padding: 4 6 4 6; -fx-cursor: hand; }
+.toggle-button.field-eye .ikonli-font-icon { -fx-icon-color: -bd-text-muted; -fx-icon-size: 16; }
+.toggle-button.field-eye:hover .ikonli-font-icon, .toggle-button.field-eye:selected .ikonli-font-icon { -fx-icon-color: -bd-blue; }
 
 /* Kopier-Button in Tabellenzellen (IBAN kopieren): klein, damit die Zeilenhöhe bleibt */
 .button.copy-button { -fx-padding: 2 6 2 6; }
@@ -230,6 +222,7 @@
     -fx-padding: 7 10 7 10;
 }
 .text-field:focused, .password-field:focused { -fx-border-color: -bd-blue; -fx-border-width: 2; }
+.text-field.with-eye { -fx-padding: 7 36 7 10; }
 .text-field.readonly { -fx-background-color: -bd-sand-light; -fx-border-color: -bd-line; }
 .text-field.invalid, .text-field.invalid:focused { -fx-border-color: -bd-red; -fx-border-width: 2; }
 .combo-box, .date-picker { -fx-background-radius: 4; }
