@@ -15,6 +15,11 @@
     -bd-text-muted: #4F5966;
     -bd-red: #B3261E;
     -bd-green: #1E6B34;
+    -bd-header-divider: rgba(255, 255, 255, 0.45);
+    -bd-badge-mock: #FFF4CE;
+    -bd-badge-mock-text: #5C4400;
+    -bd-badge-live: #FDE7E9;
+    -bd-badge-live-text: #8A1C1C;
 
     -fx-font-family: "DejaVu Sans", "Noto Sans", system-ui, sans-serif;
     -fx-font-size: 14px;
@@ -53,9 +58,12 @@
 .nav-button:focused { -fx-border-color: white; -fx-border-radius: 6; -fx-border-width: 1.5; }
 
 /* Modus-Anzeige in der Kopfzeile */
-.mode-badge { -fx-background-radius: 10; -fx-padding: 3 10 3 10; -fx-font-size: 12px; -fx-font-weight: bold; }
-.mode-badge.mode-mock { -fx-background-color: #FFF4CE; -fx-text-fill: #5C4400; }
-.mode-badge.mode-live { -fx-background-color: #FDE7E9; -fx-text-fill: #8A1C1C; }
+/* senkrechte Linie zwischen Navigation und Logo */
+.header-divider {
+    -fx-background-color: -bd-header-divider;
+    -fx-min-width: 1; -fx-pref-width: 1; -fx-max-width: 1;
+    -fx-pref-height: 52; -fx-max-height: 52;
+}
 
 /* ---------- Blaue Filterleiste unter der Kopfzeile ---------- */
 .filter-pane {
@@ -254,6 +262,10 @@
 .status-info { -fx-background-color: -bd-blue-dark; -fx-background-radius: 4; -fx-padding: 2 10 2 10; }
 .status-bar .status-info .label { -fx-font-weight: bold; }
 .status-info.warning { -fx-background-color: -bd-orange-dark; }
+/* Betriebsart (Echt- oder Testbetrieb), spezifischer als .status-bar .label */
+.status-bar .label.mode-badge { -fx-background-radius: 8; -fx-padding: 1 8 1 8; -fx-font-size: 12px; -fx-font-weight: bold; }
+.status-bar .label.mode-badge.mode-mock { -fx-background-color: -bd-badge-mock; -fx-text-fill: -bd-badge-mock-text; }
+.status-bar .label.mode-badge.mode-live { -fx-background-color: -bd-badge-live; -fx-text-fill: -bd-badge-live-text; }
 
 /* ---------- Dialoge ---------- */
 .dialog-header {

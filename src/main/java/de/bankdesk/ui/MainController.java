@@ -81,7 +81,7 @@ public class MainController {
         setUpStatusInfo();
 
         boolean fints = environment.matchesProfiles("fints");
-        modeLabel.setText(fints ? "FinTS – echte Bank" : "Mock-Bank (Testdaten)");
+        modeLabel.setText(fints ? "Echtbetrieb – echte Banken" : "Testbetrieb – Mock-Bank");
         modeLabel.getStyleClass().add(fints ? "mode-live" : "mode-mock");
 
         views = Map.of(accessNav, bankAccess, accountsNav, accounts, bookingsNav, bookings, depotNav, depot,
