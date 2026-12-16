@@ -79,6 +79,7 @@ public class AccountsController {
     private final ObservableList<ChartChoice> chartChoices = FXCollections.observableArrayList();
     private LongConsumer onOpenAccount = id -> { };
     private LongConsumer onOpenDepot = id -> { };
+    private LongConsumer onOpenOrders = id -> { };
     private Runnable onDataChanged = () -> { };
     /** Unterdrückt das Neuladen der Konten, während die Selectbox neu befüllt wird. */
     private boolean updatingChoices;
@@ -120,6 +121,11 @@ public class AccountsController {
         this.onOpenDepot = onOpenDepot;
     }
 
+    /** "Daueraufträge anzeigen" im Kontextmenü: öffnet den Bereich "Daueraufträge" mit dem Konto. */
+    void setOnOpenOrders(LongConsumer onOpenOrders) {
+        this.onOpenOrders = onOpenOrders;
+    }
+
     /** Ein Abruf oder eine Überweisung hat Daten geändert (andere Ansichten neu laden). */
     void setOnDataChanged(Runnable onDataChanged) {
         this.onDataChanged = onDataChanged;
@@ -150,7 +156,13 @@ public class AccountsController {
             refetch.setId("refetchHistoryItem");
             refetch.disableProperty().bind(actions.runningProperty());
             refetch.setOnAction(e -> actions.refetchHistory(window(), row.getItem(), this::afterBankCall));
-            ContextMenu menu = new ContextMenu(refetch);
+            MenuItem orders = new MenuItem("Daueraufträge anzeigen", new FontIcon("fas-redo-alt"));
+            orders.setId("showOrdersItem");
+            orders.setOnAction(e -> onOpenOrders.accept(row.getItem().id()));
+            ContextMenu menu = new ContextMenu(refetch, orders);
+            // Nur für Konten, bei denen die Bank Daueraufträge oder Terminüberweisungen zulässt
+            menu.setOnShowing(e -> orders.setVisible(row.getItem() != null
+                    && de.bankdesk.service.StandingOrderService.supportsOrders(row.getItem())));
             row.contextMenuProperty().bind(Bindings.when(row.emptyProperty())
                     .then((ContextMenu) null).otherwise(menu));
             row.setOnMouseClicked(e -> {

@@ -61,6 +61,8 @@ public class Account {
      * jeder Abruf nur noch bis zum letzten bekannten Buchungstag zurück.
      */
     private boolean bookingHistoryComplete;
+    /** Zeitpunkt des letzten Abrufs von Daueraufträgen und Terminüberweisungen; {@code null} = nie abgerufen. */
+    private LocalDateTime ordersFetchedAt;
 
     /**
      * Für das Konto freigeschaltete Geschäftsvorfälle laut Bank (Segmentcodes aus den UPD, kommagetrennt, z. B.

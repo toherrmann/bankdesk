@@ -5,6 +5,11 @@ import de.bankdesk.bank.BankEndpoint;
 import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.BankJobs;
 import de.bankdesk.bank.BankLogin;
+import de.bankdesk.bank.OrderResult;
+import de.bankdesk.bank.OrdersResult;
+import de.bankdesk.bank.ScheduledTransferData;
+import de.bankdesk.bank.StandingOrderData;
+import de.bankdesk.bank.StandingOrderOrder;
 import de.bankdesk.bank.SyncRequest;
 import de.bankdesk.bank.SyncResult;
 import de.bankdesk.bank.SyncResult.AccountData;
@@ -15,7 +20,11 @@ import de.bankdesk.bank.TransferResult;
 import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.bank.WrongPinException;
 import org.kapott.hbci.GV.HBCIJob;
+import org.kapott.hbci.GV_Result.GVRDauerEdit;
+import org.kapott.hbci.GV_Result.GVRDauerList;
+import org.kapott.hbci.GV_Result.GVRDauerNew;
 import org.kapott.hbci.GV_Result.GVRInstUebSEPA;
+import org.kapott.hbci.GV_Result.GVRTermUebList;
 import org.kapott.hbci.GV_Result.GVRKUms;
 import org.kapott.hbci.status.HBCIMsgStatus;
 import org.kapott.hbci.exceptions.ProcessException;
@@ -290,6 +299,192 @@ public class FinTsBankConnector implements BankConnector {
             }
             return new TransferResult(message, callback.chosenTanMethod());
         });
+    }
+
+    /**
+     * Bestand an Daueraufträgen (HKCDB) und Terminüberweisungen (HKCSB) in einer Sitzung, je nur, wenn die UPD ihn
+     * erlauben. UNGEPRÜFT (gegen echte Bank): Jobnamen {@code DauerSEPAList}/{@code TermUebSEPAList}, Parameter
+     * {@code src} wie bei {@code UebSEPA}; hbci4j blättert selbst (3040, {@code redoAllowed}). Laut BPD verlangt die
+     * DKB für den Bestand eine TAN, die hbci4j über den Callback abfragt.
+     */
+    @Override
+    public OrdersResult fetchOrders(BankLogin login, BankEndpoint endpoint, String iban) {
+        return inSession(login, endpoint, false, (handle, passport, callback) -> {
+            Konto source = findAccount(passport, iban);
+            HBCIJob<?> standingJob = null;
+            HBCIJob<?> scheduledJob = null;
+            if (allows(source, BankJobs.STANDING_ORDERS)) {
+                standingJob = handle.newJob("DauerSEPAList");
+                standingJob.setParam("src", source);
+                standingJob.addToQueue();
+            }
+            if (allows(source, BankJobs.SCHEDULED_TRANSFERS)) {
+                scheduledJob = handle.newJob("TermUebSEPAList");
+                scheduledJob.setParam("src", source);
+                scheduledJob.addToQueue();
+            }
+            if (standingJob == null && scheduledJob == null) {
+                throw new IllegalStateException("Die Bank erlaubt für dieses Konto keinen Abruf von Daueraufträgen "
+                        + "oder Terminüberweisungen per FinTS.");
+            }
+            handle.execute();
+
+            List<String> warnings = new ArrayList<>();
+            List<StandingOrderData> standing = null;
+            if (standingJob != null) {
+                HBCIJobResult result = standingJob.getJobResult();
+                requireOk(result, "Daueraufträge konnten nicht abgerufen werden");
+                standing = new ArrayList<>();
+                for (GVRDauerList.Dauer entry : ((GVRDauerList) result).getEntries()) {
+                    standing.add(StandingOrderMapper.standingOrder(entry));
+                }
+                addNotes(warnings, "Daueraufträge", result);
+            }
+            List<ScheduledTransferData> scheduled = null;
+            if (scheduledJob != null) {
+                HBCIJobResult result = scheduledJob.getJobResult();
+                requireOk(result, "Terminüberweisungen konnten nicht abgerufen werden");
+                scheduled = new ArrayList<>();
+                for (GVRTermUebList.Entry entry : ((GVRTermUebList) result).getEntries()) {
+                    scheduled.add(StandingOrderMapper.scheduledTransfer(entry));
+                }
+                addNotes(warnings, "Terminüberweisungen", result);
+            }
+            // Ohne Empfänger, IBAN und Beträge
+            log.info("Aufträge abgerufen (BLZ {}): {} Daueraufträge, {} Terminüberweisungen.", login.bankCode(),
+                    standing == null ? "–" : standing.size(), scheduled == null ? "–" : scheduled.size());
+            return new OrdersResult(standing, scheduled, warnings, callback.chosenTanMethod());
+        });
+    }
+
+    /**
+     * Dauerauftrag anlegen ({@code DauerSEPANew}, HKCDE) oder ändern ({@code DauerSEPAEdit}, HKCDN). UNGEPRÜFT (gegen
+     * echte Bank): Parameter {@code firstdate}, {@code timeunit}, {@code turnus}, {@code execday}, {@code lastdate},
+     * {@code orderid} aus den Quellen von hbci4j 4.1.18; ob die Bank beim Ändern eine neue Auftragsnummer vergibt.
+     * Die Empfängerprüfung fügt hbci4j ein, wenn die BPD sie für das Segment vorsehen.
+     */
+    @Override
+    public OrderResult submitStandingOrder(BankLogin login, BankEndpoint endpoint, StandingOrderOrder order) {
+        boolean edit = order.data().orderId() != null;
+        return inSession(login, endpoint, true, (handle, passport, callback) -> {
+            HBCIJob<?> job = standingOrderJob(handle, passport, edit ? "DauerSEPAEdit" : "DauerSEPANew", order);
+            job.addToQueue();
+            handle.execute();
+            HBCIJobResult result = job.getJobResult();
+            requireOk(result, edit ? "Dauerauftrag nicht geändert" : "Dauerauftrag nicht angelegt");
+            String orderId = result instanceof GVRDauerNew created ? created.getOrderId()
+                    : result instanceof GVRDauerEdit changed ? changed.getOrderId() : null;
+            if (normalizeBlank(orderId) == null) {
+                orderId = order.data().orderId();
+            }
+            log.info("Dauerauftrag {} (BLZ {}).", edit ? "geändert" : "angelegt", login.bankCode());
+            return new OrderResult(messageOf(result), normalizeBlank(orderId), callback.chosenTanMethod());
+        });
+    }
+
+    /** Dauerauftrag löschen ({@code DauerSEPADel}, HKCDL); hbci4j verlangt alle Felder. UNGEPRÜFT (gegen echte Bank). */
+    @Override
+    public OrderResult deleteStandingOrder(BankLogin login, BankEndpoint endpoint, StandingOrderOrder order) {
+        return inSession(login, endpoint, true, (handle, passport, callback) -> {
+            HBCIJob<?> job = standingOrderJob(handle, passport, "DauerSEPADel", order);
+            job.addToQueue();
+            handle.execute();
+            HBCIJobResult result = job.getJobResult();
+            requireOk(result, "Dauerauftrag nicht gelöscht");
+            log.info("Dauerauftrag gelöscht (BLZ {}).", login.bankCode());
+            return new OrderResult(messageOf(result), null, callback.chosenTanMethod());
+        });
+    }
+
+    /**
+     * Terminüberweisung löschen ({@code TermUebSEPADel}, HKCSL); hbci4j verlangt alle Felder samt {@code date}.
+     * UNGEPRÜFT (gegen echte Bank).
+     */
+    @Override
+    public OrderResult deleteScheduledTransfer(BankLogin login, BankEndpoint endpoint, String sourceIban,
+                                               String sourceOwnerName, ScheduledTransferData transfer) {
+        return inSession(login, endpoint, true, (handle, passport, callback) -> {
+            Konto source = findAccount(passport, sourceIban);
+            HBCIJob<?> job = handle.newJob("TermUebSEPADel");
+            job.setParam("src", source);
+            job.setParam("dst", recipient(transfer.recipientName(), transfer.recipientIban(), transfer.recipientBic()));
+            job.setParam("btg", new Value(transfer.amount(), transfer.currency()));
+            if (transfer.purpose() != null && !transfer.purpose().isBlank()) {
+                job.setParam("usage", transfer.purpose());
+            }
+            job.setParam("date", Date.valueOf(transfer.executionDate()));
+            job.setParam("orderid", transfer.orderId());
+            job.addToQueue();
+            handle.execute();
+            HBCIJobResult result = job.getJobResult();
+            requireOk(result, "Terminüberweisung nicht gelöscht");
+            log.info("Terminüberweisung gelöscht (BLZ {}).", login.bankCode());
+            return new OrderResult(messageOf(result), null, callback.chosenTanMethod());
+        });
+    }
+
+    /** Job mit allen Feldern eines Dauerauftrags; prüft vorher den Turnus gegen die BPD des Jobs. */
+    private static HBCIJob<?> standingOrderJob(HBCIHandler handle, HBCIPassport passport, String jobName,
+                                               StandingOrderOrder order) {
+        StandingOrderData data = order.data();
+        Konto source = findAccount(passport, order.sourceIban());
+        HBCIJob<?> job = handle.newJob(jobName);
+        if (!"DauerSEPADel".equals(jobName)) {
+            String error = StandingOrderMapper.restrictionError(job.getJobRestrictions(), data.schedule());
+            if (error != null) {
+                throw new IllegalStateException(error);
+            }
+        }
+        job.setParam("src", source);
+        job.setParam("dst", recipient(data.recipientName(), data.recipientIban(), data.recipientBic()));
+        job.setParam("btg", new Value(data.amount(), data.currency()));
+        if (data.purpose() != null && !data.purpose().isBlank()) {
+            job.setParam("usage", data.purpose());
+        }
+        if (data.orderId() != null) {
+            job.setParam("orderid", data.orderId());
+        }
+        job.setParam("firstdate", Date.valueOf(data.firstDate()));
+        // Zeiteinheit zuerst: hbci4j prüft Turnus und Ausführungstag gegen sie.
+        job.setParam("timeunit", data.schedule().unit().code());
+        job.setParam("turnus", Integer.toString(data.schedule().interval()));
+        job.setParam("execday", Integer.toString(data.schedule().executionDay()));
+        if (data.lastDate() != null) {
+            job.setParam("lastdate", Date.valueOf(data.lastDate()));
+        }
+        return job;
+    }
+
+    private static Konto recipient(String name, String iban, String bic) {
+        Konto recipient = new Konto();
+        recipient.iban = iban;
+        recipient.bic = bic;
+        recipient.name = name;
+        return recipient;
+    }
+
+    private static void requireOk(HBCIJobResult result, String what) {
+        if (result == null || !result.isOK()) {
+            String detail = result == null || result.getJobStatus() == null ? null
+                    : result.getJobStatus().getErrorString();
+            String global = result == null || result.getGlobStatus() == null ? null
+                    : result.getGlobStatus().getErrorString();
+            String reason = normalizeBlank(detail) != null ? detail.trim()
+                    : normalizeBlank(global) != null ? global.trim() : "ohne Angabe der Bank";
+            throw new IllegalStateException(what + ": " + reason);
+        }
+    }
+
+    private static String messageOf(HBCIJobResult result) {
+        return java.util.Arrays.stream(result.getJobStatus().getRetVals())
+                .map(Object::toString).reduce((a, b) -> a + "; " + b).orElse("Auftrag angenommen.");
+    }
+
+    private static void addNotes(List<String> warnings, String what, HBCIJobResult result) {
+        HBCIRetVal[] notes = warningsOf(result);
+        if (notes.length > 0) {
+            warnings.add(what + ": " + bankNotes(notes));
+        }
     }
 
     @Override

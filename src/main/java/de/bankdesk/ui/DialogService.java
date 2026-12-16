@@ -17,6 +17,8 @@ import de.bankdesk.service.LedgerAccountView;
 import de.bankdesk.service.LedgerRuleView;
 import de.bankdesk.service.PinEntry;
 import de.bankdesk.service.TransferPreview;
+import de.bankdesk.service.StandingOrderPreview;
+import de.bankdesk.service.StandingOrderRow;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -186,6 +188,22 @@ public class DialogService {
         controller.init(accounts, preselectedAccountId);
 
         showAndWait(owner, root, "Überweisung");
+        return controller.getResult();
+    }
+
+    /**
+     * Dauerauftrag erfassen bzw. ändern und bestätigen. Leer = abgebrochen.
+     *
+     * @param existing zu ändernder Dauerauftrag oder {@code null} für einen neuen
+     */
+    public Optional<StandingOrderPreview> standingOrder(Window owner, AccountView account,
+                                                        StandingOrderRow existing) {
+        FXMLLoader loader = loader("/fxml/standing-order-dialog.fxml");
+        Parent root = load(loader);
+        StandingOrderDialogController controller = loader.getController();
+        controller.init(account, existing);
+
+        showAndWait(owner, root, existing == null ? "Neuer Dauerauftrag" : "Dauerauftrag ändern");
         return controller.getResult();
     }
 

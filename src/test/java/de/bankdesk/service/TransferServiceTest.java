@@ -289,4 +289,22 @@ class TransferServiceTest {
         verify(pinStore).save(eq(TestData.BLZ), eq("testuser"), any());
         assertThat(outcome.pinWarning()).isNull();
     }
+
+    @Test
+    void terminNurWennDieBankTerminueberweisungenErlaubt() {
+        account.setAllowedJobs(String.join(",", de.bankdesk.bank.BankJobs.TRANSFER));
+        accountRepository.save(account);
+        TransferForm withDate = new TransferForm(account.getId(), "Max Mustermann", RECIPIENT_IBAN, "", "10,00", "",
+                TODAY.plusDays(3));
+
+        assertThatThrownBy(() -> service.prepare(withDate))
+                .isInstanceOf(ValidationException.class)
+                .satisfies(e -> assertThat(((ValidationException) e).errors())
+                        .containsExactly("Für dieses Konto erlaubt die Bank keine Terminüberweisung."));
+
+        account.setAllowedJobs(String.join(",", de.bankdesk.bank.BankJobs.TRANSFER,
+                de.bankdesk.bank.BankJobs.SCHEDULED_TRANSFER));
+        accountRepository.save(account);
+        assertThat(service.prepare(withDate).executionDate()).isEqualTo(TODAY.plusDays(3));
+    }
 }

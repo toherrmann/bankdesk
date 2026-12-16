@@ -65,7 +65,7 @@ class BankActionsTest {
         when(accessService.find(7L)).thenReturn(Optional.of(access));
         when(accessService.canStorePin()).thenReturn(true);
         actions = new BankActions(accessService, mock(AccountService.class), syncService,
-                mock(TransferService.class), psd2Authorization, runner, dialogs, statusInfo);
+                mock(TransferService.class), mock(de.bankdesk.service.StandingOrderService.class), psd2Authorization, runner, dialogs, statusInfo);
         stage.show();
     }
 

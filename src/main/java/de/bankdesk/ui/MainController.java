@@ -36,6 +36,7 @@ public class MainController {
     @FXML private ToggleButton accountsNav;
     @FXML private ToggleButton bookingsNav;
     @FXML private ToggleButton depotNav;
+    @FXML private ToggleButton ordersNav;
     @FXML private ToggleButton chartsNav;
     @FXML private ToggleButton rulesNav;
     @FXML private Label modeLabel;
@@ -50,6 +51,7 @@ public class MainController {
     @FXML private Node accounts;
     @FXML private Node bookings;
     @FXML private Node depot;
+    @FXML private Node orders;
     @FXML private Node charts;
     @FXML private Node rules;
 
@@ -58,6 +60,7 @@ public class MainController {
     @FXML private AccountsController accountsController;
     @FXML private BookingsController bookingsController;
     @FXML private DepotController depotController;
+    @FXML private StandingOrdersController ordersController;
     @FXML private ChartsOfAccountsController chartsController;
     @FXML private RulesController rulesController;
 
@@ -82,7 +85,7 @@ public class MainController {
         modeLabel.getStyleClass().add(fints ? "mode-live" : "mode-mock");
 
         views = Map.of(accessNav, bankAccess, accountsNav, accounts, bookingsNav, bookings, depotNav, depot,
-                chartsNav, charts, rulesNav, rules);
+                ordersNav, orders, chartsNav, charts, rulesNav, rules);
         navGroup.selectedToggleProperty().addListener((obs, previous, selected) -> {
             if (selected == null) {
                 // Ein Bereich bleibt immer gewählt: erneutes Klicken auf den aktiven Button ignorieren
@@ -109,6 +112,10 @@ public class MainController {
         accountsController.setOnOpenDepot(accountId -> {
             navGroup.selectToggle(depotNav);
             depotController.showDepot(accountId);
+        });
+        accountsController.setOnOpenOrders(accountId -> {
+            navGroup.selectToggle(ordersNav);
+            ordersController.showAccount(accountId);
         });
         accountsController.setOnDataChanged(() -> {
             bookingsController.reloadTree();
@@ -179,6 +186,8 @@ public class MainController {
             bookingsController.reloadTree();
         } else if (selected == depotNav) {
             depotController.reload();
+        } else if (selected == ordersNav) {
+            ordersController.reload();
         } else if (selected == chartsNav) {
             chartsController.reload(null);
         } else if (selected == rulesNav) {

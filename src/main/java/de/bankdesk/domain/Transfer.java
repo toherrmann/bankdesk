@@ -46,6 +46,13 @@ public class Transfer {
     /** Echtzeitüberweisung (SEPA Instant, sofort und nicht rückholbar). */
     private boolean instant;
 
+    /** Art des Auftrags: Überweisung oder Dauerauftrag/Terminüberweisung anlegen, ändern, löschen. */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    private TransferKind kind = TransferKind.UEBERWEISUNG;
+    /** Turnus eines Dauerauftrags als Text, z. B. „monatlich am 1.“; sonst {@code null}. */
+    private String schedule;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     private TransferStatus status;
