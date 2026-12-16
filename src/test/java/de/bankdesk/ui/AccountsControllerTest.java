@@ -339,7 +339,8 @@ class AccountsControllerTest {
                 .stream().filter(c -> "Kontenplan".equals(c.getText())).findFirst().orElseThrow();
         assertThat(column.isEditable()).isTrue();
         assertThat(column.getCellData(GIRO)).isEqualTo(ChartChoice.NONE);
-        assertThat(table(robot).getColumns()).filteredOn(TableColumn::isEditable).containsExactly(column);
+        assertThat(table(robot).getColumns()).filteredOn(TableColumn::isEditable).extracting(TableColumn::getText)
+                .containsExactly("Kontenplan", "Sachkonto");
         int before = dataChanged.get();
 
         robot.interact(() -> column.getOnEditCommit().handle(new TableColumn.CellEditEvent<>(table(robot),
@@ -352,6 +353,39 @@ class AccountsControllerTest {
         robot.interact(() -> column.getOnEditCommit().handle(new TableColumn.CellEditEvent<>(table(robot),
                 new TablePosition<>(table(robot), 0, column), TableColumn.editCommitEvent(), ChartChoice.NONE)));
         verify(chartService).assignChart(7L, null);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void sachkontoSpalteZeigtBezeichnungUndOrdnetZu(FxRobot robot) {
+        AccountView withLedger = new AccountView(7L, 1L, "Testbank", "Girokonto", "Konto",
+                "DE40123456780000123456", null, "EUR", "Erika Mustermann", new BigDecimal("1.00"), null, null,
+                5L, "SKR04", null, null, "1800", "Bank");
+        when(accountService.allAccounts()).thenReturn(List.of(withLedger));
+        robot.interact(controller::reload);
+        TableColumn<AccountView, String> column = (TableColumn<AccountView, String>) table(robot).getColumns()
+                .stream().filter(c -> "Sachkonto".equals(c.getText())).findFirst().orElseThrow();
+
+        assertThat(robot.lookup("1800 Bank").tryQuery()).isPresent();
+
+        robot.interact(() -> column.getOnEditCommit().handle(new TableColumn.CellEditEvent<>(table(robot),
+                new TablePosition<>(table(robot), 0, column), TableColumn.editCommitEvent(), "1810")));
+        verify(chartService).assignLedgerAccount(7L, "1810");
+    }
+
+    @Test
+    void ungueltigesSachkontoErscheintInDerStatusleiste(FxRobot robot) {
+        when(chartService.assignLedgerAccount(7L, "18x")).thenThrow(new de.bankdesk.service.ValidationException(
+                List.of("Die Kontonummer darf nur aus Ziffern bestehen (höchstens 10).")));
+        @SuppressWarnings("unchecked")
+        TableColumn<AccountView, String> column = (TableColumn<AccountView, String>) table(robot).getColumns()
+                .stream().filter(c -> "Sachkonto".equals(c.getText())).findFirst().orElseThrow();
+
+        robot.interact(() -> column.getOnEditCommit().handle(new TableColumn.CellEditEvent<>(table(robot),
+                new TablePosition<>(table(robot), 0, column), TableColumn.editCommitEvent(), "18x")));
+
+        assertThat(statusInfo.getMessage().warning()).isTrue();
+        assertThat(statusInfo.getMessage().text()).contains("nur aus Ziffern");
     }
 
     @Test

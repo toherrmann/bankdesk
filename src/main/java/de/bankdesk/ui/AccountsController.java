@@ -6,6 +6,7 @@ import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessService;
 import de.bankdesk.service.ChartOfAccountsService;
+import de.bankdesk.service.ValidationException;
 import de.bankdesk.service.ChartOfAccountsView;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
@@ -25,6 +26,8 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.cell.ComboBoxTableCell;
+import javafx.scene.control.cell.TextFieldTableCell;
+import javafx.util.converter.DefaultStringConverter;
 import javafx.stage.Window;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.springframework.stereotype.Component;
@@ -102,6 +105,7 @@ public class AccountsController {
     @FXML private TableColumn<AccountView, BigDecimal> balanceColumn;
     @FXML private TableColumn<AccountView, String> timestampColumn;
     @FXML private TableColumn<AccountView, ChartChoice> chartColumn;
+    @FXML private TableColumn<AccountView, String> ledgerColumn;
 
     public AccountsController(BankAccessService accessService, AccountService accountService,
                               ChartOfAccountsService chartService, BankActions actions, StatusInfo statusInfo) {
@@ -152,9 +156,13 @@ public class AccountsController {
                 ? ChartChoice.NONE : new ChartChoice(c.getValue().chartOfAccountsId(), c.getValue().chartOfAccountsName())));
         chartColumn.setCellFactory(ComboBoxTableCell.forTableColumn(chartChoices));
         chartColumn.setOnEditCommit(e -> assignChart(e.getRowValue(), e.getNewValue()));
-        // Nur die Kontenplan-Spalte ist editierbar (Doppelklick öffnet sonst die Umsätze).
+        ledgerColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().ledgerAccountNumber()));
+        ledgerColumn.setCellFactory(c -> new LedgerAccountCell());
+        ledgerColumn.setOnEditCommit(e -> assignLedgerAccount(e.getRowValue(), e.getNewValue()));
+        // Nur Kontenplan und Sachkonto sind editierbar (Doppelklick öffnet sonst die Umsätze).
         accountTable.setEditable(true);
-        accountTable.getColumns().forEach(column -> column.setEditable(column == chartColumn));
+        accountTable.getColumns()
+                .forEach(column -> column.setEditable(column == chartColumn || column == ledgerColumn));
         accountTable.setItems(accounts);
         accountTable.setRowFactory(t -> {
             TableRow<AccountView> row = new TableRow<>();
@@ -282,6 +290,16 @@ public class AccountsController {
         onDataChanged.run();
     }
 
+    /** Setzt das Sachkonto des Bankkontos (Gegenkonto im DATEV-Export); ungültige Eingaben meldet die Statusleiste. */
+    private void assignLedgerAccount(AccountView account, String input) {
+        try {
+            chartService.assignLedgerAccount(account.id(), input);
+        } catch (ValidationException e) {
+            statusInfo.warn("Sachkonto nicht gespeichert", String.join("\n", e.errors()));
+        }
+        refreshAccounts();
+    }
+
     private void afterBankCall() {
         refreshAccounts();
         onDataChanged.run();
@@ -355,14 +373,33 @@ public class AccountsController {
         return account == null ? null : account.accessId();
     }
 
-    /** Doppelklick in der Kontenplan-Spalte (Auswahl) oder auf einen Button (IBAN kopieren) öffnet nichts. */
+    /** Sachkonto: Eingabe der Nummer, Anzeige mit Bezeichnung aus dem Kontenplan. */
+    private static final class LedgerAccountCell extends TextFieldTableCell<AccountView, String> {
+
+        LedgerAccountCell() {
+            super(new DefaultStringConverter());
+        }
+
+        @Override
+        public void updateItem(String item, boolean empty) {
+            super.updateItem(item, empty);
+            if (!empty && !isEditing() && getTableRow() != null && getTableRow().getItem() != null) {
+                setText(getTableRow().getItem().ledgerAccountLabel());
+            }
+        }
+    }
+
+    /**
+     * Doppelklick in der Kontenplan- oder Sachkonto-Spalte (Eingabe) oder auf einen Button (IBAN kopieren) öffnet
+     * nichts.
+     */
     private boolean ignoresDoubleClick(Node node) {
         for (Node n = node; n != null; n = n.getParent()) {
             if (n instanceof Button) {
                 return true;
             }
             if (n instanceof TableCell<?, ?> cell) {
-                return cell.getTableColumn() == chartColumn;
+                return cell.getTableColumn() == chartColumn || cell.getTableColumn() == ledgerColumn;
             }
         }
         return false;

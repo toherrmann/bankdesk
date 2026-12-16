@@ -10,7 +10,9 @@ import de.bankdesk.service.BankAccessForm;
 import de.bankdesk.service.BookingCsvReader;
 import de.bankdesk.service.BookingImportService.BookingImportResult;
 import de.bankdesk.service.BookingRow;
+import de.bankdesk.service.BookingFilter;
 import de.bankdesk.service.ChartImportResult;
+import de.bankdesk.service.datev.DatevExportResult;
 import de.bankdesk.service.ChartOfAccountsCsv;
 import de.bankdesk.service.ChartOfAccountsView;
 import de.bankdesk.service.LedgerAccountView;
@@ -144,6 +146,20 @@ public class DialogService {
         controller.init(fileName, parsed, charts, selected);
 
         showAndWait(owner, root, "Kontenplan importieren");
+        return controller.getResult();
+    }
+
+    /**
+     * DATEV-Export der Umsätze des Kontos; der Umsatzfilter gilt zusätzlich zum Zeitraum im Dialog. Leer =
+     * abgebrochen.
+     */
+    public Optional<DatevExportResult> datevExport(Window owner, AccountView account, BookingFilter filter) {
+        FXMLLoader loader = loader("/fxml/datev-export-dialog.fxml");
+        Parent root = load(loader);
+        DatevExportDialogController controller = loader.getController();
+        controller.init(account, filter);
+
+        showAndWait(owner, root, "DATEV-Export");
         return controller.getResult();
     }
 

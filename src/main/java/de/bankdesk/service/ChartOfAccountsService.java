@@ -161,6 +161,21 @@ public class ChartOfAccountsService {
         account.setChartOfAccounts(chartId == null ? null : chart(chartId));
     }
 
+    /**
+     * Setzt das Sachkonto des Bankkontos (Gegenkonto im DATEV-Export); leere Eingabe entfernt es. Fehlt die Nummer im
+     * Kontenplan des Kontos, wird sie trotzdem gespeichert, wie bei den Umsätzen.
+     *
+     * @return die gespeicherte Nummer, {@code null} = keine
+     * @throws ValidationException wenn die Eingabe keine Kontonummer ist
+     */
+    public String assignLedgerAccount(long accountId, String input) {
+        String number = LedgerAccountService.normalizeNumber(input);
+        Account account = accounts.findById(accountId)
+                .orElseThrow(() -> new NoSuchElementException("Konto nicht gefunden: " + accountId));
+        account.setLedgerAccountNumber(number);
+        return number;
+    }
+
     private ChartOfAccounts chart(long id) {
         return charts.findById(id).orElseThrow(() -> new NoSuchElementException("Kontenplan nicht gefunden: " + id));
     }

@@ -101,6 +101,7 @@ public class BookingsController {
     @FXML private Button fetchButton;
     @FXML private Button transferButton;
     @FXML private Button importButton;
+    @FXML private Button datevButton;
     @FXML private TreeView<Object> accountTree;
 
     @FXML private Label accountTitle;
@@ -279,6 +280,7 @@ public class BookingsController {
         transferButton.disableProperty().bind(actions.runningProperty());
         // Während eines Bankabrufs kein Import: beide schreiben Umsätze desselben Kontos
         importButton.disableProperty().bind(actions.runningProperty().or(noAccount));
+        datevButton.disableProperty().bind(actions.runningProperty().or(noAccount));
         setUpDragAndDrop();
 
         showEmpty();
@@ -359,6 +361,22 @@ public class BookingsController {
             onDataChanged.run();
             statusInfo.show("Import abgeschlossen", (result.created() == 1 ? "1 Umsatz" : result.created() + " Umsätze")
                     + " neu, " + result.skipped() + " übersprungen.");
+        });
+    }
+
+    /**
+     * DATEV-Export der Umsätze des gewählten Kontos. Der Filter der Tabelle gilt mit: exportiert wird nur, was sie
+     * zeigt (Vormerkungen nie), eingeschränkt auf den Zeitraum im Dialog.
+     */
+    @FXML
+    private void onDatevExport() {
+        if (current == null) {
+            return;
+        }
+        dialogs.datevExport(window(), current, currentFilter()).ifPresent(result -> {
+            onDataChanged.run(); // Sachkonto des Bankkontos kann sich geändert haben (Bereich „Konten“)
+            statusInfo.show("DATEV-Export abgeschlossen", (result.count() == 1 ? "1 Umsatz" : result.count()
+                    + " Umsätze") + " → " + result.file());
         });
     }
 

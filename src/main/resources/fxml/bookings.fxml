@@ -116,6 +116,10 @@
                 <graphic><FontIcon iconLiteral="fas-file-import" /></graphic>
                 <tooltip><Tooltip text="Umsätze aus einer CSV-Datei in das gewählte Konto importieren (auch per Drag &amp; Drop auf die Tabelle)" /></tooltip>
             </Button>
+            <Button fx:id="datevButton" minWidth="-Infinity" onAction="#onDatevExport" text="DATEV-Export …">
+                <graphic><FontIcon iconLiteral="fas-file-export" /></graphic>
+                <tooltip><Tooltip text="Umsätze des gewählten Kontos als DATEV-Buchungsstapel exportieren; ein gesetzter Filter gilt mit" /></tooltip>
+            </Button>
             <Button fx:id="transferButton" minWidth="-Infinity" onAction="#onTransfer" text="Überweisung …">
                 <graphic><FontIcon iconLiteral="fas-paper-plane" /></graphic>
             </Button>

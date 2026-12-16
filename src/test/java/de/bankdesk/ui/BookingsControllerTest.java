@@ -55,6 +55,7 @@ class BookingsControllerTest {
     private final BankAccessService accessService = mock(BankAccessService.class);
     private final LedgerAccountService ledgerAccountService = mock(LedgerAccountService.class);
     private final DialogService dialogs = mock(DialogService.class);
+    private final ReadOnlyBooleanWrapper running = new ReadOnlyBooleanWrapper(false);
     private final BookingImportService importService = mock(BookingImportService.class);
     private final StatusInfo statusInfo = new StatusInfo();
     private BankActions actions;
@@ -79,7 +80,7 @@ class BookingsControllerTest {
                 row(1, "2026-11-01", "3200.00", "Arbeitgeber GmbH", "Gehalt")));
 
         actions = mock(BankActions.class);
-        when(actions.runningProperty()).thenReturn(new ReadOnlyBooleanWrapper(false).getReadOnlyProperty());
+        when(actions.runningProperty()).thenReturn(running.getReadOnlyProperty());
         controller = new BookingsController(accessService, accountService, bookingQueryService,
                 ledgerAccountService, actions, dialogs, importService, statusInfo);
         FxTestSupport.show(stage, "/fxml/bookings.fxml", controller);
@@ -308,6 +309,28 @@ class BookingsControllerTest {
 
         verify(bookingQueryService, times(2)).bookings(7L);
         assertThat(statusInfo.getMessage().text()).contains("Import abgeschlossen", "85 Umsätze neu, 35 übersprungen");
+    }
+
+    @Test
+    void datevExportUebergibtDenAktivenFilterUndMeldetDasErgebnis(FxRobot robot) {
+        when(dialogs.datevExport(any(), eq(GIRO), any())).thenReturn(Optional.of(
+                new de.bankdesk.service.datev.DatevExportResult(12, Path.of("/tmp/EXTF_Buchungsstapel.csv"))));
+        robot.interact(() -> robot.lookup("#searchField").queryAs(javafx.scene.control.TextField.class)
+                .setText("miete"));
+        assertThat(robot.lookup("#datevButton").queryButton().isDisabled()).isFalse();
+
+        robot.interact(() -> robot.lookup("#datevButton").queryButton().fire());
+
+        verify(dialogs).datevExport(any(), eq(GIRO),
+                org.mockito.ArgumentMatchers.argThat(filter -> "miete".equals(filter.text())));
+        assertThat(statusInfo.getMessage().text()).contains("DATEV-Export abgeschlossen", "12 Umsätze");
+    }
+
+    @Test
+    void datevExportGesperrtWaehrendEinesBankaufrufs(FxRobot robot) {
+        robot.interact(() -> running.set(true));
+
+        assertThat(robot.lookup("#datevButton").queryButton().isDisabled()).isTrue();
     }
 
     @Test
