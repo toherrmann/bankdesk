@@ -12,7 +12,7 @@
 <?import javafx.scene.layout.VBox?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<!-- Hauptfenster: blaue Kopfzeile mit Navigation (Bank-Zugänge, Konten, Umsätze, Kontenpläne, Regeln), darunter der gewählte
+<!-- Hauptfenster: blaue Kopfzeile mit Navigation (Bank-Zugänge bis Regeln), rechts Logo und Claim; Betriebsart in der Statusleiste, darunter der gewählte
      Bereich, unten die Statusleiste mit Fortschritt. Es ist immer genau ein Bereich sichtbar. -->
 <BorderPane prefHeight="900.0" prefWidth="1600.0" xmlns="http://javafx.com/javafx/27.0.1.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="de.bankdesk.ui.MainController">
 
@@ -64,12 +64,13 @@
 
             <Region HBox.hgrow="ALWAYS" />
 
-            <Label fx:id="modeLabel" minWidth="-Infinity" styleClass="mode-badge" />
+            <!-- trennt die Navigation vom Logo -->
+            <Region styleClass="header-divider" />
             <HBox alignment="CENTER_LEFT" minWidth="-Infinity" spacing="10">
                 <FontIcon iconLiteral="fas-landmark" styleClass="app-logo" />
                 <VBox alignment="CENTER_LEFT" spacing="1">
                     <Label styleClass="app-title" text="BankDesk" />
-                    <Label styleClass="app-subtitle" text="Online-Banking auf dem eigenen Rechner" />
+                    <Label styleClass="app-subtitle" text="Online-Banking @Home" />
                 </VBox>
             </HBox>
         </HBox>
@@ -97,6 +98,8 @@
                 <Label fx:id="statusInfoLabel" />
             </HBox>
             <Region HBox.hgrow="ALWAYS" />
+            <!-- Betriebsart: Echtbetrieb (Profil fints) oder Testbetrieb mit der Mock-Bank -->
+            <Label fx:id="modeLabel" minWidth="-Infinity" styleClass="mode-badge" />
             <FontIcon iconLiteral="fas-database" />
             <Label text="Daten lokal gespeichert" />
         </HBox>
