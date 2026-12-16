@@ -210,6 +210,8 @@
 .error-text { -fx-text-fill: -bd-red; -fx-font-size: 13px; }
 .ok-text { -fx-text-fill: -bd-green; -fx-font-size: 12.5px; }
 .section-title { -fx-font-size: 16px; -fx-font-weight: bold; }
+/* Überschrift über einer Tabelle im Bereich (z. B. Daueraufträge / Terminüberweisungen) */
+.table-caption { -fx-padding: 8 12 6 12; }
 
 /* ---------- Eingabefelder ---------- */
 .text-field, .password-field {

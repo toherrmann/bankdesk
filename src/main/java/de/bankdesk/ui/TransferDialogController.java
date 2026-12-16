@@ -86,7 +86,7 @@ public class TransferDialogController {
 
     /**
      * Freigaben des Kontos laut Bank: ohne Überweisungsrecht Hinweis und „Weiter“ gesperrt; die Echtzeit-Option
-     * nur, wenn freigeschaltet oder unbekannt (siehe {@link AccountView#allows}).
+     * und der Termin nur, wenn freigeschaltet oder unbekannt (siehe {@link AccountView#allows}).
      */
     private void updateAccount(AccountView account) {
         boolean transfer = account == null || account.allows(BankJobs.TRANSFER);
@@ -98,6 +98,12 @@ public class TransferDialogController {
             instantCheck.setSelected(false);
         }
         show(instantCheck, instant);
+        // Termin nur, wenn die Bank Terminüberweisungen (HKCSE) erlaubt oder es unbekannt ist
+        boolean scheduled = account == null || account.allows(BankJobs.SCHEDULED_TRANSFER);
+        if (!scheduled) {
+            executionDatePicker.setValue(null);
+        }
+        show(executionDatePicker.getParent(), scheduled);
     }
 
     /** Wird vom {@link DialogService} nach dem Laden aufgerufen. */

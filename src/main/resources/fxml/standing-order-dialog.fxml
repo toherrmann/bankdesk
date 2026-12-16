@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<!-- Dauerauftrag anlegen oder ändern in zwei Schritten: Eingabe, dann Bestätigungsansicht. PIN, Empfängerprüfung
+     und TAN folgen nach dem Schließen über die Bankanbindung. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="de.bankdesk.ui.StandingOrderDialogController"
+            prefWidth="640">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css"/>
+    </stylesheets>
+
+    <!-- Umbrechende Labels: minHeight = USE_PREF_SIZE, sonst bleibt eine Zeile und der Rest wird abgeschnitten. -->
+    <center>
+        <StackPane>
+            <!-- Schritt 1: Eingabe -->
+            <VBox fx:id="formPane" spacing="14">
+                <padding>
+                    <Insets top="22" right="28" bottom="20" left="28"/>
+                </padding>
+
+                <VBox spacing="6">
+                    <Label text="Auftraggeberkonto" styleClass="field-label-strong"/>
+                    <Label fx:id="accountLabel" styleClass="confirm-value" wrapText="true" minHeight="-Infinity"/>
+                </VBox>
+
+                <VBox spacing="6">
+                    <Label text="Empfänger" styleClass="field-label-strong"/>
+                    <TextField fx:id="recipientNameField" promptText="Vor- und Nachname bzw. Firma"/>
+                </VBox>
+
+                <HBox spacing="14">
+                    <VBox spacing="6" HBox.hgrow="ALWAYS">
+                        <Label text="IBAN" styleClass="field-label-strong"/>
+                        <TextField fx:id="ibanField" promptText="DE00 0000 0000 0000 0000 00"/>
+                        <Label fx:id="ibanHint" styleClass="hint"/>
+                    </VBox>
+                    <VBox spacing="6" prefWidth="170">
+                        <Label text="BIC (optional)" styleClass="field-label-strong"/>
+                        <TextField fx:id="bicField"/>
+                    </VBox>
+                </HBox>
+
+                <HBox spacing="14">
+                    <VBox spacing="6" prefWidth="170">
+                        <Label text="Betrag (EUR)" styleClass="field-label-strong"/>
+                        <TextField fx:id="amountField" promptText="0,00"/>
+                    </VBox>
+                    <VBox spacing="6" prefWidth="190">
+                        <Label text="Turnus" styleClass="field-label-strong"/>
+                        <ComboBox fx:id="intervalBox" maxWidth="Infinity"/>
+                    </VBox>
+                    <VBox spacing="6" prefWidth="170">
+                        <Label text="Ausführung am" styleClass="field-label-strong"/>
+                        <ComboBox fx:id="dayBox" maxWidth="Infinity"/>
+                    </VBox>
+                </HBox>
+
+                <HBox spacing="14">
+                    <VBox spacing="6" prefWidth="170">
+                        <Label text="Erste Ausführung" styleClass="field-label-strong"/>
+                        <DatePicker fx:id="firstDatePicker"/>
+                    </VBox>
+                    <VBox spacing="6" prefWidth="170">
+                        <Label text="Letzte Ausführung" styleClass="field-label-strong"/>
+                        <DatePicker fx:id="lastDatePicker" promptText="unbefristet"/>
+                    </VBox>
+                </HBox>
+
+                <VBox spacing="6">
+                    <Label text="Verwendungszweck" styleClass="field-label-strong"/>
+                    <TextField fx:id="purposeField"/>
+                    <Label fx:id="purposeHint" styleClass="hint" text="0 / 140 Zeichen"/>
+                </VBox>
+
+                <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" minHeight="-Infinity" visible="false" managed="false"/>
+            </VBox>
+
+            <!-- Schritt 2: Bestätigungsansicht -->
+            <VBox fx:id="confirmPane" spacing="16" visible="false" managed="false">
+                <padding>
+                    <Insets top="22" right="28" bottom="20" left="28"/>
+                </padding>
+
+                <GridPane hgap="16" vgap="12" styleClass="confirm-grid">
+                    <columnConstraints>
+                        <ColumnConstraints minWidth="150" prefWidth="150"/>
+                        <ColumnConstraints hgrow="ALWAYS"/>
+                    </columnConstraints>
+
+                    <Label text="Betrag" styleClass="field-label" GridPane.rowIndex="0"/>
+                    <Label fx:id="confirmAmount" styleClass="confirm-amount" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+
+                    <Label text="Turnus" styleClass="field-label" GridPane.rowIndex="1"/>
+                    <Label fx:id="confirmSchedule" styleClass="confirm-value" wrapText="true" minHeight="-Infinity" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+
+                    <Label text="Zeitraum" styleClass="field-label" GridPane.rowIndex="2"/>
+                    <Label fx:id="confirmPeriod" styleClass="confirm-value" wrapText="true" minHeight="-Infinity" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+
+                    <Label text="Empfänger" styleClass="field-label" GridPane.rowIndex="3"/>
+                    <Label fx:id="confirmRecipient" styleClass="confirm-value" wrapText="true" minHeight="-Infinity" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+
+                    <Label text="IBAN" styleClass="field-label" GridPane.rowIndex="4"/>
+                    <Label fx:id="confirmIban" styleClass="confirm-value" GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+
+                    <Label text="BIC" styleClass="field-label" GridPane.rowIndex="5"/>
+                    <Label fx:id="confirmBic" styleClass="confirm-value" GridPane.columnIndex="1" GridPane.rowIndex="5"/>
+
+                    <Label text="Verwendungszweck" styleClass="field-label" GridPane.rowIndex="6"/>
+                    <Label fx:id="confirmPurpose" styleClass="confirm-value" wrapText="true" minHeight="-Infinity" GridPane.columnIndex="1" GridPane.rowIndex="6"/>
+
+                    <Label text="Von Konto" styleClass="field-label" GridPane.rowIndex="7"/>
+                    <Label fx:id="confirmSource" styleClass="confirm-value" wrapText="true" minHeight="-Infinity" GridPane.columnIndex="1" GridPane.rowIndex="7"/>
+                </GridPane>
+
+                <HBox styleClass="info-box" alignment="TOP_LEFT">
+                    <FontIcon iconLiteral="fas-lock"/>
+                    <Label styleClass="info-text" wrapText="true" minHeight="-Infinity" HBox.hgrow="ALWAYS"
+                           text="Bitte alle Angaben prüfen. Danach fragt BankDesk die PIN ab; die Bank prüft gegebenenfalls den Empfängernamen und verlangt eine TAN."/>
+                </HBox>
+            </VBox>
+        </StackPane>
+    </center>
+
+    <!-- Titel folgt dem Schritt (steht nach center, damit formPane/confirmPane schon bekannt sind) -->
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-redo-alt"/>
+            <Label fx:id="formTitle" text="Dauerauftrag" styleClass="dialog-title"
+                   visible="${formPane.visible}" managed="${formPane.visible}"/>
+            <Label text="Dauerauftrag prüfen" styleClass="dialog-title"
+                   visible="${confirmPane.visible}" managed="${confirmPane.visible}"/>
+        </HBox>
+    </top>
+
+    <!-- Buttons nie schmaler als ihr Text (minWidth = USE_PREF_SIZE), siehe DialogSizing. -->
+    <bottom>
+        <HBox styleClass="dialog-buttons">
+            <Button minWidth="-Infinity" text="Abbrechen" cancelButton="true" styleClass="secondary" onAction="#onCancel">
+                <graphic><FontIcon iconLiteral="fas-times"/></graphic>
+            </Button>
+            <Button minWidth="-Infinity" fx:id="backButton" text="Zurück" styleClass="secondary" onAction="#onBack" visible="false" managed="false">
+                <graphic><FontIcon iconLiteral="fas-arrow-left"/></graphic>
+            </Button>
+            <Button minWidth="-Infinity" fx:id="nextButton" text="Weiter" defaultButton="true" styleClass="primary" onAction="#onNext">
+                <graphic><FontIcon iconLiteral="fas-arrow-right"/></graphic>
+            </Button>
+            <Button minWidth="-Infinity" fx:id="confirmButton" text="Dauerauftrag freigeben" styleClass="primary" onAction="#onConfirm"
+                    visible="false" managed="false">
+                <graphic><FontIcon iconLiteral="fas-check"/></graphic>
+            </Button>
+        </HBox>
+    </bottom>
+
+</BorderPane>

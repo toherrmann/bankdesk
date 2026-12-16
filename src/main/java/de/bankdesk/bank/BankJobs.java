@@ -10,6 +10,20 @@ public final class BankJobs {
     public static final String TRANSFER = "HKCCS";
     /** SEPA-Echtzeitüberweisung (Instant Payment). */
     public static final String INSTANT_TRANSFER = "HKIPZ";
+    /** Dauerauftrag: Bestand abrufen (bei der DKB mit TAN). */
+    public static final String STANDING_ORDERS = "HKCDB";
+    /** Dauerauftrag anlegen. */
+    public static final String STANDING_ORDER_NEW = "HKCDE";
+    /** Dauerauftrag ändern. */
+    public static final String STANDING_ORDER_EDIT = "HKCDN";
+    /** Dauerauftrag löschen. */
+    public static final String STANDING_ORDER_DELETE = "HKCDL";
+    /** Terminüberweisung einreichen. */
+    public static final String SCHEDULED_TRANSFER = "HKCSE";
+    /** Terminüberweisungen: Bestand abrufen. */
+    public static final String SCHEDULED_TRANSFERS = "HKCSB";
+    /** Terminüberweisung löschen. */
+    public static final String SCHEDULED_TRANSFER_DELETE = "HKCSL";
     /** Saldoabfrage. */
     public static final String BALANCE = "HKSAL";
     /** Umsatzabfrage (MT940). */

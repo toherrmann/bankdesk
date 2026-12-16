@@ -5,7 +5,13 @@ import de.bankdesk.bank.BankEndpoint;
 import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.BankJobs;
 import de.bankdesk.bank.BankLogin;
+import de.bankdesk.bank.OrderResult;
+import de.bankdesk.bank.OrdersResult;
 import de.bankdesk.bank.PayeeCheck;
+import de.bankdesk.bank.Schedule;
+import de.bankdesk.bank.ScheduledTransferData;
+import de.bankdesk.bank.StandingOrderData;
+import de.bankdesk.bank.StandingOrderOrder;
 import de.bankdesk.bank.SyncRequest;
 import de.bankdesk.bank.SyncResult;
 import de.bankdesk.bank.SyncResult.AccountData;
@@ -37,6 +43,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Mock-Bank mit festen Testdaten. Standard während der Entwicklung und in allen Tests; die echte
@@ -51,6 +60,9 @@ import java.util.Locale;
  *   <li>Umsätze älter als 90 Tage verlangen eine TAN (wie bei PSD2).</li>
  *   <li>PIN "falsch" wird abgelehnt ({@link WrongPinException}).</li>
  *   <li>Überweisungen: Empfängerprüfung für {@link #KNOWN_PAYEE_IBAN}, danach immer eine TAN.</li>
+ *   <li>Daueraufträge und Terminüberweisungen nur beim Girokonto: zu Beginn zwei Daueraufträge und eine
+ *       Terminüberweisung, im Speicher geführt (nach einem Neustart wieder der Anfangsstand). Abruf ohne TAN,
+ *       Anlegen, Ändern und Löschen mit TAN, Empfängerprüfung wie bei Überweisungen.</li>
  * </ul>
  */
 @Service
@@ -68,6 +80,14 @@ public class MockBankConnector implements BankConnector {
     private final BankInteraction interaction;
     private final Clock clock;
     private final long delayMs;
+    /** Daueraufträge und Terminüberweisungen je IBAN (nur Girokonten). */
+    private final Map<String, MockOrders> orders = new ConcurrentHashMap<>();
+    private final AtomicInteger nextOrderId = new AtomicInteger(1000);
+
+    private static final class MockOrders {
+        final List<StandingOrderData> standing = new ArrayList<>();
+        final List<ScheduledTransferData> scheduled = new ArrayList<>();
+    }
 
     public MockBankConnector(BankInteraction interaction, Clock clock,
                              @Value("${bankdesk.mock.delay-ms:0}") long delayMs) {
@@ -107,7 +127,11 @@ public class MockBankConnector implements BankConnector {
                         request.balances() ? new BalanceData(new BigDecimal("2345.67"), "EUR", now) : null,
                         request.bookings() ? giroBookings(today, sinceOrDefault(request, giro, today)) : null,
                         request.bookings() ? giroPending(today) : null,
-                        Set.of(BankJobs.BALANCE, BankJobs.BOOKINGS, BankJobs.TRANSFER, BankJobs.INSTANT_TRANSFER)),
+                        Set.of(BankJobs.BALANCE, BankJobs.BOOKINGS, BankJobs.TRANSFER, BankJobs.INSTANT_TRANSFER,
+                                BankJobs.SCHEDULED_TRANSFER, BankJobs.SCHEDULED_TRANSFERS,
+                                BankJobs.SCHEDULED_TRANSFER_DELETE, BankJobs.STANDING_ORDERS,
+                                BankJobs.STANDING_ORDER_NEW, BankJobs.STANDING_ORDER_EDIT,
+                                BankJobs.STANDING_ORDER_DELETE)),
                 new AccountData(savings, "MOCKDEM1XXX", "Tagesgeld", "Tagesgeldkonto", "EUR",
                         "Erika Mustermann",
                         request.balances() ? new BalanceData(new BigDecimal("10000.00"), "EUR", now) : null,
@@ -154,6 +178,124 @@ public class MockBankConnector implements BankConnector {
         pause();
         return new TransferResult(order.instant() ? "Mock-Bank: Echtzeitüberweisung ausgeführt."
                 : "Mock-Bank: Auftrag angenommen.", "MOCK");
+    }
+
+    @Override
+    public OrdersResult fetchOrders(BankLogin login, BankEndpoint endpoint, String iban) {
+        checkPin(login);
+        pause();
+        MockOrders state = ordersOf(login, iban);
+        synchronized (state) {
+            return new OrdersResult(List.copyOf(state.standing), List.copyOf(state.scheduled), List.of(), "MOCK");
+        }
+    }
+
+    @Override
+    public OrderResult submitStandingOrder(BankLogin login, BankEndpoint endpoint, StandingOrderOrder order) {
+        checkPin(login);
+        pause();
+        MockOrders state = ordersOf(login, order.sourceIban());
+        StandingOrderData data = order.data();
+        boolean edit = data.orderId() != null;
+        if (edit && find(state, data.orderId()) == null) {
+            throw new IllegalStateException("Mock-Bank: Dauerauftrag " + data.orderId() + " nicht gefunden.");
+        }
+        checkPayee(data.recipientName(), data.recipientIban());
+        confirmWithTan((edit ? "Dauerauftrag ändern: " : "Dauerauftrag anlegen: ")
+                + Amounts.format(data.amount(), data.currency()) + " " + data.schedule().describe()
+                + " an " + data.recipientName() + " (" + Ibans.format(data.recipientIban()) + ")");
+        String orderId = edit ? data.orderId() : "DA" + nextOrderId.getAndIncrement();
+        StandingOrderData stored = new StandingOrderData(orderId, data.recipientName(), data.recipientIban(),
+                data.recipientBic(), data.amount(), data.currency(), data.purpose(), data.firstDate(),
+                data.schedule(), data.lastDate(), data.firstDate(), true, true);
+        synchronized (state) {
+            state.standing.removeIf(o -> o.orderId().equals(orderId));
+            state.standing.add(stored);
+        }
+        return new OrderResult(edit ? "Mock-Bank: Dauerauftrag geändert." : "Mock-Bank: Dauerauftrag angelegt.",
+                orderId, "MOCK");
+    }
+
+    @Override
+    public OrderResult deleteStandingOrder(BankLogin login, BankEndpoint endpoint, StandingOrderOrder order) {
+        checkPin(login);
+        pause();
+        MockOrders state = ordersOf(login, order.sourceIban());
+        StandingOrderData existing = find(state, order.data().orderId());
+        if (existing == null) {
+            throw new IllegalStateException("Mock-Bank: Dauerauftrag " + order.data().orderId() + " nicht gefunden.");
+        }
+        confirmWithTan("Dauerauftrag an " + existing.recipientName() + " löschen");
+        synchronized (state) {
+            state.standing.remove(existing);
+        }
+        return new OrderResult("Mock-Bank: Dauerauftrag gelöscht.", null, "MOCK");
+    }
+
+    @Override
+    public OrderResult deleteScheduledTransfer(BankLogin login, BankEndpoint endpoint, String sourceIban,
+                                               String sourceOwnerName, ScheduledTransferData transfer) {
+        checkPin(login);
+        pause();
+        MockOrders state = ordersOf(login, sourceIban);
+        boolean removed;
+        confirmWithTan("Terminüberweisung an " + transfer.recipientName() + " löschen");
+        synchronized (state) {
+            removed = state.scheduled.removeIf(t -> t.orderId().equals(transfer.orderId()));
+        }
+        if (!removed) {
+            throw new IllegalStateException("Mock-Bank: Terminüberweisung " + transfer.orderId() + " nicht gefunden.");
+        }
+        return new OrderResult("Mock-Bank: Terminüberweisung gelöscht.", null, "MOCK");
+    }
+
+    /** Anfangsstand beim ersten Zugriff; nur das Girokonto des Zugangs hat Aufträge. */
+    private MockOrders ordersOf(BankLogin login, String iban) {
+        String giro = germanIban(login.bankCode(), "00" + accountBase(login));
+        if (!giro.equals(iban)) {
+            throw new IllegalStateException("Mock-Bank: Für dieses Konto gibt es keine Daueraufträge.");
+        }
+        return orders.computeIfAbsent(iban, key -> {
+            LocalDate today = LocalDate.now(clock);
+            LocalDate nextFirst = today.withDayOfMonth(1).plusMonths(1);
+            MockOrders state = new MockOrders();
+            state.standing.add(new StandingOrderData("DA0001", "Hausverwaltung Beispiel GmbH",
+                    "DE02120300000000202051", null, new BigDecimal("850.00"), "EUR", "Miete Wohnung 3 OG",
+                    LocalDate.of(2024, 1, 1), new Schedule(Schedule.Unit.MONTHLY, 1, 1), null, nextFirst,
+                    true, true));
+            state.standing.add(new StandingOrderData("DA0002", "Erika Mustermann", "DE02500105170137075030",
+                    null, new BigDecimal("100.00"), "EUR", "Sparplan", LocalDate.of(2025, 1, 31),
+                    new Schedule(Schedule.Unit.MONTHLY, 1, Schedule.LAST_DAY_OF_MONTH), LocalDate.of(2027, 12, 31),
+                    today.withDayOfMonth(today.lengthOfMonth()), true, true));
+            state.scheduled.add(new ScheduledTransferData("TU0001", "Stadtwerke Beispiel", "DE89370400440532013000",
+                    null, new BigDecimal("120.50"), "EUR", "Jahresabrechnung", today.plusDays(10), true));
+            return state;
+        });
+    }
+
+    private static StandingOrderData find(MockOrders state, String orderId) {
+        synchronized (state) {
+            return state.standing.stream().filter(o -> o.orderId().equals(orderId)).findFirst().orElse(null);
+        }
+    }
+
+    /** Empfängerprüfung wie bei Überweisungen: nur {@link #KNOWN_PAYEE_IBAN} hat einen bekannten Inhaber. */
+    private void checkPayee(String name, String iban) {
+        if (KNOWN_PAYEE_IBAN.equals(iban) && !KNOWN_PAYEE_NAME.equalsIgnoreCase(name.trim())) {
+            boolean similar = name.toLowerCase(Locale.ROOT).contains("mustermann");
+            PayeeCheck check = new PayeeCheck("Mock-Bank: Der Name passt nicht zum Empfängerkonto.", List.of(
+                    new PayeeCheck.Item(similar ? PayeeCheck.Status.CLOSE_MATCH : PayeeCheck.Status.NO_MATCH,
+                            name, similar ? KNOWN_PAYEE_NAME : null, iban, null)));
+            if (!interaction.confirmPayee(check)) {
+                throw new UserCancelledException();
+            }
+        }
+    }
+
+    private void confirmWithTan(String what) {
+        interaction.askTan("Mock-Bank: " + what + " freigeben. Beliebige TAN eingeben.")
+                .orElseThrow(UserCancelledException::new);
+        pause();
     }
 
     @Override

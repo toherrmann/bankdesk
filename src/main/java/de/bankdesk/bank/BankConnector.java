@@ -19,6 +19,22 @@ public interface BankConnector {
     /** Führt eine (Termin-)Überweisung aus, inklusive Empfängerprüfung und TAN. */
     TransferResult transfer(BankLogin login, BankEndpoint endpoint, TransferOrder order);
 
+    /**
+     * Ruft den Bestand an Daueraufträgen und Terminüberweisungen eines Kontos ab (nur, was die UPD erlauben).
+     * Bei manchen Banken (DKB) mit TAN.
+     */
+    OrdersResult fetchOrders(BankLogin login, BankEndpoint endpoint, String iban);
+
+    /** Legt einen Dauerauftrag an ({@code data.orderId() == null}) oder ändert ihn; mit Empfängerprüfung und TAN. */
+    OrderResult submitStandingOrder(BankLogin login, BankEndpoint endpoint, StandingOrderOrder order);
+
+    /** Löscht einen Dauerauftrag; die Bank verlangt dafür alle Daten des Auftrags. */
+    OrderResult deleteStandingOrder(BankLogin login, BankEndpoint endpoint, StandingOrderOrder order);
+
+    /** Löscht eine vorgemerkte Terminüberweisung; die Bank verlangt dafür alle Daten des Auftrags. */
+    OrderResult deleteScheduledTransfer(BankLogin login, BankEndpoint endpoint, String sourceIban,
+                                        String sourceOwnerName, ScheduledTransferData transfer);
+
     /** Entfernt lokal gespeicherte Bankdaten eines Zugangs (z. B. die hbci4j-Passport-Datei). */
     void deleteLocalData(String bankCode, String userId);
 }

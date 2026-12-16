@@ -202,4 +202,60 @@ class MockBankConnectorTest {
 
         assertThat(interaction.payeeChecks).isEmpty();
     }
+
+    // ---- Daueraufträge und Terminüberweisungen ---------------------------------------------
+
+    private String giroIban() {
+        return connector.synchronize(login(), ENDPOINT, SyncRequest.accountsAndBalances()).accounts().get(0).iban();
+    }
+
+    @Test
+    void dauerauftragAnlegenAendernLoeschen() {
+        String giro = giroIban();
+        de.bankdesk.bank.OrdersResult start = connector.fetchOrders(login(), ENDPOINT, giro);
+        assertThat(start.standingOrders()).hasSize(2);
+        assertThat(start.scheduledTransfers()).hasSize(1);
+        assertThat(interaction.tanRequests).as("Abruf ohne TAN").isEmpty();
+
+        de.bankdesk.bank.Schedule schedule = new de.bankdesk.bank.Schedule(de.bankdesk.bank.Schedule.Unit.MONTHLY, 1, 15);
+        de.bankdesk.bank.StandingOrderData data = new de.bankdesk.bank.StandingOrderData(null, "Verein",
+                "DE89370400440532013000", null, new java.math.BigDecimal("5.00"), "EUR", "Beitrag",
+                TODAY.plusDays(20), schedule, null, null, true, true);
+        de.bankdesk.bank.OrderResult created = connector.submitStandingOrder(login(), ENDPOINT,
+                new de.bankdesk.bank.StandingOrderOrder(giro, "Erika Mustermann", data));
+        assertThat(created.orderId()).isNotBlank();
+        assertThat(interaction.tanRequests).hasSize(1);
+
+        de.bankdesk.bank.StandingOrderData changed = new de.bankdesk.bank.StandingOrderData(created.orderId(),
+                "Verein", "DE89370400440532013000", null, new java.math.BigDecimal("7.00"), "EUR", "Beitrag",
+                TODAY.plusDays(20), schedule, null, null, true, true);
+        connector.submitStandingOrder(login(), ENDPOINT, new de.bankdesk.bank.StandingOrderOrder(giro, "E", changed));
+        assertThat(connector.fetchOrders(login(), ENDPOINT, giro).standingOrders())
+                .filteredOn(o -> o.orderId().equals(created.orderId())).singleElement()
+                .satisfies(o -> assertThat(o.amount()).isEqualByComparingTo("7.00"));
+
+        connector.deleteStandingOrder(login(), ENDPOINT, new de.bankdesk.bank.StandingOrderOrder(giro, "E", changed));
+        de.bankdesk.bank.ScheduledTransferData scheduled = start.scheduledTransfers().get(0);
+        connector.deleteScheduledTransfer(login(), ENDPOINT, giro, "E", scheduled);
+
+        de.bankdesk.bank.OrdersResult end = connector.fetchOrders(login(), ENDPOINT, giro);
+        assertThat(end.standingOrders()).hasSize(2);
+        assertThat(end.scheduledTransfers()).isEmpty();
+        assertThat(interaction.tanRequests).hasSize(4);
+    }
+
+    @Test
+    void dauerauftragAbbrechenBeiDerTan() {
+        String giro = giroIban();
+        interaction.tan = Optional.empty();
+        de.bankdesk.bank.StandingOrderData data = new de.bankdesk.bank.StandingOrderData(null, "Verein",
+                "DE89370400440532013000", null, new java.math.BigDecimal("5.00"), "EUR", "",
+                TODAY.plusDays(20), new de.bankdesk.bank.Schedule(de.bankdesk.bank.Schedule.Unit.WEEKLY, 1, 1), null,
+                null, true, true);
+
+        assertThatThrownBy(() -> connector.submitStandingOrder(login(), ENDPOINT,
+                new de.bankdesk.bank.StandingOrderOrder(giro, "E", data)))
+                .isInstanceOf(de.bankdesk.bank.UserCancelledException.class);
+        assertThat(connector.fetchOrders(login(), ENDPOINT, giro).standingOrders()).hasSize(2);
+    }
 }

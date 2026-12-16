@@ -9,9 +9,7 @@ import de.bankdesk.bank.TransferResult;
 import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.bank.WrongPinException;
 import de.bankdesk.domain.Account;
-import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.BankAccess;
-import de.bankdesk.domain.Ibans;
 import de.bankdesk.domain.Transfer;
 import de.bankdesk.domain.TransferStatus;
 import de.bankdesk.repo.AccountRepository;
@@ -27,8 +25,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
  * Überweisungen: {@link #prepare} prüft die Eingaben und liefert die Daten für die
@@ -38,14 +34,6 @@ import java.util.regex.Pattern;
 @Service
 @Slf4j
 public class TransferService {
-
-    static final int MAX_NAME = 70;
-    static final int MAX_PURPOSE = 140;
-    static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999.99");
-
-    /** Zeichensatz der Deutschen Kreditwirtschaft für SEPA (Latin plus Umlaute, ß, &amp;, *, $, %). */
-    private static final Pattern SEPA_CHARS = Pattern.compile("[A-Za-z0-9 /?:().,'+\\-ÄÖÜäöüß&*$%]*");
-    private static final Pattern BIC = Pattern.compile("[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?");
 
     private final AccountRepository accountRepository;
     private final TransferRepository transferRepository;
@@ -84,47 +72,18 @@ public class TransferService {
             errors.add("Für dieses Konto erlaubt die Bank keine Echtzeitüberweisung.");
         }
 
-        String name = trim(form.recipientName());
-        if (name.isEmpty()) {
-            errors.add("Bitte den Namen des Empfängers eingeben.");
-        } else if (name.length() > MAX_NAME) {
-            errors.add("Der Name des Empfängers darf höchstens " + MAX_NAME + " Zeichen haben.");
-        } else if (!SEPA_CHARS.matcher(name).matches()) {
-            errors.add("Der Name des Empfängers enthält nicht erlaubte Zeichen.");
-        }
-
-        String iban = Ibans.normalize(form.recipientIban());
-        if (!Ibans.isValid(iban)) {
-            errors.add("Die IBAN ist ungültig (Länge oder Prüfziffer stimmt nicht).");
-        }
-
-        String bic = trim(form.recipientBic()).toUpperCase(Locale.ROOT).replace(" ", "");
-        if (!bic.isEmpty() && !BIC.matcher(bic).matches()) {
-            errors.add("Die BIC ist ungültig (8 oder 11 Zeichen).");
-        }
-
-        BigDecimal amount = null;
-        try {
-            amount = Amounts.parse(form.amountText());
-            if (amount.signum() <= 0) {
-                errors.add("Der Betrag muss größer als 0 sein.");
-            } else if (amount.compareTo(MAX_AMOUNT) > 0) {
-                errors.add("Der Betrag ist zu hoch.");
-            }
-        } catch (IllegalArgumentException e) {
-            errors.add(trim(form.amountText()).isEmpty() ? "Bitte einen Betrag eingeben." : e.getMessage());
-        }
-
-        String purpose = trim(form.purpose());
-        if (purpose.length() > MAX_PURPOSE) {
-            errors.add("Der Verwendungszweck darf höchstens " + MAX_PURPOSE + " Zeichen haben.");
-        } else if (!SEPA_CHARS.matcher(purpose).matches()) {
-            errors.add("Der Verwendungszweck enthält nicht erlaubte Zeichen.");
-        }
+        String name = SepaChecks.recipientName(form.recipientName(), errors);
+        String iban = SepaChecks.iban(form.recipientIban(), errors);
+        String bic = SepaChecks.bic(form.recipientBic(), errors);
+        BigDecimal amount = SepaChecks.amount(form.amountText(), errors);
+        String purpose = SepaChecks.purpose(form.purpose(), errors);
 
         LocalDate date = form.executionDate();
         if (date != null && !date.isAfter(LocalDate.now(clock))) {
             errors.add("Der Termin muss in der Zukunft liegen (für heute: ohne Termin überweisen).");
+        }
+        if (date != null && view != null && !view.allows(BankJobs.SCHEDULED_TRANSFER)) {
+            errors.add("Für dieses Konto erlaubt die Bank keine Terminüberweisung.");
         }
         if (date != null && form.instant()) {
             errors.add("Echtzeitüberweisungen sind nur ohne Termin möglich.");
@@ -137,7 +96,7 @@ public class TransferService {
         String owner = account.getOwnerName() != null && !account.getOwnerName().isBlank()
                 ? account.getOwnerName() : access.getName();
         return new TransferPreview(account.getId(), view.displayName(), account.getIban(), owner,
-                name, iban, bic.isEmpty() ? null : bic, amount, "EUR", purpose, date, form.instant());
+                name, iban, bic, amount, "EUR", purpose, date, form.instant());
     }
 
     /**
@@ -210,9 +169,5 @@ public class TransferService {
             transfer.setBankMessage(message == null ? null
                     : message.substring(0, Math.min(message.length(), 2000)));
         }));
-    }
-
-    private static String trim(String value) {
-        return value == null ? "" : value.trim();
     }
 }

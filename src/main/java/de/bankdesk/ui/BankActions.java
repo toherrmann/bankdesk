@@ -18,6 +18,11 @@ import de.bankdesk.service.SyncSummary;
 import de.bankdesk.service.TransferOutcome;
 import de.bankdesk.service.TransferPreview;
 import de.bankdesk.service.TransferService;
+import de.bankdesk.service.OrderOutcome;
+import de.bankdesk.service.OrdersFetchOutcome;
+import de.bankdesk.service.ScheduledTransferRow;
+import de.bankdesk.service.StandingOrderRow;
+import de.bankdesk.service.StandingOrderService;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.stage.Window;
@@ -44,6 +49,7 @@ public class BankActions {
     private final AccountService accountService;
     private final AccountSyncService syncService;
     private final TransferService transferService;
+    private final StandingOrderService standingOrderService;
     private final Psd2AuthorizationService psd2Authorization;
     private final BankTaskRunner runner;
     private final DialogService dialogs;
@@ -51,12 +57,13 @@ public class BankActions {
 
     public BankActions(BankAccessService accessService, AccountService accountService,
                        AccountSyncService syncService, TransferService transferService,
-                       Psd2AuthorizationService psd2Authorization,
+                       StandingOrderService standingOrderService, Psd2AuthorizationService psd2Authorization,
                        BankTaskRunner runner, DialogService dialogs, StatusInfo statusInfo) {
         this.accessService = accessService;
         this.accountService = accountService;
         this.syncService = syncService;
         this.transferService = transferService;
+        this.standingOrderService = standingOrderService;
         this.psd2Authorization = psd2Authorization;
         this.runner = runner;
         this.dialogs = dialogs;
@@ -154,6 +161,113 @@ public class BankActions {
                                     describe(preview, outcome)),
                             false, done -> onFinished.run()));
         });
+    }
+
+    // ---- Daueraufträge und Terminüberweisungen ---------------------------------------------
+
+    /** Bestand an Daueraufträgen und Terminüberweisungen eines Kontos abrufen (bei der DKB mit TAN). */
+    public void fetchOrders(Window owner, AccountView account, Runnable onFinished) {
+        if (runner.isRunning()) {
+            return;
+        }
+        accessService.find(account.accessId()).ifPresent(access ->
+                runWithPin(owner, access, "Daueraufträge werden abgerufen …", PinEntry.stored(),
+                        pin -> standingOrderService.fetch(account.id(), pin),
+                        outcome -> report(outcome), false, done -> onFinished.run()));
+    }
+
+    /**
+     * Dauerauftrag erfassen bzw. ändern, bestätigen und senden.
+     *
+     * @param existing zu ändernder Dauerauftrag oder {@code null} für einen neuen
+     */
+    public void standingOrder(Window owner, AccountView account, StandingOrderRow existing, Runnable onFinished) {
+        if (runner.isRunning()) {
+            return;
+        }
+        dialogs.standingOrder(owner, account, existing).ifPresent(preview ->
+                accessService.find(account.accessId()).ifPresent(access ->
+                        runWithPin(owner, access, preview.isEdit() ? "Dauerauftrag wird geändert …"
+                                        : "Dauerauftrag wird angelegt …", PinEntry.stored(),
+                                pin -> standingOrderService.execute(preview, pin),
+                                outcome -> statusInfo.show(preview.isEdit() ? "Dauerauftrag geändert"
+                                        : "Dauerauftrag angelegt", Amounts.format(preview.amount(), preview.currency())
+                                        + " " + preview.schedule().describe() + " an " + preview.recipientName()
+                                        + "." + bankText(outcome)),
+                                false, done -> onFinished.run())));
+    }
+
+    /** Dauerauftrag nach Rückfrage mit allen Daten bei der Bank löschen. */
+    public void deleteStandingOrder(Window owner, AccountView account, StandingOrderRow order, Runnable onFinished) {
+        if (runner.isRunning()) {
+            return;
+        }
+        String details = Amounts.format(order.amount(), order.currency()) + " " + order.schedule().describe()
+                + "\nan " + order.recipientName() + " (" + Ibans.format(order.recipientIban()) + ")"
+                + (order.purpose() == null || order.purpose().isBlank() ? "" : "\nVerwendungszweck: " + order.purpose())
+                + "\nvon " + account.displayName() + " · " + account.formattedIdentifier();
+        if (!dialogs.confirm(owner, "Dauerauftrag löschen", "Dauerauftrag bei der Bank löschen?",
+                details + "\n\nDanach fragt BankDesk die PIN ab; die Bank verlangt eine TAN.")) {
+            return;
+        }
+        accessService.find(account.accessId()).ifPresent(access ->
+                runWithPin(owner, access, "Dauerauftrag wird gelöscht …", PinEntry.stored(),
+                        pin -> standingOrderService.deleteStandingOrder(order.id(), pin),
+                        outcome -> statusInfo.show("Dauerauftrag gelöscht", "An " + order.recipientName() + "."
+                                + bankText(outcome)),
+                        false, done -> onFinished.run()));
+    }
+
+    /** Terminüberweisung nach Rückfrage mit allen Daten bei der Bank löschen. */
+    public void deleteScheduledTransfer(Window owner, AccountView account, ScheduledTransferRow transfer,
+                                        Runnable onFinished) {
+        if (runner.isRunning()) {
+            return;
+        }
+        String details = Amounts.format(transfer.amount(), transfer.currency()) + " am "
+                + transfer.executionDate().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+                + "\nan " + transfer.recipientName() + " (" + Ibans.format(transfer.recipientIban()) + ")"
+                + (transfer.purpose() == null || transfer.purpose().isBlank() ? ""
+                : "\nVerwendungszweck: " + transfer.purpose())
+                + "\nvon " + account.displayName() + " · " + account.formattedIdentifier();
+        if (!dialogs.confirm(owner, "Terminüberweisung löschen", "Terminüberweisung bei der Bank löschen?",
+                details + "\n\nDanach fragt BankDesk die PIN ab; die Bank verlangt eine TAN.")) {
+            return;
+        }
+        accessService.find(account.accessId()).ifPresent(access ->
+                runWithPin(owner, access, "Terminüberweisung wird gelöscht …", PinEntry.stored(),
+                        pin -> standingOrderService.deleteScheduledTransfer(transfer.id(), pin),
+                        outcome -> statusInfo.show("Terminüberweisung gelöscht", "An " + transfer.recipientName()
+                                + "." + bankText(outcome)),
+                        false, done -> onFinished.run()));
+    }
+
+    private void report(OrdersFetchOutcome outcome) {
+        StringBuilder text = new StringBuilder();
+        if (outcome.standingOrders() >= 0) {
+            text.append(outcome.standingOrders() == 1 ? "1 Dauerauftrag" : outcome.standingOrders() + " Daueraufträge");
+        }
+        if (outcome.scheduledTransfers() >= 0) {
+            text.append(text.isEmpty() ? "" : ", ").append(outcome.scheduledTransfers() == 1 ? "1 Terminüberweisung"
+                    : outcome.scheduledTransfers() + " Terminüberweisungen");
+        }
+        text.append('.');
+        for (String warning : outcome.warnings()) {
+            text.append("\n• ").append(warning);
+        }
+        if (outcome.pinWarning() != null) {
+            text.append("\n\n").append(outcome.pinWarning());
+        }
+        if (outcome.warnings().isEmpty()) {
+            statusInfo.show("Daueraufträge abgerufen", text.toString());
+        } else {
+            statusInfo.warn("Daueraufträge abgerufen", text.toString());
+        }
+    }
+
+    private static String bankText(OrderOutcome outcome) {
+        return (outcome.message() == null || outcome.message().isBlank() ? "" : "\n\nBank: " + outcome.message())
+                + (outcome.pinWarning() == null ? "" : "\n\n" + outcome.pinWarning());
     }
 
     /**
