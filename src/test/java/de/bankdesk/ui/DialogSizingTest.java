@@ -81,6 +81,32 @@ class DialogSizingTest {
         robot.interact(stage[0]::close);
     }
 
+    @Test
+    void wirdBreiterWennEinButtonLaengerenTextBekommt(FxRobot robot) {
+        Button cancel = new Button("Abbrechen");
+        Button confirm = new Button("OK");
+        for (Button button : new Button[] {cancel, confirm}) {
+            button.setMinWidth(Button.USE_PREF_SIZE);
+        }
+        BorderPane root = new BorderPane(new Label("Inhalt"), null, null, new HBox(10, cancel, confirm), null);
+        root.setPrefWidth(200);
+        Stage[] stage = new Stage[1];
+        robot.interact(() -> {
+            stage[0] = DialogService.stage(null, root, "Test");
+            stage[0].show();
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+
+        robot.interact(() -> confirm.setText("Echtzeitüberweisung freigeben ".repeat(2)));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(confirm.getWidth()).isGreaterThanOrEqualTo(confirm.prefWidth(-1) - 0.5);
+        Bounds bounds = confirm.localToScene(confirm.getLayoutBounds());
+        assertThat(bounds.getMaxX()).isLessThanOrEqualTo(stage[0].getScene().getWidth() + 0.5);
+
+        robot.interact(stage[0]::close);
+    }
+
     private static void assertButtonVisible(Stage stage, Button button) {
         // Layout-Grenzen: die sichtbaren Grenzen enthalten den Schatten des Buttons.
         Bounds bounds = button.localToScene(button.getLayoutBounds());
