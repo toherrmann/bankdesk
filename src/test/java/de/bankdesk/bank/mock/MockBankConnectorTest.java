@@ -258,4 +258,51 @@ class MockBankConnectorTest {
                 .isInstanceOf(de.bankdesk.bank.UserCancelledException.class);
         assertThat(connector.fetchOrders(login(), ENDPOINT, giro).standingOrders()).hasSize(2);
     }
+
+    // ---- Kontoauszüge ----------------------------------------------------------------------
+
+    private String savingsIban() {
+        return connector.synchronize(login(), ENDPOINT, SyncRequest.accountsAndBalances()).accounts().stream()
+                .filter(account -> account.allowedJobs().contains(de.bankdesk.bank.BankJobs.STATEMENT))
+                .map(SyncResult.AccountData::iban).findFirst().orElseThrow();
+    }
+
+    @Test
+    void girokontoLiefertKontoauszuegeEinmalAlsPdf() {
+        String giro = giroIban();
+
+        de.bankdesk.bank.StatementsResult first = connector.fetchStatements(login(), ENDPOINT, giro, List.of());
+        de.bankdesk.bank.StatementsResult second = connector.fetchStatements(login(), ENDPOINT, giro, List.of());
+
+        assertThat(first.statements()).hasSize(2).allSatisfy(statement -> {
+            assertThat(new String(statement.pdf(), 0, 5, java.nio.charset.StandardCharsets.US_ASCII))
+                    .isEqualTo("%PDF-");
+            assertThat(statement.receipt()).isNull();
+        });
+        assertThat(first.statements()).extracting(de.bankdesk.bank.StatementData::number).containsExactly(9, 10);
+        assertThat(second.statements()).isEmpty();
+        assertThat(interaction.tanRequests).hasSize(2);
+    }
+
+    @Test
+    void tagesgeldLiefertUnquittierteAuszuegeErneut() {
+        String savings = savingsIban();
+
+        var first = connector.fetchStatements(login(), ENDPOINT, savings, List.of());
+        assertThat(first.statements()).hasSize(2).allSatisfy(s -> assertThat(s.receipt()).isNotNull());
+
+        var again = connector.fetchStatements(login(), ENDPOINT, savings, List.of());
+        assertThat(again.statements()).hasSize(2);
+
+        List<byte[]> receipts = first.statements().stream().map(de.bankdesk.bank.StatementData::receipt).toList();
+        var confirmed = connector.fetchStatements(login(), ENDPOINT, savings, receipts);
+        assertThat(confirmed.confirmedReceipts()).hasSize(2);
+        assertThat(confirmed.statements()).isEmpty();
+    }
+
+    @Test
+    void kontoauszuegeNurFuerGiroUndTagesgeld() {
+        assertThatThrownBy(() -> connector.fetchStatements(login(), ENDPOINT, "DE02120300000000202051", List.of()))
+                .hasMessageContaining("keine elektronischen Kontoauszüge");
+    }
 }

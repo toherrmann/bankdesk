@@ -10,6 +10,8 @@ import de.bankdesk.bank.OrdersResult;
 import de.bankdesk.bank.ScheduledTransferData;
 import de.bankdesk.bank.StandingOrderData;
 import de.bankdesk.bank.StandingOrderOrder;
+import de.bankdesk.bank.StatementData;
+import de.bankdesk.bank.StatementsResult;
 import de.bankdesk.bank.SyncRequest;
 import de.bankdesk.bank.SyncResult;
 import de.bankdesk.bank.SyncResult.AccountData;
@@ -24,6 +26,7 @@ import org.kapott.hbci.GV_Result.GVRDauerEdit;
 import org.kapott.hbci.GV_Result.GVRDauerList;
 import org.kapott.hbci.GV_Result.GVRDauerNew;
 import org.kapott.hbci.GV_Result.GVRInstUebSEPA;
+import org.kapott.hbci.GV_Result.GVRKontoauszug;
 import org.kapott.hbci.GV_Result.GVRTermUebList;
 import org.kapott.hbci.GV_Result.GVRKUms;
 import org.kapott.hbci.status.HBCIMsgStatus;
@@ -54,6 +57,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -354,6 +358,82 @@ public class FinTsBankConnector implements BankConnector {
             log.info("Aufträge abgerufen (BLZ {}): {} Daueraufträge, {} Terminüberweisungen.", login.bankCode(),
                     standing == null ? "–" : standing.size(), scheduled == null ? "–" : scheduled.size());
             return new OrdersResult(standing, scheduled, warnings, callback.chosenTanMethod());
+        });
+    }
+
+    /**
+     * Neue elektronische Kontoauszüge als PDF: HKEKP ({@code KontoauszugPdf}, DKB), sonst HKEKA ({@code Kontoauszug}
+     * mit Format 3 = PDF, Commerzbank). Offene Quittungen (HKQTG, {@code Receipt}) stehen vor dem Abruf in derselben
+     * Queue, also in derselben Sitzung: hbci4j baut für jedes {@code execute()} einen eigenen Dialog auf, und die
+     * Commerzbank verlangt je Dialog eine TAN.
+     * UNGEPRÜFT (gegen echte Bank): Ohne {@code idx}/{@code year} liefert die Bank nur die noch nicht abgeholten
+     * Auszüge; eine Quittung aus einem früheren Dialog wird angenommen; ob der Abruf eine TAN verlangt; ob die
+     * Commerzbank Format 3 anbietet (BPD {@code format}). hbci4j blättert selbst (3040, {@code redoAllowed}).
+     */
+    @Override
+    public StatementsResult fetchStatements(BankLogin login, BankEndpoint endpoint, String iban,
+                                            List<byte[]> pendingReceipts) {
+        return inSession(login, endpoint, false, (handle, passport, callback) -> {
+            Konto account = findAccount(passport, iban);
+            boolean pdfJob = allows(account, BankJobs.STATEMENT_PDF);
+            if (!pdfJob && !allows(account, BankJobs.STATEMENT)) {
+                throw new IllegalStateException("Die Bank erlaubt für dieses Konto keinen Abruf elektronischer "
+                        + "Kontoauszüge per FinTS.");
+            }
+            List<String> warnings = new ArrayList<>();
+            List<byte[]> confirmed = new ArrayList<>();
+            Map<HBCIJob<?>, byte[]> receiptJobs = new LinkedHashMap<>();
+            if (!pendingReceipts.isEmpty()) {
+                if (allows(account, BankJobs.RECEIPT)) {
+                    for (byte[] receipt : pendingReceipts) {
+                        HBCIJob<?> job = handle.newJob("Receipt");
+                        // hbci4j liefert die Quittung als Bytes in Comm.ENCODING (ISO-8859-1) und erwartet sie so
+                        job.setParam("receipt", new String(receipt, StandardCharsets.ISO_8859_1));
+                        job.addToQueue();
+                        receiptJobs.put(job, receipt);
+                    }
+                } else {
+                    // Ohne HKQTG in den UPD lässt sich nicht quittieren; nicht bei jedem Abruf erneut versuchen.
+                    log.warn("Kontoauszüge (BLZ {}): {} offene Quittungen verworfen, die Bank erlaubt kein HKQTG.",
+                            login.bankCode(), pendingReceipts.size());
+                    confirmed.addAll(pendingReceipts);
+                }
+            }
+            HBCIJob<?> job = handle.newJob(pdfJob ? "KontoauszugPdf" : "Kontoauszug");
+            job.setParam("my", account);
+            if (!pdfJob) {
+                job.setParam("format", "3");
+            }
+            job.addToQueue();
+            handle.execute();
+
+            for (Map.Entry<HBCIJob<?>, byte[]> receiptJob : receiptJobs.entrySet()) {
+                HBCIJobResult result = receiptJob.getKey().getJobResult();
+                if (result != null && result.isOK()) {
+                    confirmed.add(receiptJob.getValue());
+                } else {
+                    warnings.add("Empfangsquittung nicht angenommen, sie wird beim nächsten Abruf erneut gesendet"
+                            + (result == null || result.getJobStatus() == null ? "."
+                            : ": " + result.getJobStatus().getErrorString()));
+                }
+            }
+            HBCIJobResult result = job.getJobResult();
+            requireOk(result, "Kontoauszüge konnten nicht abgerufen werden");
+            List<StatementData> statements = new ArrayList<>();
+            for (GVRKontoauszug.GVRKontoauszugEntry entry : ((GVRKontoauszug) result).getEntries()) {
+                StatementData statement = StatementMapper.statement(entry);
+                if (statement == null) {
+                    warnings.add(StatementMapper.describe(entry) + " übersprungen: kein PDF.");
+                } else {
+                    statements.add(statement);
+                }
+            }
+            addNotes(warnings, "Kontoauszüge", result);
+            // Ohne Inhalt; nur Anzahl
+            log.info("Kontoauszüge abgerufen (BLZ {}, {}): {} PDF, {} von {} Quittungen angenommen.",
+                    login.bankCode(), pdfJob ? "HKEKP" : "HKEKA", statements.size(), confirmed.size(),
+                    pendingReceipts.size());
+            return new StatementsResult(statements, confirmed, warnings, callback.chosenTanMethod());
         });
     }
 

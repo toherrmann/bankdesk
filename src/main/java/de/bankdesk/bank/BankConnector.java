@@ -1,5 +1,7 @@
 package de.bankdesk.bank;
 
+import java.util.List;
+
 /**
  * Abstraktion der Bankanbindung. Services kennen nur dieses Interface, nicht hbci4j. So lässt
  * sich die Anbindung austauschen (Mock-Bank, später z. B. PSD2).
@@ -34,6 +36,15 @@ public interface BankConnector {
     /** Löscht eine vorgemerkte Terminüberweisung; die Bank verlangt dafür alle Daten des Auftrags. */
     OrderResult deleteScheduledTransfer(BankLogin login, BankEndpoint endpoint, String sourceIban,
                                         String sourceOwnerName, ScheduledTransferData transfer);
+
+    /**
+     * Holt neue elektronische Kontoauszüge (PDF) eines Kontos. Offene Empfangsquittungen früherer Abrufe gehen in
+     * derselben Sitzung vorher an die Bank, damit es bei einer TAN pro Sitzung bleibt.
+     *
+     * @param pendingReceipts Quittungen früherer Auszüge, die die Bank noch nicht bekommen hat
+     */
+    StatementsResult fetchStatements(BankLogin login, BankEndpoint endpoint, String iban,
+                                     List<byte[]> pendingReceipts);
 
     /** Entfernt lokal gespeicherte Bankdaten eines Zugangs (z. B. die hbci4j-Passport-Datei). */
     void deleteLocalData(String bankCode, String userId);

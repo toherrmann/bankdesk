@@ -53,6 +53,10 @@ bankdesk:
   db:
     # Wird beim Start von FxApplication passend zu den Profilen gesetzt (DatabaseMode); Vorgabe = Testmodus.
     name: bankdesk-test
+  statements:
+    # Archivordner der Kontoauszüge (PDF), getrennt nach Datenbank: data/bankdesk-kontoauszuege bzw. im Testmodus
+    # data/bankdesk-test-kontoauszuege.
+    dir: data/${bankdesk.db.name}-kontoauszuege
   mock:
     delay-ms: 600
   fints:

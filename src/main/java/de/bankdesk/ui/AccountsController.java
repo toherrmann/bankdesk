@@ -80,6 +80,7 @@ public class AccountsController {
     private LongConsumer onOpenAccount = id -> { };
     private LongConsumer onOpenDepot = id -> { };
     private LongConsumer onOpenOrders = id -> { };
+    private LongConsumer onOpenStatements = id -> { };
     private Runnable onDataChanged = () -> { };
     /** Unterdrückt das Neuladen der Konten, während die Selectbox neu befüllt wird. */
     private boolean updatingChoices;
@@ -126,6 +127,11 @@ public class AccountsController {
         this.onOpenOrders = onOpenOrders;
     }
 
+    /** "Kontoauszüge anzeigen" im Kontextmenü: öffnet den Bereich "Kontoauszüge" mit dem Konto. */
+    void setOnOpenStatements(LongConsumer onOpenStatements) {
+        this.onOpenStatements = onOpenStatements;
+    }
+
     /** Ein Abruf oder eine Überweisung hat Daten geändert (andere Ansichten neu laden). */
     void setOnDataChanged(Runnable onDataChanged) {
         this.onDataChanged = onDataChanged;
@@ -159,10 +165,17 @@ public class AccountsController {
             MenuItem orders = new MenuItem("Daueraufträge anzeigen", new FontIcon("fas-redo-alt"));
             orders.setId("showOrdersItem");
             orders.setOnAction(e -> onOpenOrders.accept(row.getItem().id()));
-            ContextMenu menu = new ContextMenu(refetch, orders);
-            // Nur für Konten, bei denen die Bank Daueraufträge oder Terminüberweisungen zulässt
-            menu.setOnShowing(e -> orders.setVisible(row.getItem() != null
-                    && de.bankdesk.service.StandingOrderService.supportsOrders(row.getItem())));
+            MenuItem statements = new MenuItem("Kontoauszüge anzeigen", new FontIcon("fas-file-pdf"));
+            statements.setId("showStatementsItem");
+            statements.setOnAction(e -> onOpenStatements.accept(row.getItem().id()));
+            ContextMenu menu = new ContextMenu(refetch, orders, statements);
+            // Nur für Konten, bei denen die Bank Daueraufträge/Terminüberweisungen bzw. Kontoauszüge zulässt
+            menu.setOnShowing(e -> {
+                orders.setVisible(row.getItem() != null
+                        && de.bankdesk.service.StandingOrderService.supportsOrders(row.getItem()));
+                statements.setVisible(row.getItem() != null
+                        && de.bankdesk.service.StatementService.supportsStatements(row.getItem()));
+            });
             row.contextMenuProperty().bind(Bindings.when(row.emptyProperty())
                     .then((ContextMenu) null).otherwise(menu));
             row.setOnMouseClicked(e -> {

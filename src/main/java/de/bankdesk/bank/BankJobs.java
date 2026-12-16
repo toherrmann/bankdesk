@@ -41,6 +41,15 @@ public final class BankJobs {
     /** Depot: Wertpapierumsätze (MT536, hbci4j {@code WPDepotUms}). */
     public static final String DEPOT_TRANSACTIONS = "HKWDU";
 
+    /** Elektronischer Kontoauszug als PDF (hbci4j {@code KontoauszugPdf}), z. B. DKB. */
+    public static final String STATEMENT_PDF = "HKEKP";
+
+    /** Elektronischer Kontoauszug mit Formatwahl (hbci4j {@code Kontoauszug}, PDF = Format 3), z. B. Commerzbank. */
+    public static final String STATEMENT = "HKEKA";
+
+    /** Empfangsquittung für Kontoauszüge (hbci4j {@code Receipt}). */
+    public static final String RECEIPT = "HKQTG";
+
     /**
      * Depot laut UPD: Bestandsabruf erlaubt, Umsatzabruf (HKKAZ) nicht. {@code null} (unbekannt) ist kein Depot.
      */

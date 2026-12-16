@@ -63,6 +63,8 @@ public class Account {
     private boolean bookingHistoryComplete;
     /** Zeitpunkt des letzten Abrufs von Daueraufträgen und Terminüberweisungen; {@code null} = nie abgerufen. */
     private LocalDateTime ordersFetchedAt;
+    /** Zeitpunkt des letzten Abrufs elektronischer Kontoauszüge; {@code null} = nie abgerufen. */
+    private LocalDateTime statementsFetchedAt;
 
     /**
      * Für das Konto freigeschaltete Geschäftsvorfälle laut Bank (Segmentcodes aus den UPD, kommagetrennt, z. B.

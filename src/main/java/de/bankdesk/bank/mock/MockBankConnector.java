@@ -12,6 +12,8 @@ import de.bankdesk.bank.Schedule;
 import de.bankdesk.bank.ScheduledTransferData;
 import de.bankdesk.bank.StandingOrderData;
 import de.bankdesk.bank.StandingOrderOrder;
+import de.bankdesk.bank.StatementData;
+import de.bankdesk.bank.StatementsResult;
 import de.bankdesk.bank.SyncRequest;
 import de.bankdesk.bank.SyncResult;
 import de.bankdesk.bank.SyncResult.AccountData;
@@ -33,6 +35,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -63,6 +66,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>Daueraufträge und Terminüberweisungen nur beim Girokonto: zu Beginn zwei Daueraufträge und eine
  *       Terminüberweisung, im Speicher geführt (nach einem Neustart wieder der Anfangsstand). Abruf ohne TAN,
  *       Anlegen, Ändern und Löschen mit TAN, Empfängerprüfung wie bei Überweisungen.</li>
+ *   <li>Elektronische Kontoauszüge (PDF, je einer für die beiden Vormonate, Abruf mit TAN): Girokonto wie die DKB
+ *       (HKEKP, einmal geliefert), Tagesgeld wie die Commerzbank (HKEKA mit Quittung HKQTG; ohne Quittung kommen
+ *       die Auszüge beim nächsten Abruf erneut).</li>
  * </ul>
  */
 @Service
@@ -83,6 +89,15 @@ public class MockBankConnector implements BankConnector {
     /** Daueraufträge und Terminüberweisungen je IBAN (nur Girokonten). */
     private final Map<String, MockOrders> orders = new ConcurrentHashMap<>();
     private final AtomicInteger nextOrderId = new AtomicInteger(1000);
+    /** Elektronische Kontoauszüge je IBAN (Girokonto wie DKB, Tagesgeld wie Commerzbank mit Quittung). */
+    private final Map<String, MockStatements> statements = new ConcurrentHashMap<>();
+
+    private static final class MockStatements {
+        /** Noch nie geliefert. */
+        final List<StatementData> fresh = new ArrayList<>();
+        /** Geliefert, aber noch nicht quittiert; die Bank liefert sie erneut. */
+        final List<StatementData> awaitingReceipt = new ArrayList<>();
+    }
 
     private static final class MockOrders {
         final List<StandingOrderData> standing = new ArrayList<>();
@@ -131,12 +146,12 @@ public class MockBankConnector implements BankConnector {
                                 BankJobs.SCHEDULED_TRANSFER, BankJobs.SCHEDULED_TRANSFERS,
                                 BankJobs.SCHEDULED_TRANSFER_DELETE, BankJobs.STANDING_ORDERS,
                                 BankJobs.STANDING_ORDER_NEW, BankJobs.STANDING_ORDER_EDIT,
-                                BankJobs.STANDING_ORDER_DELETE)),
+                                BankJobs.STANDING_ORDER_DELETE, BankJobs.STATEMENT_PDF)),
                 new AccountData(savings, "MOCKDEM1XXX", "Tagesgeld", "Tagesgeldkonto", "EUR",
                         "Erika Mustermann",
                         request.balances() ? new BalanceData(new BigDecimal("10000.00"), "EUR", now) : null,
                         request.bookings() ? savingsBookings(today, sinceOrDefault(request, savings, today)) : null,
-                        null, Set.of(BankJobs.BALANCE, BankJobs.BOOKINGS)),
+                        null, Set.of(BankJobs.BALANCE, BankJobs.BOOKINGS, BankJobs.STATEMENT, BankJobs.RECEIPT)),
                 new AccountData(null, null, "Mock Business Card", "50", "EUR", "Erika Mustermann",
                         request.balances() ? new BalanceData(new BigDecimal("-456.78"), "EUR", now) : null,
                         request.bookings() ? cardBookings(today, sinceOrDefault(request, card, today)) : null,
@@ -247,6 +262,65 @@ public class MockBankConnector implements BankConnector {
             throw new IllegalStateException("Mock-Bank: Terminüberweisung " + transfer.orderId() + " nicht gefunden.");
         }
         return new OrderResult("Mock-Bank: Terminüberweisung gelöscht.", null, "MOCK");
+    }
+
+    @Override
+    public StatementsResult fetchStatements(BankLogin login, BankEndpoint endpoint, String iban,
+                                            List<byte[]> pendingReceipts) {
+        checkPin(login);
+        pause();
+        String giro = germanIban(login.bankCode(), "00" + accountBase(login));
+        String savings = germanIban(login.bankCode(), "09" + accountBase(login));
+        boolean needsReceipt = savings.equals(iban);
+        if (!giro.equals(iban) && !needsReceipt) {
+            throw new IllegalStateException("Mock-Bank: Für dieses Konto gibt es keine elektronischen Kontoauszüge.");
+        }
+        interaction.askTan("Mock-Bank: Kontoauszüge abrufen. Beliebige TAN eingeben.")
+                .orElseThrow(UserCancelledException::new);
+        MockStatements state = statements.computeIfAbsent(iban, key -> initialStatements(key, needsReceipt));
+        synchronized (state) {
+            List<byte[]> confirmed = new ArrayList<>();
+            for (byte[] receipt : pendingReceipts) {
+                if (state.awaitingReceipt.removeIf(statement -> Arrays.equals(statement.receipt(), receipt))) {
+                    confirmed.add(receipt);
+                }
+            }
+            List<StatementData> delivered = new ArrayList<>(state.awaitingReceipt);
+            delivered.addAll(state.fresh);
+            if (needsReceipt) {
+                state.awaitingReceipt.addAll(state.fresh);
+            }
+            state.fresh.clear();
+            List<String> warnings = pendingReceipts.size() > confirmed.size()
+                    ? List.of("Mock-Bank: " + (pendingReceipts.size() - confirmed.size())
+                    + " Quittung(en) unbekannt.") : List.of();
+            return new StatementsResult(delivered, confirmed, warnings, "MOCK");
+        }
+    }
+
+    /** Je ein Auszug für die beiden Vormonate; das Tagesgeld verlangt eine Quittung. */
+    private MockStatements initialStatements(String iban, boolean needsReceipt) {
+        MockStatements state = new MockStatements();
+        LocalDate thisMonth = LocalDate.now(clock).withDayOfMonth(1);
+        for (int back = 2; back >= 1; back--) {
+            LocalDate start = thisMonth.minusMonths(back);
+            LocalDate end = start.withDayOfMonth(start.lengthOfMonth());
+            int number = start.getMonthValue();
+            byte[] pdf = MockPdf.page(List.of(
+                    "Mock-Bank - Kontoauszug " + number + "/" + start.getYear(),
+                    "",
+                    "Konto: " + Ibans.format(iban),
+                    "Zeitraum: " + start.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")) + " bis "
+                            + end.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")),
+                    "",
+                    "Testdaten, kein echter Kontoauszug."));
+            byte[] receipt = needsReceipt
+                    ? ("QUITTUNG-" + iban + "-" + start.getYear() + "-" + number).getBytes(StandardCharsets.ISO_8859_1)
+                    : null;
+            state.fresh.add(new StatementData(start.getYear(), number, start, end, end.plusDays(1),
+                    "Kontoauszug_" + start.getYear() + "_" + number + ".pdf", pdf, receipt));
+        }
+        return state;
     }
 
     /** Anfangsstand beim ersten Zugriff; nur das Girokonto des Zugangs hat Aufträge. */
