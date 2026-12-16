@@ -96,7 +96,8 @@ public class StandingOrderService {
 
     /** Konto mit IBAN, für das die Bank Daueraufträge oder Terminüberweisungen zulässt (unbekannt = ja). */
     public static boolean supportsOrders(AccountView account) {
-        return account.iban() != null && !account.isDepot() && account.allows(BankJobs.STANDING_ORDERS) || account.allows(BankJobs.SCHEDULED_TRANSFERS);
+        return account.iban() != null && !account.isDepot()
+                && (account.allows(BankJobs.STANDING_ORDERS) || account.allows(BankJobs.SCHEDULED_TRANSFERS));
     }
 
     // ---- Abruf ------------------------------------------------------------------------------

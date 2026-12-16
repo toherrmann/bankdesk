@@ -13,6 +13,9 @@ spring:
     open-in-view: false
 
 bankdesk:
+  # Tests mit Archiv nutzen @TempDir; dies ist nur die Vorgabe für den Spring-Kontext.
+  statements:
+    dir: build/test-kontoauszuege
   mock:
     delay-ms: 0
   # Kein Test spricht den echten Schlüsselbund an.

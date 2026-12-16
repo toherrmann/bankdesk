@@ -23,6 +23,8 @@ import de.bankdesk.service.OrdersFetchOutcome;
 import de.bankdesk.service.ScheduledTransferRow;
 import de.bankdesk.service.StandingOrderRow;
 import de.bankdesk.service.StandingOrderService;
+import de.bankdesk.service.StatementService;
+import de.bankdesk.service.StatementsFetchOutcome;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.stage.Window;
@@ -50,6 +52,7 @@ public class BankActions {
     private final AccountSyncService syncService;
     private final TransferService transferService;
     private final StandingOrderService standingOrderService;
+    private final StatementService statementService;
     private final Psd2AuthorizationService psd2Authorization;
     private final BankTaskRunner runner;
     private final DialogService dialogs;
@@ -57,13 +60,15 @@ public class BankActions {
 
     public BankActions(BankAccessService accessService, AccountService accountService,
                        AccountSyncService syncService, TransferService transferService,
-                       StandingOrderService standingOrderService, Psd2AuthorizationService psd2Authorization,
+                       StandingOrderService standingOrderService, StatementService statementService,
+                       Psd2AuthorizationService psd2Authorization,
                        BankTaskRunner runner, DialogService dialogs, StatusInfo statusInfo) {
         this.accessService = accessService;
         this.accountService = accountService;
         this.syncService = syncService;
         this.transferService = transferService;
         this.standingOrderService = standingOrderService;
+        this.statementService = statementService;
         this.psd2Authorization = psd2Authorization;
         this.runner = runner;
         this.dialogs = dialogs;
@@ -262,6 +267,46 @@ public class BankActions {
             statusInfo.show("Daueraufträge abgerufen", text.toString());
         } else {
             statusInfo.warn("Daueraufträge abgerufen", text.toString());
+        }
+    }
+
+    // ---- Kontoauszüge ----------------------------------------------------------------------
+
+    /** Neue elektronische Kontoauszüge eines Kontos abrufen und archivieren (offene Quittungen gehen mit). */
+    public void fetchStatements(Window owner, AccountView account, Runnable onFinished) {
+        if (runner.isRunning()) {
+            return;
+        }
+        accessService.find(account.accessId()).ifPresent(access ->
+                runWithPin(owner, access, "Kontoauszüge werden abgerufen …", PinEntry.stored(),
+                        pin -> statementService.fetch(account.id(), pin),
+                        this::report, false, done -> onFinished.run()));
+    }
+
+    private void report(StatementsFetchOutcome outcome) {
+        StringBuilder text = new StringBuilder(switch (outcome.added()) {
+            case 0 -> "Keine neuen Kontoauszüge.";
+            case 1 -> "1 neuer Kontoauszug archiviert.";
+            default -> outcome.added() + " neue Kontoauszüge archiviert.";
+        });
+        if (outcome.duplicates() > 0) {
+            text.append(' ').append(outcome.duplicates() == 1 ? "1 Auszug war schon archiviert."
+                    : outcome.duplicates() + " Auszüge waren schon archiviert.");
+        }
+        if (outcome.confirmedReceipts() > 0) {
+            text.append(' ').append(outcome.confirmedReceipts() == 1 ? "1 Empfangsquittung gesendet."
+                    : outcome.confirmedReceipts() + " Empfangsquittungen gesendet.");
+        }
+        for (String warning : outcome.warnings()) {
+            text.append("\n• ").append(warning);
+        }
+        if (outcome.pinWarning() != null) {
+            text.append("\n\n").append(outcome.pinWarning());
+        }
+        if (outcome.warnings().isEmpty()) {
+            statusInfo.show("Kontoauszüge abgerufen", text.toString());
+        } else {
+            statusInfo.warn("Kontoauszüge abgerufen", text.toString());
         }
     }
 
