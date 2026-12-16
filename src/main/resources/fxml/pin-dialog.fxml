@@ -32,17 +32,17 @@
 
             <VBox spacing="6">
                 <Label text="Online-Banking-PIN" styleClass="field-label-strong"/>
-                <HBox spacing="6" alignment="CENTER_LEFT">
-                    <!-- Verdeckte und sichtbare Eingabe teilen sich den Text; das "Auge" schaltet um. -->
-                    <StackPane HBox.hgrow="ALWAYS">
-                        <PasswordField fx:id="pinField"/>
-                        <TextField fx:id="pinVisibleField" visible="false" managed="false"/>
-                    </StackPane>
-                    <ToggleButton fx:id="showPinToggle" styleClass="icon-toggle" focusTraversable="false">
+                <!-- Verdeckte und sichtbare Eingabe teilen sich den Text; das "Auge" rechts im Feld schaltet um. -->
+                <StackPane alignment="CENTER_RIGHT">
+                    <PasswordField fx:id="pinField" styleClass="with-eye"/>
+                    <TextField fx:id="pinVisibleField" styleClass="with-eye" visible="false" managed="false"/>
+                    <ToggleButton fx:id="showPinToggle" styleClass="field-eye" focusTraversable="false"
+                                  maxWidth="-Infinity" maxHeight="-Infinity">
+                        <StackPane.margin><Insets right="4"/></StackPane.margin>
                         <graphic><FontIcon fx:id="showPinIcon" iconLiteral="fas-eye"/></graphic>
                         <tooltip><Tooltip fx:id="showPinTooltip" text="PIN anzeigen"/></tooltip>
                     </ToggleButton>
-                </HBox>
+                </StackPane>
                 <CheckBox fx:id="savePinBox" minWidth="-Infinity" text="PIN speichern" selected="true"/>
                 <!-- Mehrzeilige Texte: minHeight = USE_PREF_SIZE, sonst bleibt eine Zeile und der Rest wird abgeschnitten. -->
                 <HBox spacing="6" alignment="TOP_LEFT">
