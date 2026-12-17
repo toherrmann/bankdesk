@@ -303,6 +303,9 @@
 .table-row-cell .table-cell.amount-positive,
 .table-row-cell:filled:selected .table-cell.amount-positive,
 .table-view:focused .table-row-cell:filled:selected .table-cell.amount-positive { -fx-text-fill: -bd-green; }
+/* Saldo je Umsatz: gerechnete Werte gedämpft, Lücken mit Warnzeichen */
+.table-row-cell .table-cell.balance-calculated { -fx-font-style: italic; -fx-opacity: 0.75; }
+.table-row-cell .table-cell .balance-gap-icon { -fx-icon-color: -bd-orange; -fx-icon-size: 13; }
 
 /* Kontenrundruf: Zugang fehlgeschlagen oder abgebrochen */
 .table-row-cell.roundcall-problem .table-cell,

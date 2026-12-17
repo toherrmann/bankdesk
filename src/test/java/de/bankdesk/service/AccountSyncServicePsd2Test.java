@@ -44,7 +44,7 @@ import static org.mockito.Mockito.when;
 
 /** PSD2-Abruf über den {@link MockPsd2Connector}: dieselbe Speicherung wie bei FinTS, ohne PIN. */
 @DataJpaTest
-@Import({AccountSyncService.class, DepotStore.class, AccountService.class, PinService.class, PendingBookingService.class,
+@Import({AccountSyncService.class, DepotStore.class, BalanceHistory.class, AccountService.class, PinService.class, PendingBookingService.class,
         MockPsd2Connector.class, ImportFilterChain.class, LedgerRuleFilter.class, PurposeCleanupFilter.class,
         FixedClockConfig.class})
 class AccountSyncServicePsd2Test {

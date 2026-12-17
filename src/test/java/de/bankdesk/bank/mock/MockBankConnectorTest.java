@@ -122,11 +122,32 @@ class MockBankConnectorTest {
     }
 
     @Test
+    void saldenPassenZumKontosaldoUndTagesgeldHatEineLuecke() {
+        SyncResult result = connector.synchronize(login(), ENDPOINT,
+                SyncRequest.withBookings(Map.of(), TODAY.minusDays(120)));
+        AccountData giro = result.accounts().get(0);
+        AccountData savings = result.accounts().get(1);
+
+        assertThat(giro.bookings().getLast().balanceAfter()).isEqualByComparingTo(giro.balance().amount());
+        for (int i = 1; i < giro.bookings().size(); i++) {
+            assertThat(giro.bookings().get(i).balanceAfter()).isEqualByComparingTo(
+                    giro.bookings().get(i - 1).balanceAfter().add(giro.bookings().get(i).amount()));
+        }
+        long gaps = java.util.stream.IntStream.range(1, savings.bookings().size())
+                .filter(i -> savings.bookings().get(i).balanceAfter().compareTo(
+                        savings.bookings().get(i - 1).balanceAfter().add(savings.bookings().get(i).amount())) != 0)
+                .count();
+        assertThat(gaps).isEqualTo(1);
+    }
+
+    @Test
     void enthaeltIdentischeBuchungenAmSelbenTag() {
         List<BookingData> bookings = connector.synchronize(login(), ENDPOINT,
                 SyncRequest.withBookings(Map.of(), TODAY.minusDays(89))).accounts().getFirst().bookings();
 
-        assertThat(bookings.stream().distinct().count()).isLessThan(bookings.size());
+        // Ohne Saldo verglichen: der Saldo nach der Buchung unterscheidet sich auch bei gleichen Buchungen
+        assertThat(bookings.stream().map(b -> b.withBalanceAfter(null)).distinct().count())
+                .isLessThan(bookings.size());
     }
 
     @Test

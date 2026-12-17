@@ -17,6 +17,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.util.List;
 import java.util.Optional;
 
 import static de.bankdesk.service.FixedClockConfig.TODAY;
@@ -28,7 +29,7 @@ import static org.mockito.Mockito.when;
 
 /** Abruf über die Mock-Bank bis in die Datenbank: weitere Abrufe dürfen nichts doppelt speichern. */
 @DataJpaTest
-@Import({AccountSyncService.class, DepotStore.class, AccountService.class, PinService.class, PendingBookingService.class, MockBankConnector.class,
+@Import({AccountSyncService.class, DepotStore.class, BalanceHistory.class, BookingQueryService.class, AccountService.class, PinService.class, PendingBookingService.class, MockBankConnector.class,
         ImportFilterChain.class, LedgerRuleFilter.class, PurposeCleanupFilter.class, FixedClockConfig.class})
 class MockSyncIntegrationTest {
 
@@ -37,6 +38,8 @@ class MockSyncIntegrationTest {
     @Autowired private BankAccessRepository accessRepository;
     @Autowired private AccountRepository accountRepository;
     @Autowired private BookingRepository bookingRepository;
+    @Autowired private BookingQueryService bookingQueryService;
+    @Autowired private de.bankdesk.repo.AccountBalanceRepository balanceRepository;
     @Autowired private de.bankdesk.repo.DepotPositionRepository positionRepository;
     @Autowired private de.bankdesk.repo.DepotTransactionRepository depotTransactionRepository;
     @MockitoBean private BankInteraction interaction;
@@ -70,6 +73,29 @@ class MockSyncIntegrationTest {
         assertThat(bookingRepository.findAll()).anyMatch(b -> b.getBookingDate().isBefore(TODAY.minusDays(365)));
         // Nur der erste, vollständige Abruf reicht über 90 Tage zurück und braucht eine TAN.
         verify(interaction, times(1)).askTan(anyString());
+    }
+
+    @Test
+    void saldoJeUmsatzPasstZumKontosaldoUndTagesgeldZeigtDieLuecke() {
+        BankAccess access = accessRepository.save(TestData.access("Mockbank"));
+        when(interaction.askTan(anyString())).thenReturn(Optional.of("123456"));
+        service.synchronize(access.getId(), new PinEntry("1234".toCharArray(), false), true);
+
+        Account giro = accountRepository.findAll().stream().filter(a -> "Girokonto".equals(a.getName()))
+                .findFirst().orElseThrow();
+        Account savings = accountRepository.findAll().stream().filter(a -> "Tagesgeld".equals(a.getName()))
+                .findFirst().orElseThrow();
+        List<BookingRow> giroRows = bookingQueryService.bookings(giro.getId()).stream()
+                .filter(row -> !row.pending()).toList();
+        assertThat(giroRows).allSatisfy(row ->
+                assertThat(row.balance().source()).isEqualTo(RunningBalance.Source.BANK));
+        assertThat(giroRows.getFirst().balance().amount()).isEqualByComparingTo(giro.getBalance());
+        assertThat(bookingQueryService.bookings(savings.getId()))
+                .filteredOn(row -> row.balance().source() == RunningBalance.Source.GAP).hasSize(1);
+        // Saldo-Historie: Tagesendstände aus den Umsätzen und der heutige Saldo
+        assertThat(balanceRepository.findByAccountIdOrderByBalanceDateAsc(giro.getId()))
+                .hasSizeGreaterThan(10)
+                .last().satisfies(b -> assertThat(b.getAmount()).isEqualByComparingTo(giro.getBalance()));
     }
 
     @Test

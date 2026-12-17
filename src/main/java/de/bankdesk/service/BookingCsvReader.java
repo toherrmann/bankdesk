@@ -217,6 +217,10 @@ public final class BookingCsvReader {
                         + format.dateStyle().label() + ").");
             }
             BigDecimal amount = amount(row, columns, format.decimalSeparator(), prefix, rowErrors);
+            // Saldo nach der Buchung, optional
+            String balanceText = cell(row, columns, BookingCsvField.BALANCE);
+            BigDecimal balance = balanceText.isEmpty() ? null
+                    : amountOf(balanceText, format.decimalSeparator(), "Der Saldo", prefix, rowErrors);
 
             String rowCurrency = cell(row, columns, BookingCsvField.CURRENCY).toUpperCase(Locale.ROOT);
             if (rowCurrency.isEmpty()) {
@@ -246,7 +250,7 @@ public final class BookingCsvReader {
                 bookings.add(new ImportedBooking(row.line(), bookingDate, valueDate, amount, rowCurrency,
                         blankToNull(cell(row, columns, BookingCsvField.COUNTERPARTY)), counterpartyIban,
                         blankToNull(cell(row, columns, BookingCsvField.PURPOSE)),
-                        blankToNull(cell(row, columns, BookingCsvField.CATEGORY)), ledger));
+                        blankToNull(cell(row, columns, BookingCsvField.CATEGORY)), ledger, balance));
             } else {
                 for (String error : rowErrors) {
                     if (errors.size() < MAX_ERRORS) {

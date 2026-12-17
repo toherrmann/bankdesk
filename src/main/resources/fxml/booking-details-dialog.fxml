@@ -45,15 +45,18 @@
                 <Label text="Valuta" styleClass="field-label" GridPane.rowIndex="1"/>
                 <TextField fx:id="valueDateField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
 
-                <Label text="Empfänger/ Auftraggeber" styleClass="field-label" GridPane.rowIndex="2"/>
-                <TextField fx:id="counterpartyField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+                <Label text="Saldo danach" styleClass="field-label" GridPane.rowIndex="2"/>
+                <TextField fx:id="balanceField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
 
-                <Label text="IBAN" styleClass="field-label" GridPane.rowIndex="3"/>
-                <TextField fx:id="counterpartyIbanField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+                <Label text="Empfänger/ Auftraggeber" styleClass="field-label" GridPane.rowIndex="3"/>
+                <TextField fx:id="counterpartyField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
 
-                <Label text="Verwendungszweck" styleClass="field-label" GridPane.rowIndex="4" GridPane.valignment="TOP"/>
+                <Label text="IBAN" styleClass="field-label" GridPane.rowIndex="4"/>
+                <TextField fx:id="counterpartyIbanField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+
+                <Label text="Verwendungszweck" styleClass="field-label" GridPane.rowIndex="5" GridPane.valignment="TOP"/>
                 <TextArea fx:id="purposeArea" editable="false" wrapText="true" prefRowCount="3" styleClass="readonly"
-                          GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+                          GridPane.columnIndex="1" GridPane.rowIndex="5"/>
             </GridPane>
 
             <!-- Angaben des strukturierten SEPA-Verwendungszwecks und der Originaltext; nur gefüllte Zeilen

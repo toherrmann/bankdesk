@@ -6,6 +6,7 @@ import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessService;
+import de.bankdesk.service.RunningBalance;
 import de.bankdesk.service.BookingCsvReader;
 import de.bankdesk.service.BookingFilter;
 import de.bankdesk.service.BookingFilter.Direction;
@@ -120,6 +121,7 @@ public class BookingsController {
     @FXML private TableColumn<BookingRow, String> counterpartyColumn;
     @FXML private TableColumn<BookingRow, String> purposeColumn;
     @FXML private TableColumn<BookingRow, BigDecimal> amountColumn;
+    @FXML private TableColumn<BookingRow, RunningBalance.Value> balanceColumn;
     @FXML private TableColumn<BookingRow, String> ledgerNumberColumn;
     @FXML private TableColumn<BookingRow, String> ledgerNameColumn;
     @FXML private Label totalsLabel;
@@ -188,6 +190,10 @@ public class BookingsController {
         purposeColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().displayPurpose()));
         amountColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().amount()));
         amountColumn.setCellFactory(c -> new AmountCell<>(BookingRow::currency));
+        // Saldo des Kontos nach der Buchung, unabhängig vom Filter (siehe RunningBalance)
+        balanceColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().balance()));
+        balanceColumn.setCellFactory(c -> new BalanceCell());
+        balanceColumn.setSortable(false);
         ledgerNumberColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().ledgerAccountNumber()));
         ledgerNumberColumn.setCellFactory(c -> new TextFieldTableCell<>(new DefaultStringConverter()) {
             private boolean previewing;

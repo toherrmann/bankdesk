@@ -55,7 +55,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest
-@Import({AccountSyncService.class, DepotStore.class, AccountService.class, PinService.class, PendingBookingService.class,
+@Import({AccountSyncService.class, DepotStore.class, BalanceHistory.class, AccountService.class, PinService.class, PendingBookingService.class,
         BookingQueryService.class, ImportFilterChain.class, LedgerRuleFilter.class, PurposeCleanupFilter.class, FixedClockConfig.class})
 class AccountSyncServiceTest {
 
@@ -67,6 +67,7 @@ class AccountSyncServiceTest {
     @Autowired private LedgerRuleRepository ruleRepository;
     @Autowired private PendingBookingService pendingBookings;
     @Autowired private BookingQueryService bookingQueryService;
+    @Autowired private de.bankdesk.repo.AccountBalanceRepository balanceRepository;
     @Autowired private de.bankdesk.repo.DepotPositionRepository positionRepository;
     @Autowired private de.bankdesk.repo.DepotTransactionRepository depotTransactionRepository;
     @MockitoBean private BankConnector connector;
@@ -348,6 +349,54 @@ class AccountSyncServiceTest {
         assertThat(first.newBookings()).isEqualTo(2);
         assertThat(second.newBookings()).isZero();
         assertThat(bookingRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void speichertDenSaldoDerBankJeUmsatzUndZeigtIhnAn() {
+        bankReturns(giro(new BigDecimal("3157.90"), List.of(
+                booking(TODAY.minusDays(3), "-42.10", "Supermarkt", "Einkauf").withBalanceAfter(new BigDecimal("-42.10")),
+                booking(TODAY.minusDays(1), "3200.00", "Arbeitgeber GmbH", "Gehalt")
+                        .withBalanceAfter(new BigDecimal("3157.90")))));
+
+        service.synchronize(access.getId(), entered("1234"), true);
+
+        assertThat(bookingRepository.findAll()).extracting(BookingEntry::getBalanceAfter)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactlyInAnyOrder(new BigDecimal("-42.10"), new BigDecimal("3157.90"));
+        List<BookingRow> rows = bookingQueryService.bookings(giroId());
+        assertThat(rows).extracting(row -> row.balance().source())
+                .containsExactly(RunningBalance.Source.BANK, RunningBalance.Source.BANK);
+    }
+
+    @Test
+    void erneuterAbrufTraegtDenSaldoNachOhneDuplikate() {
+        BookingData purchase = booking(TODAY.minusDays(3), "-42.10", "Supermarkt", "Einkauf");
+        bankReturns(giro(null, List.of(purchase)));
+        service.synchronize(access.getId(), entered("1234"), true);
+
+        bankReturns(giro(null, List.of(purchase.withBalanceAfter(new BigDecimal("957.90")))));
+        SyncSummary second = service.synchronize(access.getId(), entered("1234"), true);
+
+        assertThat(second.newBookings()).isZero();
+        assertThat(bookingRepository.findAll()).singleElement()
+                .extracting(BookingEntry::getBalanceAfter).isEqualTo(new BigDecimal("957.90"));
+    }
+
+    @Test
+    void saldoHistorieJeTagErsetztUndAusTagesendstaendenErgaenzt() {
+        bankReturns(giro(new BigDecimal("1000.00"), List.of(
+                booking(TODAY.minusDays(3), "-10.00", "A", "x").withBalanceAfter(new BigDecimal("990.00")),
+                booking(TODAY.minusDays(3), "-20.00", "B", "y").withBalanceAfter(new BigDecimal("970.00")))));
+        service.synchronize(access.getId(), entered("1234"), true);
+
+        bankReturns(giro(new BigDecimal("1100.00"), List.of(
+                booking(TODAY.minusDays(3), "-10.00", "A", "x").withBalanceAfter(new BigDecimal("990.00")),
+                booking(TODAY.minusDays(3), "-20.00", "B", "y").withBalanceAfter(new BigDecimal("970.00")))));
+        service.synchronize(access.getId(), entered("1234"), true);
+
+        assertThat(balanceRepository.findByAccountIdOrderByBalanceDateAsc(giroId()))
+                .extracting(b -> b.getBalanceDate() + "=" + b.getAmount().toPlainString())
+                .containsExactly(TODAY.minusDays(3) + "=970.00", TODAY + "=1100.00");
     }
 
     @Test

@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -16,6 +17,8 @@ public interface BookingRepository extends JpaRepository<BookingEntry, Long> {
 
     @Query("select b.fingerprint from BookingEntry b where b.account.id = :accountId")
     Set<String> findFingerprintsByAccountId(@Param("accountId") Long accountId);
+
+    List<BookingEntry> findByAccountIdAndFingerprintIn(Long accountId, Collection<String> fingerprints);
 
     /** Alle Buchungstage des Kontos (gleich welcher Quelle). */
     @Query("select distinct b.bookingDate from BookingEntry b where b.account.id = :accountId")

@@ -4,6 +4,7 @@ import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BookingRow;
+import de.bankdesk.service.RunningBalance;
 import de.bankdesk.service.filter.SepaPurpose;
 import javafx.fxml.FXML;
 import javafx.geometry.VPos;
@@ -38,6 +39,7 @@ public class BookingDetailsDialogController {
     @FXML private TextField categoryField;
     @FXML private TextField bankReferenceField;
     @FXML private TextField sourceField;
+    @FXML private TextField balanceField;
     @FXML private TextField ledgerAccountField;
 
     /** @param account Bankkonto des Umsatzes oder {@code null}, falls nicht mehr vorhanden */
@@ -50,6 +52,7 @@ public class BookingDetailsDialogController {
         }
         set(bookingDateField, date(booking.bookingDate()));
         set(valueDateField, date(booking.valueDate()));
+        set(balanceField, balance(booking));
         set(counterpartyField, booking.counterparty());
         set(counterpartyIbanField, booking.counterpartyIban() == null || booking.counterpartyIban().isBlank()
                 ? null : Ibans.format(booking.counterpartyIban()));
@@ -131,5 +134,20 @@ public class BookingDetailsDialogController {
 
     private static void set(TextInputControl field, String value) {
         field.setText(value == null || value.isBlank() ? EMPTY : value);
+    }
+
+    /** Saldo nach der Buchung mit Herkunft, {@code null} ohne Saldo (Vormerkung). */
+    static String balance(BookingRow booking) {
+        RunningBalance.Value value = booking.balance();
+        if (value == null) {
+            return null;
+        }
+        String amount = Amounts.format(value.amount(), booking.currency());
+        return switch (value.source()) {
+            case BANK -> amount + " (laut Bank)";
+            case CALCULATED -> amount + " (gerechnet)";
+            case GAP -> amount + " (laut Bank; gerechnet " + Amounts.format(value.calculated(), booking.currency())
+                    + ", davor fehlen Umsätze)";
+        };
     }
 }
