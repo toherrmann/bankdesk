@@ -25,7 +25,7 @@
     </fx:define>
 
     <top>
-        <HBox alignment="CENTER_LEFT" styleClass="app-header">
+        <HBox fx:id="header" alignment="CENTER_LEFT" styleClass="app-header">
             <ToggleButton fx:id="accessNav" minWidth="-Infinity" styleClass="nav-button" text="Bank-Zugänge" toggleGroup="$navGroup">
                 <graphic>
                     <FontIcon iconLiteral="fas-university" />
