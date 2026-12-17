@@ -139,8 +139,9 @@ public class MockBankConnector implements BankConnector {
         LocalDateTime now = LocalDateTime.now(clock);
         List<AccountData> accounts = List.of(
                 new AccountData(giro, "MOCKDEM1XXX", "Girokonto", "Girokonto", "EUR", "Erika Mustermann",
-                        request.balances() ? new BalanceData(new BigDecimal("2345.67"), "EUR", now) : null,
-                        request.bookings() ? giroBookings(today, sinceOrDefault(request, giro, today)) : null,
+                        request.balances() ? new BalanceData(GIRO_BALANCE, "EUR", now) : null,
+                        request.bookings() ? since(withBalances(giroBookings(today), GIRO_BALANCE, null),
+                                sinceOrDefault(request, giro, today)) : null,
                         request.bookings() ? giroPending(today) : null,
                         Set.of(BankJobs.BALANCE, BankJobs.BOOKINGS, BankJobs.TRANSFER, BankJobs.INSTANT_TRANSFER,
                                 BankJobs.SCHEDULED_TRANSFER, BankJobs.SCHEDULED_TRANSFERS,
@@ -149,8 +150,9 @@ public class MockBankConnector implements BankConnector {
                                 BankJobs.STANDING_ORDER_DELETE, BankJobs.STATEMENT_PDF)),
                 new AccountData(savings, "MOCKDEM1XXX", "Tagesgeld", "Tagesgeldkonto", "EUR",
                         "Erika Mustermann",
-                        request.balances() ? new BalanceData(new BigDecimal("10000.00"), "EUR", now) : null,
-                        request.bookings() ? savingsBookings(today, sinceOrDefault(request, savings, today)) : null,
+                        request.balances() ? new BalanceData(SAVINGS_BALANCE, "EUR", now) : null,
+                        request.bookings() ? since(withBalances(savingsBookings(today), SAVINGS_BALANCE,
+                                savingsGap(today)), sinceOrDefault(request, savings, today)) : null,
                         null, Set.of(BankJobs.BALANCE, BankJobs.BOOKINGS, BankJobs.STATEMENT, BankJobs.RECEIPT)),
                 new AccountData(null, null, "Mock Business Card", "50", "EUR", "Erika Mustermann",
                         request.balances() ? new BalanceData(new BigDecimal("-456.78"), "EUR", now) : null,
@@ -390,12 +392,49 @@ public class MockBankConnector implements BankConnector {
         return since != null ? since : today.minusDays(HISTORY_DAYS);
     }
 
-    private static List<BookingData> giroBookings(LocalDate today, LocalDate since) {
+    private static final BigDecimal GIRO_BALANCE = new BigDecimal("2345.67");
+    private static final BigDecimal SAVINGS_BALANCE = new BigDecimal("10000.00");
+
+    /**
+     * Saldo nach jeder Buchung wie bei MT940: rückwärts vom aktuellen Saldo gerechnet. {@code gap} ist eine Buchung,
+     * die in den Salden steckt, aber nicht geliefert wird (Lücke, um die Lückenerkennung zu zeigen); {@code null} =
+     * keine.
+     */
+    private static List<BookingData> withBalances(List<BookingData> bookings, BigDecimal balance, BookingData gap) {
+        List<BookingData> all = new ArrayList<>(bookings);
+        if (gap != null) {
+            int at = 0;
+            while (at < all.size() && !all.get(at).bookingDate().isAfter(gap.bookingDate())) {
+                at++;
+            }
+            all.add(at, gap);
+        }
+        List<BookingData> result = new ArrayList<>();
+        BigDecimal running = balance;
+        for (int i = all.size() - 1; i >= 0; i--) {
+            BookingData booking = all.get(i);
+            if (booking != gap) {
+                result.addFirst(booking.withBalanceAfter(running));
+            }
+            running = running.subtract(booking.amount());
+        }
+        return result;
+    }
+
+    /** Nur Buchungen ab {@code since} (ganze Tage). */
+    private static List<BookingData> since(List<BookingData> bookings, LocalDate since) {
+        return bookings.stream().filter(booking -> !booking.bookingDate().isBefore(since)).toList();
+    }
+
+    /** Tagesgeld: eine Umbuchung vor gut zwei Monaten fehlt in der Lieferung, die Salden enthalten sie. */
+    private static BookingData savingsGap(LocalDate today) {
+        LocalDate day = today.minusDays(65);
+        return booking(day, day, "-500.00", "Erika Mustermann", null, "Umbuchung auf Girokonto");
+    }
+
+    private static List<BookingData> giroBookings(LocalDate today) {
         List<BookingData> result = new ArrayList<>();
         for (LocalDate day = today.minusDays(HISTORY_DAYS); !day.isAfter(today); day = day.plusDays(1)) {
-            if (day.isBefore(since)) {
-                continue;
-            }
             int dom = day.getDayOfMonth();
             if (dom == 1) {
                 result.add(booking(day, day, "3200.00", "Arbeitgeber GmbH", "DE89370400440532013000",
@@ -434,10 +473,10 @@ public class MockBankConnector implements BankConnector {
                         "Lastschrift Mobilfunk " + today.format(MONTH)));
     }
 
-    private static List<BookingData> savingsBookings(LocalDate today, LocalDate since) {
+    private static List<BookingData> savingsBookings(LocalDate today) {
         List<BookingData> result = new ArrayList<>();
         for (LocalDate day = today.minusDays(HISTORY_DAYS); !day.isAfter(today); day = day.plusDays(1)) {
-            if (!day.isBefore(since) && day.getDayOfMonth() == 1) {
+            if (day.getDayOfMonth() == 1) {
                 result.add(booking(day, day, "12.34", "Mock-Bank", null, "Zinsen " + day.minusMonths(1).format(MONTH)));
             }
         }

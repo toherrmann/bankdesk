@@ -57,6 +57,29 @@ class BookingCsvReaderTest {
     }
 
     @Test
+    void saldoSpalteWirdGelesen() {
+        ParseResult result = read("""
+                Buchungstag;Valuta;Empfänger/Auftraggeber;Verwendungszweck;Saldo;Betrag
+                03.12.2026;03.12.2026;Supermarkt;Einkauf;1.234,56;-12,34
+                02.12.2026;02.12.2026;Bäckerei;Brötchen;;-2,00
+                """);
+
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.bookings()).extracting(ImportedBooking::balanceAfter)
+                .containsExactly(new BigDecimal("1234.56"), null);
+    }
+
+    @Test
+    void ungueltigerSaldoIstEinFehler() {
+        ParseResult result = read("""
+                Buchungstag;Betrag;Saldo
+                03.12.2026;-12,34;viel
+                """);
+
+        assertThat(result.errors()).containsExactly("Zeile 2: Der Saldo „viel“ ist ungültig.");
+    }
+
+    @Test
     void exportImStilDerCommerzbank() {
         ParseResult result = read("""
                 Buchungstag;Wertstellung;Umsatzart;Buchungstext;Betrag;Währung;IBAN Kontoinhaber;Kategorie

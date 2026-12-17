@@ -10,6 +10,7 @@ import de.bankdesk.service.BookingImportService.BookingImportResult;
 import de.bankdesk.service.BookingQueryService;
 import de.bankdesk.domain.BookingSource;
 import de.bankdesk.service.BookingRow;
+import de.bankdesk.service.RunningBalance;
 import de.bankdesk.service.LedgerAccountService;
 import de.bankdesk.service.ValidationException;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
@@ -66,6 +67,11 @@ class BookingsControllerTest {
         return new BookingRow(id, day, day, new BigDecimal(amount), "EUR", counterparty, null, purpose, null, null, null, null, null);
     }
 
+    private static RunningBalance.Value balance(String amount, RunningBalance.Source source, String calculated) {
+        return new RunningBalance.Value(new BigDecimal(amount), source, calculated == null ? null
+                : new BigDecimal(calculated));
+    }
+
     @Start
     void start(Stage stage) {
         BankAccess access = new BankAccess();
@@ -75,9 +81,12 @@ class BookingsControllerTest {
         when(accountService.accounts(1L)).thenReturn(List.of(GIRO));
         when(accountService.account(7L)).thenReturn(Optional.of(GIRO));
         when(bookingQueryService.bookings(7L)).thenReturn(List.of(
-                row(3, "2026-11-10", "-3.50", "Café Bohne", "Kartenzahlung"),
-                row(2, "2026-11-03", "-950.00", "Hausverwaltung Schmidt", "Miete"),
-                row(1, "2026-11-01", "3200.00", "Arbeitgeber GmbH", "Gehalt")));
+                row(3, "2026-11-10", "-3.50", "Café Bohne", "Kartenzahlung")
+                        .withBalance(balance("1746.50", RunningBalance.Source.CALCULATED, null)),
+                row(2, "2026-11-03", "-950.00", "Hausverwaltung Schmidt", "Miete")
+                        .withBalance(balance("1750.00", RunningBalance.Source.GAP, "2250.00")),
+                row(1, "2026-11-01", "3200.00", "Arbeitgeber GmbH", "Gehalt")
+                        .withBalance(balance("3200.00", RunningBalance.Source.BANK, null))));
 
         actions = mock(BankActions.class);
         when(actions.runningProperty()).thenReturn(running.getReadOnlyProperty());
@@ -151,7 +160,7 @@ class BookingsControllerTest {
     @Test
     void spaltenStimmen(FxRobot robot) {
         assertThat(table(robot).getColumns()).extracting(TableColumn::getText).containsExactly(
-                "Buchung", "Empfänger/ Auftraggeber", "Verwendungszweck", "Betrag", "Konto", "Kontobezeichnung");
+                "Buchung", "Empfänger/ Auftraggeber", "Verwendungszweck", "Betrag", "Saldo", "Konto", "Kontobezeichnung");
         assertThat(table(robot).isEditable()).isTrue();
         assertThat(table(robot).getColumns()).filteredOn(TableColumn::isEditable)
                 .extracting(TableColumn::getText).containsExactly("Konto");
@@ -190,7 +199,7 @@ class BookingsControllerTest {
     @SuppressWarnings("unchecked")
     private void commit(FxRobot robot, long id, String value) {
         TableView<BookingRow> table = table(robot);
-        TableColumn<BookingRow, String> column = (TableColumn<BookingRow, String>) table.getColumns().get(4);
+        TableColumn<BookingRow, String> column = (TableColumn<BookingRow, String>) table.getColumns().get(5);
         robot.interact(() -> {
             int index = 0;
             while (table.getItems().get(index).id() != id) {
@@ -205,7 +214,7 @@ class BookingsControllerTest {
     void kontonummerMitVierZiffernPasstInsEingabefeld(FxRobot robot) {
         TableView<BookingRow> table = table(robot);
         @SuppressWarnings("unchecked")
-        TableColumn<BookingRow, String> column = (TableColumn<BookingRow, String>) table.getColumns().get(4);
+        TableColumn<BookingRow, String> column = (TableColumn<BookingRow, String>) table.getColumns().get(5);
         robot.interact(() -> table.edit(0, column));
         WaitForAsyncUtils.waitForFxEvents();
 
@@ -227,9 +236,9 @@ class BookingsControllerTest {
         when(ledgerAccountService.ledgerAccountName(5L, "4210")).thenReturn(Optional.of("Miete"));
         TableView<BookingRow> table = table(robot);
         @SuppressWarnings("unchecked")
-        TableColumn<BookingRow, String> number = (TableColumn<BookingRow, String>) table.getColumns().get(4);
+        TableColumn<BookingRow, String> number = (TableColumn<BookingRow, String>) table.getColumns().get(5);
         @SuppressWarnings("unchecked")
-        TableColumn<BookingRow, String> name = (TableColumn<BookingRow, String>) table.getColumns().get(5);
+        TableColumn<BookingRow, String> name = (TableColumn<BookingRow, String>) table.getColumns().get(6);
         robot.interact(() -> table.edit(1, number));
         WaitForAsyncUtils.waitForFxEvents();
         TextField editor = robot.lookup(".table-cell .text-field").queryAs(TextField.class);
@@ -245,6 +254,28 @@ class BookingsControllerTest {
     }
 
     @Test
+    void zeigtDenSaldoJeUmsatzMitHerkunftUndLuecke(FxRobot robot) {
+        TableView<BookingRow> table = table(robot);
+        TableColumn<BookingRow, ?> column = table.getColumns().get(4);
+        assertThat(column.getText()).isEqualTo("Saldo");
+        java.util.Map<Integer, javafx.scene.control.TableCell<?, ?>> cells = new java.util.HashMap<>();
+        robot.lookup(".table-row-cell .table-cell").queryAll().stream()
+                .filter(n -> n instanceof javafx.scene.control.TableCell<?, ?> c && c.getTableColumn() == column
+                        && c.getTableRow() != null && c.getTableRow().getItem() != null)
+                .forEach(n -> {
+                    javafx.scene.control.TableCell<?, ?> c = (javafx.scene.control.TableCell<?, ?>) n;
+                    cells.put(c.getTableRow().getIndex(), c);
+                });
+
+        assertThat(cells.get(0).getStyleClass()).contains("balance-calculated");
+        assertThat(cells.get(1).getStyleClass()).contains("balance-gap");
+        assertThat(cells.get(1).getGraphic()).isNotNull();
+        assertThat(cells.get(1).getTooltip().getText()).contains("gerechnet", "fehlen Umsätze");
+        assertThat(cells.get(2).getStyleClass()).doesNotContain("balance-calculated", "balance-gap");
+        assertThat(cells.get(2).getText()).contains("3.200,00");
+    }
+
+    @Test
     void doppelklickAufUmsatzZeigtDieDetails(FxRobot robot) {
         robot.doubleClickOn("Hausverwaltung Schmidt");
 
@@ -256,7 +287,7 @@ class BookingsControllerTest {
     void doppelklickInDerKontoSpalteStartetDieEingabeStattDerDetails(FxRobot robot) {
         TableView<BookingRow> table = table(robot);
         javafx.scene.Node cell = robot.lookup(".table-row-cell .table-cell").queryAll().stream()
-                .filter(n -> n instanceof javafx.scene.control.TableCell<?, ?> c && c.getTableColumn() == table.getColumns().get(4)
+                .filter(n -> n instanceof javafx.scene.control.TableCell<?, ?> c && c.getTableColumn() == table.getColumns().get(5)
                         && c.getTableRow() != null && c.getTableRow().getIndex() == 0)
                 .findFirst().orElseThrow();
 
@@ -282,7 +313,7 @@ class BookingsControllerTest {
 
         TableView<BookingRow> table = table(robot);
         @SuppressWarnings("unchecked")
-        TableColumn<BookingRow, String> column = (TableColumn<BookingRow, String>) table.getColumns().get(4);
+        TableColumn<BookingRow, String> column = (TableColumn<BookingRow, String>) table.getColumns().get(5);
         robot.interact(() -> table.edit(0, column));
         WaitForAsyncUtils.waitForFxEvents();
         assertThat(robot.lookup(".table-cell .text-field").tryQuery()).isEmpty();

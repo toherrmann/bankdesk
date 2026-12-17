@@ -113,7 +113,21 @@ public record SyncResult(List<AccountData> accounts, List<String> warnings, Stri
      */
     public record BookingData(LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,
                               String counterpartyName, String counterpartyIban, String purpose,
-                              String bankReference, List<String> purposeLines) {
+                              String bankReference, List<String> purposeLines, BigDecimal balanceAfter) {
+
+        /** Ohne Saldo nach der Buchung. */
+        public BookingData(LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,
+                           String counterpartyName, String counterpartyIban, String purpose, String bankReference,
+                           List<String> purposeLines) {
+            this(bookingDate, valueDate, amount, currency, counterpartyName, counterpartyIban, purpose, bankReference,
+                    purposeLines, null);
+        }
+
+        /** Mit Saldo nach der Buchung ({@code null} = nicht geliefert). */
+        public BookingData withBalanceAfter(BigDecimal balance) {
+            return new BookingData(bookingDate, valueDate, amount, currency, counterpartyName, counterpartyIban,
+                    purpose, bankReference, purposeLines, balance);
+        }
 
         /** Ohne Originalzeilen (Mock, CAMT). */
         public BookingData(LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,

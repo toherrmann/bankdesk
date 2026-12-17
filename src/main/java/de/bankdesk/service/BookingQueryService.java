@@ -1,7 +1,7 @@
 package de.bankdesk.service;
 
 import de.bankdesk.domain.Account;
-import de.bankdesk.domain.ChartOfAccounts;
+import de.bankdesk.domain.BookingEntry;
 import de.bankdesk.domain.LedgerAccount;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BookingRepository;
@@ -39,17 +39,25 @@ public class BookingQueryService {
     /**
      * Zuerst die Vormerkungen des letzten Abrufs ({@link PendingBookingService}), dann die gebuchten Umsätze,
      * jeweils neueste zuerst, mit der Bezeichnung des zugeordneten Sachkontos aus dem Kontenplan des Kontos.
-     * Ohne Kontenplan bleiben die Bezeichnungen leer.
+     * Ohne Kontenplan bleiben die Bezeichnungen leer. Gebuchte Umsätze tragen den Saldo nach der Buchung
+     * ({@link RunningBalance}, über alle Umsätze des Kontos).
      */
     public List<BookingRow> bookings(long accountId) {
-        Long chartId = accounts.findById(accountId).map(Account::getChartOfAccounts).map(ChartOfAccounts::getId)
-                .orElse(null);
+        Account account = accounts.findById(accountId).orElse(null);
+        Long chartId = account == null || account.getChartOfAccounts() == null ? null
+                : account.getChartOfAccounts().getId();
         Map<String, String> names = chartId == null ? new HashMap<>()
                 : ledgerAccounts.findByChartOfAccountsIdOrderByNumberAsc(chartId).stream()
                         .collect(Collectors.toMap(LedgerAccount::getNumber, LedgerAccount::getName));
         List<BookingRow> rows = new ArrayList<>(pendingBookings.rows(accountId));
-        repository.findByAccountIdOrderByBookingDateDescIdDesc(accountId).stream()
-                .map(entry -> BookingRow.of(entry, names.get(entry.getLedgerAccountNumber())))
+        List<BookingEntry> entries = repository.findByAccountIdOrderByBookingDateDescIdDesc(accountId);
+        Map<Long, RunningBalance.Value> balances = RunningBalance.compute(entries.stream()
+                .map(entry -> new RunningBalance.Booking(entry.getId(), entry.getBookingDate(), entry.getAmount(),
+                        entry.getBalanceAfter()))
+                .toList(), account == null ? null : account.getBalance());
+        entries.stream()
+                .map(entry -> BookingRow.of(entry, names.get(entry.getLedgerAccountNumber()))
+                        .withBalance(balances.get(entry.getId())))
                 .forEach(rows::add);
         return rows;
     }

@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -63,13 +64,15 @@ public class AccountSyncService {
     private final PendingBookingService pendingBookings;
     private final ImportFilterChain importFilters;
     private final DepotStore depots;
+    private final BalanceHistory balanceHistory;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     public AccountSyncService(BankAccessRepository accessRepository, AccountRepository accountRepository,
                               BookingRepository bookingRepository, BankConnector connector, PinService pins,
                               Psd2Connector psd2, Psd2KeyStore psd2Keys, PendingBookingService pendingBookings, ImportFilterChain importFilters,
-                              DepotStore depots, PlatformTransactionManager transactionManager, Clock clock) {
+                              DepotStore depots, BalanceHistory balanceHistory,
+                              PlatformTransactionManager transactionManager, Clock clock) {
         this.accessRepository = accessRepository;
         this.accountRepository = accountRepository;
         this.bookingRepository = bookingRepository;
@@ -80,6 +83,7 @@ public class AccountSyncService {
         this.pendingBookings = pendingBookings;
         this.importFilters = importFilters;
         this.depots = depots;
+        this.balanceHistory = balanceHistory;
         this.tx = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -254,10 +258,17 @@ public class AccountSyncService {
                 account.setBalanceTimestamp(data.balance().timestamp() != null ? data.balance().timestamp() : now);
             }
             account = accountRepository.save(account);
+            if (data.balance() != null) {
+                // Saldo-Historie: je Tag der zuletzt abgerufene Saldo
+                balanceHistory.recordBalance(account, account.getBalanceTimestamp().toLocalDate(),
+                        data.balance().amount(), data.balance().currency() != null ? data.balance().currency()
+                                : account.getCurrency(), now);
+            }
 
             Integer accountNewBookings = null;
             if (data.bookings() != null) {
                 accountNewBookings = storeBookings(account, data.bookings(), warnings);
+                balanceHistory.recordDayEnds(account, data.bookings(), account.getCurrency(), now);
                 newBookings += accountNewBookings;
                 account.setBookingsFetchedAt(now);
                 if (request.sinceFor(key) == null) {
@@ -323,9 +334,22 @@ public class AccountSyncService {
         Set<String> known = new HashSet<>(bookingRepository.findFingerprintsByAccountId(account.getId()));
         List<String> fingerprints = BookingFingerprint.compute(account.identifier(), valid);
         List<BookingEntry> fresh = new ArrayList<>();
+        Map<String, BigDecimal> balancesOfKnown = new HashMap<>();
         for (int i = 0; i < valid.size(); i++) {
             if (known.add(fingerprints.get(i))) {
                 fresh.add(toEntry(account, valid.get(i), fingerprints.get(i)));
+            } else if (valid.get(i).balanceAfter() != null) {
+                balancesOfKnown.put(fingerprints.get(i), valid.get(i).balanceAfter());
+            }
+        }
+        // Saldo der Bank für schon gespeicherte Umsätze nachtragen (z. B. nach „Gesamte Umsatzhistorie neu
+        // abrufen …“); vorhandene Werte bleiben.
+        if (!balancesOfKnown.isEmpty()) {
+            for (BookingEntry entry : bookingRepository.findByAccountIdAndFingerprintIn(account.getId(),
+                    balancesOfKnown.keySet())) {
+                if (entry.getBalanceAfter() == null) {
+                    entry.setBalanceAfter(balancesOfKnown.get(entry.getFingerprint()));
+                }
             }
         }
         // Import-Filter (z. B. Sachkonten-Regeln) nach dem Fingerprint: sie ändern dessen Felder nicht.
@@ -349,6 +373,7 @@ public class AccountSyncService {
                     .filter(java.util.Objects::nonNull).toList()), 2000));
         }
         entry.setBankReference(data.bankReference());
+        entry.setBalanceAfter(data.balanceAfter());
         entry.setFingerprint(fingerprint);
         return entry;
     }

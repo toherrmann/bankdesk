@@ -83,6 +83,7 @@
                             <TableColumn fx:id="counterpartyColumn" prefWidth="220.0" text="Empfänger/ Auftraggeber" />
                             <TableColumn fx:id="purposeColumn" prefWidth="360.0" text="Verwendungszweck" />
                             <TableColumn fx:id="amountColumn" prefWidth="130.0" styleClass="amount-column" text="Betrag" />
+                            <TableColumn fx:id="balanceColumn" prefWidth="140.0" styleClass="amount-column" text="Saldo" />
                             <TableColumn fx:id="ledgerNumberColumn" minWidth="82.0" prefWidth="82.0" text="Konto" />
                             <TableColumn fx:id="ledgerNameColumn" prefWidth="200.0" text="Kontobezeichnung" />
                         </columns>

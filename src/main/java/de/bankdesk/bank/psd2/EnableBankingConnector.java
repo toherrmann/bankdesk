@@ -324,7 +324,18 @@ public class EnableBankingConnector implements Psd2Connector {
                 partyAccount.path("iban").asString(null),
                 lines.isEmpty() ? null : String.join(" ", lines),
                 transaction.path("entry_reference").asString(null),
-                lines.isEmpty() ? null : lines);
+                lines.isEmpty() ? null : lines,
+                balanceAfter(transaction));
+    }
+
+    /**
+     * Saldo nach der Buchung ({@code balance_after_transaction.balance_amount.amount}), falls die Bank ihn liefert.
+     * UNGEPRÜFT (ING): ob er geliefert wird und ob das Vorzeichen stimmt.
+     */
+    static BigDecimal balanceAfter(JsonNode transaction) {
+        String amount = transaction.path("balance_after_transaction").path("balance_amount").path("amount")
+                .asString(null);
+        return amount == null || amount.isBlank() ? null : new BigDecimal(amount);
     }
 
     /** Datum; ein angehängter Zeitanteil ("2026-12-12T00:00:00") wird ignoriert. */

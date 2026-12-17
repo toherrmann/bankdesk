@@ -349,6 +349,16 @@ class FinTsBankConnectorTest {
         assertThat(pending.getFirst().purpose()).isEqualTo("Kartenzahlung");
     }
 
+    @Test
+    void saldoNachDerBuchungAusDerUmsatzzeile() {
+        GVRKUms.UmsLine line = new GVRKUms.UmsLine();
+        assertThat(FinTsBankConnector.balanceAfter(line)).isNull();
+
+        line.saldo = new org.kapott.hbci.structures.Saldo();
+        line.saldo.value = new Value(new java.math.BigDecimal("1234.56"), "EUR");
+        assertThat(FinTsBankConnector.balanceAfter(line)).isEqualByComparingTo("1234.56");
+    }
+
     private static java.util.Date date(LocalDate day) {
         return java.util.Date.from(day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
     }

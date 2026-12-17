@@ -26,6 +26,8 @@ public enum BookingCsvField {
             "Beschreibung", "Text"),
     CATEGORY("Kategorie", false, "Kategorie"),
     LEDGER_ACCOUNT("Sachkonto", false, "Sachkonto"),
+    BALANCE("Saldo", false, "Saldo", "Saldo (€)", "Saldo (EUR)", "Saldo in EUR", "Kontostand", "Kontostand (€)",
+            "Kontostand (EUR)", "Saldo nach Buchung"),
     ACCOUNT_IBAN("IBAN des eigenen Kontos", false, "IBAN Kontoinhaber", "IBAN Auftragskonto", "Eigene IBAN",
             "Auftragskonto");
 

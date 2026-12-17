@@ -120,6 +120,12 @@ public class BookingImportService {
         }
         // Import-Filter nach dem Fingerprint; ein Sachkonto aus der Datei bleibt erhalten.
         importFilters.apply(entries, new ImportFilterContext(accountId, ImportFilterContext.Trigger.IMPORT));
+        // Chronologisch speichern: Die ID ordnet Umsätze eines Tages für den laufenden Saldo (RunningBalance).
+        // Viele Exporte stehen neueste zuerst; die Fingerprints sind schon berechnet und bleiben.
+        if (entries.size() > 1
+                && entries.getFirst().getBookingDate().isAfter(entries.getLast().getBookingDate())) {
+            java.util.Collections.reverse(entries);
+        }
         bookings.saveAll(entries);
         log.info("Konto {}: {} Umsätze importiert, {} übersprungen.", accountId, entries.size(),
                 imported.size() - entries.size());
@@ -149,6 +155,7 @@ public class BookingImportService {
         entry.setPurpose(booking.purpose());
         entry.setCategory(booking.category());
         entry.setLedgerAccountNumber(booking.ledgerAccountNumber());
+        entry.setBalanceAfter(booking.balanceAfter());
         entry.setFingerprint(fingerprint);
         entry.setSource(BookingSource.IMPORT);
         return entry;

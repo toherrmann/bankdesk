@@ -48,6 +48,8 @@ public class BookingEntry {
     /** Zugeordnetes Sachkonto (Nummer aus dem Kontenplan, ohne Fremdschlüssel); nicht Teil des Fingerprints. */
     @Column(length = 10)
     private String ledgerAccountNumber;
+    /** Kontostand nach dieser Buchung laut Bank; {@code null} = nicht geliefert. Nicht Teil des Fingerprints. */
+    private BigDecimal balanceAfter;
     /**
      * Originalzeilen des Verwendungszwecks (MT940, mit Zeilenumbruch verbunden), sonst {@code null}. Der
      * Import-Filter setzt daraus den Text ohne zerrissene Wörter zusammen; nicht Teil des Fingerprints.

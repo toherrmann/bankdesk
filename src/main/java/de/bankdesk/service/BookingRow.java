@@ -15,11 +15,30 @@ import java.time.LocalDate;
  * Bank: nicht gespeichert, {@code id} 0, kein Sachkonto (siehe {@link PendingBookingService}).
  * {@code purposeDetails} ist der aufbereitete Verwendungszweck mit den SEPA-Angaben (Import-Filter
  * „Verwendungszweck aufbereiten“), {@code null}, solange er nicht gelaufen ist; {@code purpose} das Original.
+ * {@code balance} ist der Saldo des Kontos nach der Buchung ({@link RunningBalance}), {@code null} bei Vormerkungen
+ * oder wenn er sich nicht bestimmen lässt.
  */
 public record BookingRow(long id, LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,
                          String counterparty, String counterpartyIban, String purpose, String category,
                          String bankReference, String ledgerAccountNumber, String ledgerAccountName,
-                         BookingSource source, boolean pending, SepaPurpose purposeDetails) {
+                         BookingSource source, boolean pending, SepaPurpose purposeDetails,
+                         RunningBalance.Value balance) {
+
+    /** Ohne Saldo. */
+    public BookingRow(long id, LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,
+                      String counterparty, String counterpartyIban, String purpose, String category,
+                      String bankReference, String ledgerAccountNumber, String ledgerAccountName,
+                      BookingSource source, boolean pending, SepaPurpose purposeDetails) {
+        this(id, bookingDate, valueDate, amount, currency, counterparty, counterpartyIban, purpose, category,
+                bankReference, ledgerAccountNumber, ledgerAccountName, source, pending, purposeDetails, null);
+    }
+
+    /** Mit Saldo nach der Buchung. */
+    public BookingRow withBalance(RunningBalance.Value value) {
+        return new BookingRow(id, bookingDate, valueDate, amount, currency, counterparty, counterpartyIban, purpose,
+                category, bankReference, ledgerAccountNumber, ledgerAccountName, source, pending, purposeDetails,
+                value);
+    }
 
     /** Ohne aufbereiteten Verwendungszweck. */
     public BookingRow(long id, LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,

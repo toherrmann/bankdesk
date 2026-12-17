@@ -53,6 +53,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
@@ -1336,9 +1337,18 @@ public class FinTsBankConnector implements BankConnector {
         List<BookingData> bookings = new ArrayList<>();
         // Nur gebuchte Umsätze (MT940); vorgemerkte liefert mapPendingBookings getrennt.
         for (GVRKUms.UmsLine line : result.getFlatData()) {
-            bookings.add(mapBooking(line));
+            bookings.add(mapBooking(line).withBalanceAfter(balanceAfter(line)));
         }
         return bookings;
+    }
+
+    /**
+     * Saldo nach der Buchung: hbci4j schreibt ihn je Buchungstag aus dem Anfangssaldo (MT940 :60F:, CAMT OPBD/PRCD)
+     * mit den Beträgen fort. UNGEPRÜFT (gegen echte Bank): ob jede Bank einen Anfangssaldo liefert; ohne ihn rechnet
+     * hbci4j von 0, die Werte wären dann falsch. BankDesk erkennt das als Lücke, sobald ein anderer Bankwert nicht passt.
+     */
+    static BigDecimal balanceAfter(GVRKUms.UmsLine line) {
+        return line.saldo == null || line.saldo.value == null ? null : line.saldo.value.getBigDecimalValue();
     }
 
     /**
