@@ -1,71 +1,136 @@
 # BankDesk
 
-Open-Source-Desktop-Anwendung für Online-Banking (Kontostand und Umsaetze vorerst) in Java.
-Die Implementierung basiert auf dem hbci4j-Projekt (Dank an Olaf Willuhn und die hbci4j-Community).
-Es wurde Claude benutzt. 
+**Online-Banking für den Desktop – alle Konten, Umsätze und Aufträge in einem Fenster, deine Daten auf deinem Rechner.**
 
-**Status:** Konten/Salden, Umsatzansicht mit Filter und Überweisungen (auch als Echtzeitüberweisung) sind gegen eine Mock-Bank umgesetzt. Konten, Salden und Umsätze sind gegen echte Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex); ebenso die Freigabe per pushTAN (DKB), photoTAN (Commerzbank) und BestSign (Deutsche Bank). Überweisungen und Empfängerprüfung noch nicht. Details: `.claude/rules/architektur-0.md`.
+Wer unter Linux Online-Banking am Desktop machen will, findet kaum ein Programm, das es mit Windows-Klassikern wie
+StarMoney aufnehmen kann: Meist bleibt nur der Browser – für jede Bank ein eigenes Portal, eigene Logins, eigene
+Exporte. BankDesk will diese Lücke schließen: eine moderne, übersichtliche Anwendung, die alle Bankverbindungen
+zusammenführt und direkt per FinTS mit der Bank spricht – ohne Cloud-Dienst dazwischen. BankDesk läuft unter Linux,
+Windows und macOS und ist Open Source.
 
-Umsätze lassen sich zusätzlich aus CSV-Dateien importieren (z. B. ältere Umsätze aus dem Export des Online-Bankings, wenn die Bank per FinTS nur 90 Tage liefert). Erkannt werden das BankDesk-Standardformat (`Buchungstag;Valuta;Betrag;Währung;Empfänger/Auftraggeber;IBAN;Verwendungszweck;Kategorie;Sachkonto`) und über eine Spaltenzuordnung die Exporte der Banken. Übernommen werden nur Tage, an denen das Konto noch keine Umsätze hat.
+![Kontenrundruf](docs/demo/02-kontenrundruf.gif)
 
-Regeln (Bereich „Regeln“) ordnen neuen Umsätzen beim Abruf und Import automatisch ein Sachkonto zu, z. B. „Verwendungszweck enthält Miete → 4210“; sie gelten für alle Konten oder nur für ein Bankkonto und lassen sich nachträglich auf vorhandene Umsätze anwenden. Technisch gehören sie zu einer erweiterbaren Kette von Import-Filtern; ein weiterer Filter bereitet den Verwendungszweck auf (ohne SEPA-Kürzel wie `SVWZ+` oder `EREF+NOTPROVIDED`, Referenzen und Mandat im Detaildialog).
+## Warum BankDesk?
 
-Beim Anlegen eines Bank-Zugangs schlägt BankDesk Bankname und FinTS-URL anhand der BLZ (oder einer eingefügten IBAN) vor – aus der Bankliste `blz.properties` von hbci4j, wie in Hibiscus. Die URL bitte trotzdem mit den Angaben der Bank vergleichen.
+- **Alle Banken auf einen Blick** – Girokonten, Kreditkarten und Depots verschiedener Banken in einer Anwendung.
+- **Ein Klick für alles** – der Kontenrundruf holt Salden und Umsätze aller Zugänge und fasst das Ergebnis je Konto zusammen.
+- **Deine Daten bleiben bei dir** – alles liegt in einer lokalen, mit Masterpasswort geschützten Datenbank. Kein Konto bei einem Anbieter, kein Abo.
+- **Mehr als Kontostand** – Überweisungen, Echtzeitüberweisungen, Daueraufträge, Kontoauszüge, Depot.
+- **Buchhaltung inklusive** – Umsätze per Regel Sachkonten zuordnen und als DATEV-Buchungsstapel an den Steuerberater geben.
+- **Mit echten Banken erprobt** – DKB, Deutsche Bank, Commerzbank und flatex, Freigabe per pushTAN, photoTAN und BestSign.
 
-## Technik
+## Die Features im Überblick
 
-- Java 27, Gradle (Kotlin DSL)
-- JavaFX 27 (UI)
-- Spring Boot 4 (Dependency Injection, Spring Data JPA)
-- H2 (lokale Datei-Datenbank unter `./data`)
-- hbci4j (FinTS/HBCI-Anbindung, LGPL 2.1)
+### Bank-Zugang in einer Minute einrichten
 
-## Starten
+BLZ eingeben – Bankname und FinTS-Adresse schlägt BankDesk selbst vor. Die PIN merkt sich auf Wunsch der
+Schlüsselbund deines Systems, nicht BankDesk.
 
-```
-./gradlew bootRun                                          # mit Mock-Bank (Testdaten, Datenbank data/bankdesk-test)
-./gradlew bootRun --args='--spring.profiles.active=fints'  # mit echter FinTS-Anbindung (Datenbank data/bankdesk)
-./gradlew test                                             # Tests (TestFX-Tests laufen headless)
-```
+![Bank-Zugang anlegen](docs/demo/01-bank-zugang-anlegen.gif)
 
-## Aufbau
+### Kontenrundruf: alle Konten auf einmal aktualisieren
 
-```
-de.bankdesk
- |- BankDeskApplication   Einstieg (startet JavaFX)
- |- FxApplication         startet den Spring-Kontext und das Hauptfenster
- |- ui                    JavaFX-Controller, Dialoge, BankTaskRunner (FXML unter resources/fxml, Stylesheet unter resources/css)
- |- service               Fachlogik: Zugänge, Kontenabruf, Umsätze/Filter, Überweisungen
- |- domain                JPA-Entitaeten (BankAccess, Account, BookingEntry, Transfer), Iban, Amounts
- |- repo                  Spring-Data-Repositories (Schema über Flyway, resources/db/migration)
- |- bank                  BankConnector-Interface; bank.fints (hbci4j), bank.mock (Testdaten)
-```
+Ein Klick ruft nacheinander alle Bank-Zugänge ab. Am Ende siehst du je Konto den neuen Saldo, die Zahl neuer Umsätze
+und vorgemerkte Buchungen – und Hinweise der Banken auf einen Blick. Bereits bekannte Umsätze werden nie doppelt
+gespeichert.
+
+### Umsätze finden statt suchen
+
+Suche nach Gegenpartei oder Verwendungszweck, Filter nach Zeitraum, Betrag und Richtung, Summenzeile für Eingänge und
+Ausgänge. Der Verwendungszweck erscheint lesbar, ohne SEPA-Kürzel wie `SVWZ+` oder `EREF+`; alle Details stehen im
+Doppelklick-Dialog. Vorgemerkte Umsätze des Tages werden gleich mit angezeigt. Ältere Umsätze, die die Bank nicht
+mehr liefert, lassen sich aus dem CSV-Export des Online-Bankings nachholen.
+
+![Umsätze durchsuchen und filtern](docs/demo/03-umsaetze.gif)
+
+### Überweisen – auch in Echtzeit
+
+Empfänger, IBAN, Betrag und Zweck eingeben; die IBAN wird schon beim Tippen geprüft. Vor dem Absenden zeigt eine
+Bestätigungsansicht alle Daten, dann folgen Empfängerprüfung und TAN. Auf Wunsch als Echtzeitüberweisung, die in
+Sekunden ankommt, oder als Terminüberweisung.
+
+![Echtzeitüberweisung](docs/demo/04-echtzeitueberweisung.gif)
+
+### Depot im Blick
+
+Bestand mit Kurswerten und die Wertpapierumsätze, mit Historie je Stichtag.
+
+![Depot](docs/demo/05-depot.gif)
+
+### Daueraufträge verwalten
+
+Bestehende Daueraufträge abrufen, neue anlegen, ändern oder löschen – mit Turnus wie „monatlich am 1.“ oder
+„vierteljährlich am Monatsletzten“. Vorgemerkte Terminüberweisungen stehen gleich darunter.
+
+![Daueraufträge](docs/demo/06-dauerauftraege.gif)
+
+### Kontoauszüge automatisch archivieren
+
+Elektronische Kontoauszüge als PDF abrufen und geordnet nach Konto und Jahr ablegen – nichts doppelt, nichts
+überschrieben. Ein Doppelklick öffnet den Auszug.
+
+![Kontoauszüge](docs/demo/07-kontoauszuege.gif)
+
+### Buchhaltung: Kontenplan, Regeln, DATEV-Export
+
+Für Selbstständige, Vereine und alle, die ihre Finanzen sauber verbuchen wollen:
+
+1. **Kontenplan importieren** – z. B. SKR03 oder SKR04 als CSV-Datei, oder einen eigenen Plan anlegen.
+
+   ![Kontenplan importieren](docs/demo/08-kontenplan-importieren.gif)
+
+2. **Regeln anlegen** – „Gegenpartei enthält Café, Ausgang → 4650 Bewirtung“. Neue Umsätze bekommen ihr Sachkonto
+   beim Abruf automatisch, vorhandene mit einem Klick auf „Filter anwenden“.
+
+   ![Regeln](docs/demo/09-regeln.gif)
+
+3. **DATEV-Export** – die verbuchten Umsätze eines Kontos als DATEV-Buchungsstapel für den Steuerberater.
+
+   ![DATEV-Export](docs/demo/10-datev-export.gif)
 
 ## Sicherheit
 
-- Die PIN wird nach der ersten korrekten Eingabe im Schlüsselbund des Systems gespeichert (Linux Secret Service,
-  macOS Keychain, Windows Credential Manager), nie in der Datenbank; abwählbar im PIN-Dialog, löschbar unter
-  „Bank-Zugänge“. Lehnt die Bank sie ab, wird sie gelöscht und neu abgefragt. Die TAN wird nie gespeichert.
-  PIN und TAN werden nie geloggt.
-- `data/`, Passport-Dateien und `application-local.properties` stehen in `.gitignore`.
-- Log-Dateien liegen unter `log/` (rotierend, 30 Tage); PIN und TAN werden nie geloggt.
-- Das H2-Passwort kommt aus der Umgebungsvariable `BANKDESK_DB_PASSWORD`. Ist sie nicht gesetzt, fragt BankDesk beim
-  Start ein Masterpasswort ab (beim ersten Start wird es festgelegt). Es wird nie gespeichert und lässt sich nicht
-  wiederherstellen. Datenbanken, die ohne die Variable angelegt wurden, haben das frühere Standardpasswort `change-me`.
-- Die FinTS-Produktregistrierung der Deutschen Kreditwirtschaft gehört nicht ins Repository. Sie steht lokal in
-  `./application-local.properties` (`bankdesk.fints.product-id=…`, wird automatisch eingelesen) oder in der
-  Umgebungsvariable `BANKDESK_FINTS_PRODUCT_ID`. Ohne sie nutzt hbci4j seine Test-Registrierung.
-- Die Passport-Datei je Zugang (`data/passports/`) ist mit der PIN verschlüsselt. Lässt sie sich nach einer
-  PIN-Änderung nicht mehr öffnen: Bereich „Bank-Zugänge“ → „Lokale Daten zurücksetzen …“.
-- Die Datenbankdatei ist noch nicht verschluesselt (geplant).
+- **Direkt zur Bank:** BankDesk spricht per FinTS direkt mit deiner Bank. Kein Server eines Dritten sieht deine Daten.
+- **PIN im Schlüsselbund:** Gespeichert wird die PIN nur im Schlüsselbund des Systems (Linux Secret Service, macOS
+  Keychain, Windows Credential Manager) – nie in der Datenbank. TANs werden nie gespeichert, PIN und TAN nie geloggt.
+- **Masterpasswort:** Die lokale Datenbank ist mit einem Masterpasswort geschützt, das beim ersten Start festgelegt wird.
+- **Nichts geht ohne dich:** Jede Überweisung zeigt vorher alle Daten und braucht deine TAN; weicht der Empfängername
+  ab, entscheidest du.
 
-# Design & Layout
-- Ikonlin, FontAwseome: https://kordamp.org/ikonli/cheat-sheet-fontawesome5.html
+## Ausprobieren
 
-## Offene Punkte
+Ohne Bankverbindung, mit einer eingebauten Test-Bank und erfundenen Daten – genau wie in den Animationen oben:
 
-- Überweisung, Echtzeitüberweisung und Empfängerprüfung gegen echte Banken prüfen (noch mit "UNGEPRÜFT" markierte Annahmen in `FinTsBankConnector` und `BankDeskHbciCallback`)
-- Umsatzabruf gegen echte Banken pruefen (insb. Datenmapping nach `BookingEntry`)
-- QR-TAN und TAN-Medien-Auswahl gegen echte Banken prüfen (photoTAN, pushTAN und BestSign sind geprüft)
-- Datenbankverschluesselung
-- Lizenz waehlen (hbci4j ist LGPL 2.1, das ist bei der Wahl zu beachten)
+```
+./gradlew bootRun
+```
+
+Mit deinen echten Bankkonten (eigene Datenbank, getrennt von den Testdaten):
+
+```
+./gradlew bootRun --args='--spring.profiles.active=fints'
+```
+
+Voraussetzung ist ein installiertes JDK 27; alles Weitere holt Gradle beim ersten Start.
+
+## Stand
+
+BankDesk ist jung und wird aktiv entwickelt. Konten, Salden, Umsätze, Depot, Kreditkarten und die TAN-Freigabe sind
+mit echten Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex). Überweisungen, Daueraufträge, Kontoauszüge und
+der DATEV-Import beim Steuerberater sind umgesetzt, aber noch nicht mit echten Banken erprobt – bitte zuerst mit
+kleinen Beträgen testen.
+
+Als Nächstes geplant: Auswertungen und Diagramme je Sachkonto und Monat, Verschlüsselung der Datenbankdatei.
+
+## Für Entwickler
+
+Java 27, JavaFX 27, Spring Boot 4, H2 und [hbci4j](https://github.com/hbci4j/hbci4j) für FinTS/HBCI – herzlichen Dank
+an Olaf Willuhn und die hbci4j-Community. Entwickelt mit Unterstützung von Claude.
+
+```
+./gradlew build       # kompilieren und testen (UI-Tests laufen headless)
+./gradlew demoGifs    # die Demo-GIFs neu aufnehmen (build/demo)
+```
+
+Architektur und Konventionen: `.claude/rules/architektur-0.md`. Eine Lizenz ist noch nicht gewählt (hbci4j steht
+unter LGPL 2.1).
