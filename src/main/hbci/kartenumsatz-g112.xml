@@ -1,4 +1,8 @@
 <!--
+  SPDX-License-Identifier: LGPL-2.1-or-later
+  Erweiterung der hbci4j-Syntax (hbci-300.xml, LGPL 2.1 oder später), Copyright (c) 2026 Torsten Herrmann; steht wie hbci4j
+  unter der GNU Lesser General Public License 2.1 oder später (LICENSES/LGPL-2.1.txt).
+
   BankDesk: Kreditkartenumsätze nach FinTS G112 (HKKKU/HIKKU/HIKKUS, Version 1), die hbci4j noch nicht kennt.
   Wird beim Build in eine Kopie von hbci-300.xml aus hbci4j eingesetzt (Gradle-Aufgabe kartenSyntax);
   die Kopie bleibt wie hbci4j unter der LGPL 2.1.

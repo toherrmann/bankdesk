@@ -132,5 +132,15 @@ an Olaf Willuhn und die hbci4j-Community. Entwickelt mit Unterstützung von Clau
 ./gradlew demoGifs    # die Demo-GIFs neu aufnehmen (build/demo)
 ```
 
-Architektur und Konventionen: `.claude/rules/architektur-0.md`. Eine Lizenz ist noch nicht gewählt (hbci4j steht
-unter LGPL 2.1).
+Architektur und Konventionen: `.claude/rules/architektur-0.md`.
+
+## Lizenz
+
+BankDesk steht unter der [MIT-Lizenz](LICENSE): Nutzen, ändern und weitergeben, auch kommerziell, solange der
+Lizenzhinweis erhalten bleibt.
+
+Ausnahme sind die Erweiterungen von [hbci4j](https://github.com/hbci4j/hbci4j) (`src/main/java/org/kapott/`,
+`src/main/hbci/` und die daraus erzeugte `hbci-300.xml`): Sie ändern hbci4j und stehen deshalb wie hbci4j unter der
+[LGPL 2.1 oder später](LICENSES/LGPL-2.1.txt). hbci4j selbst wird unverändert als eigene Bibliothek mitgeliefert und
+lässt sich austauschen. Die Lizenzen aller weiteren Bibliotheken stehen in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -120,6 +120,12 @@ val kartenSyntax by tasks.registering {
         insert("<SEG type=\"KreditkartenUmsatz2\" minnum=\"0\"/>", "\n            <SEG type=\"KartenUmsatz1\" minnum=\"0\"/>", before = false)
         insert("<SEG type=\"KreditkartenUmsatzRes2\" minnum=\"0\"/>", "\n            <SEG type=\"KartenUmsatzRes1\" minnum=\"0\"/>", before = false)
         insert("<SEG type=\"KreditkartenUmsatzPar2\" minnum=\"0\"/>", "\n            <SEG type=\"KartenUmsatzPar1\" minnum=\"0\"/>", before = false)
+        // LGPL 2.1, Abschnitt 2a: geänderte Dateien tragen einen deutlichen Änderungshinweis mit Datum
+        val notice = "\n<!-- Geändert von Torsten Herrmann für BankDesk (2026): Kreditkartenumsätze HKKKU/HIKKU/HIKKUS v1 aus " +
+            "src/main/hbci/kartenumsatz-g112.xml eingefügt. Steht wie hbci4j unter der LGPL 2.1 oder später. -->"
+        val declaration = syntax.indexOf("?>")
+        check(declaration > 0) { "hbci-300.xml: XML-Deklaration fehlt." }
+        syntax = syntax.substring(0, declaration + 2) + notice + syntax.substring(declaration + 2)
         val target = output.get().file("bankdesk/hbci/hbci-300.xml").asFile
         target.parentFile.mkdirs()
         target.writeText(syntax, Charsets.UTF_8)
@@ -128,4 +134,12 @@ val kartenSyntax by tasks.registering {
 
 sourceSets.main {
     resources.srcDir(kartenSyntax)
+}
+
+// Lizenz, Hinweise zu Drittanbietern und LGPL-Text in jedes Jar (auch das ausführbare bootJar)
+tasks.withType<Jar>().configureEach {
+    metaInf {
+        from("LICENSE", "THIRD-PARTY-NOTICES.md")
+        from("LICENSES") { into("licenses") }
+    }
 }
