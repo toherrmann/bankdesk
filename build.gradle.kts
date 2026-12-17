@@ -75,6 +75,23 @@ tasks.withType<Test> {
     systemProperty("testfx.robot", "glass")
 }
 
+// Demo-GIFs für Marketing (src/test/java/de/bankdesk/demo), Ausgabe unter build/demo. Nicht Teil von build/test.
+val demoGifs by tasks.registering(Test::class) {
+    description = "Nimmt animierte Demo-GIFs der Oberfläche mit der Mock-Bank auf (build/demo)."
+    group = "documentation"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter { includeTestsMatching("de.bankdesk.demo.*") }
+    systemProperty("bankdesk.demo", "true")
+    systemProperty("bankdesk.demo.out", layout.buildDirectory.dir("demo").get().asFile.absolutePath)
+    maxHeapSize = "2g"
+    // eigener Arbeitsordner: Log der Demo nicht im Log der Anwendung
+    val home = layout.buildDirectory.dir("demo/home").get().asFile
+    workingDir = home
+    doFirst { home.mkdirs() }
+    outputs.upToDateWhen { false }
+}
+
 // Syntax von hbci4j um die Kreditkartenumsätze nach FinTS G112 (HKKKU) erweitern, die hbci4j noch nicht kennt.
 // Die erweiterte Kopie von hbci-300.xml liegt unter bankdesk/hbci/ im Classpath; FinTsBankConnector setzt dafür
 // kernel.kernel.xmlpath. Sobald hbci4j HKKKU selbst kann, fällt das weg.
