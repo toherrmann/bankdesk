@@ -31,6 +31,7 @@ public class MainController {
     private final Environment environment;
     private final StatusInfo statusInfo;
 
+    @FXML private HBox header;
     @FXML private ToggleGroup navGroup;
     @FXML private ToggleButton accessNav;
     @FXML private ToggleButton accountsNav;
@@ -82,6 +83,7 @@ public class MainController {
         progress.managedProperty().bind(runner.runningProperty());
         statusLabel.textProperty().bind(runner.statusProperty());
         setUpStatusInfo();
+        HeaderLayout.install(header);
 
         boolean fints = environment.matchesProfiles("fints");
         modeLabel.setText(fints ? "Echtbetrieb – echte Banken" : "Testbetrieb – Mock-Bank");
