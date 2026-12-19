@@ -15,10 +15,10 @@ import java.util.TreeMap;
  * verschiedener Währungen werden nie zusammengerechnet). Depots (Saldo = Depotwert) zählen mit, stehen aber
  * zusätzlich getrennt in {@code depots}; {@code accounts} sind alle übrigen Konten (auch Kreditkarten).
  * Die Maps sind nach Währung sortiert. Konten ohne Saldo (noch nicht abgerufen oder laut UPD ohne Saldoabruf)
- * zählen in {@code withoutBalance}.
+ * bleiben unberücksichtigt.
  */
 public record BalanceTotals(Map<String, BigDecimal> accounts, Map<String, BigDecimal> depots,
-                            Map<String, BigDecimal> total, int withoutBalance) {
+                            Map<String, BigDecimal> total) {
 
     private static final String EUR = "EUR";
 
@@ -26,10 +26,8 @@ public record BalanceTotals(Map<String, BigDecimal> accounts, Map<String, BigDec
         Map<String, BigDecimal> accounts = new TreeMap<>();
         Map<String, BigDecimal> depots = new TreeMap<>();
         Map<String, BigDecimal> total = new TreeMap<>();
-        int withoutBalance = 0;
         for (AccountView view : views) {
             if (view.balance() == null) {
-                withoutBalance++;
                 continue;
             }
             String currency = view.currency() == null || view.currency().isBlank() ? EUR : view.currency();
@@ -37,7 +35,7 @@ public record BalanceTotals(Map<String, BigDecimal> accounts, Map<String, BigDec
             total.merge(currency, view.balance(), BigDecimal::add);
         }
         return new BalanceTotals(Collections.unmodifiableMap(accounts), Collections.unmodifiableMap(depots),
-                Collections.unmodifiableMap(total), withoutBalance);
+                Collections.unmodifiableMap(total));
     }
 
     /**
@@ -51,9 +49,6 @@ public record BalanceTotals(Map<String, BigDecimal> accounts, Map<String, BigDec
             parts.add("Depots " + format(depots));
         }
         parts.add((depots.isEmpty() ? "Summe der Salden " : "Summe ") + format(total));
-        if (withoutBalance > 0) {
-            parts.add(withoutBalance == 1 ? "1 Konto ohne Saldo" : withoutBalance + " Konten ohne Saldo");
-        }
         return String.join("   ·   ", parts);
     }
 

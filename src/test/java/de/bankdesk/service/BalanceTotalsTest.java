@@ -72,10 +72,8 @@ class BalanceTotalsTest {
     }
 
     @Test
-    void kontenOhneSaldoWerdenGezaehlt() {
-        assertThat(BalanceTotals.of(List.of(giro("1.00"), giro(null))).text())
-                .isEqualTo("Summe der Salden 1,00 €   ·   1 Konto ohne Saldo");
-        assertThat(BalanceTotals.of(List.of(giro(null), depot(null))).text())
-                .isEqualTo("Summe der Salden 0,00 €   ·   2 Konten ohne Saldo");
+    void kontenOhneSaldoBleibenUnberuecksichtigt() {
+        assertThat(BalanceTotals.of(List.of(giro("1.00"), giro(null))).text()).isEqualTo("Summe der Salden 1,00 €");
+        assertThat(BalanceTotals.of(List.of(giro(null), depot(null))).text()).isEqualTo("Summe der Salden 0,00 €");
     }
 }
