@@ -333,6 +333,7 @@
     -fx-border-color: #C8C8C8 transparent transparent transparent;
 }
 .totals-bar .label { -fx-font-weight: bold; -fx-text-fill: -bd-text; }
+.totals-bar .label.negative { -fx-text-fill: -bd-red; }
 
 /* ---------- Baum Zugänge → Konten ---------- */
 .tree-view { -fx-background-color: -bd-sand; -fx-border-color: transparent; }
