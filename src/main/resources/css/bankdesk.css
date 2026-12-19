@@ -241,14 +241,12 @@
 /* Kalender: Monat und Jahr weiß auf dunklem Blau (Modena: Grau, zu wenig Kontrast) */
 .date-picker-popup > .month-year-pane { -fx-background-color: -bd-blue-dark; }
 .date-picker-popup > * > .spinner > .spinner-label { -fx-text-fill: white; -fx-font-weight: bold; }
-/* Rahmen immer 2 px (nur mit Fokus sichtbar), sonst wächst der Button mit dem Fokus (.button:focused) und das Popup springt */
+/* Blättern-Buttons nehmen keinen Fokus: sonst bleiben sie nach dem Klick markiert und wachsen
+   mit dem Rahmen von .button:focused, das Popup springt. Tastatur: Bild auf/ab im Kalender. */
 .date-picker-popup > * > .spinner > .button {
     -fx-background-color: transparent;
-    -fx-border-color: transparent;
-    -fx-border-width: 2;
-    -fx-border-radius: 4;
+    -fx-focus-traversable: false;
 }
-.date-picker-popup > * > .spinner > .button:focused { -fx-background-color: transparent; -fx-border-color: white; }
 .date-picker-popup > * > .spinner > .button:hover,
 .date-picker-popup > * > .spinner > .button:armed { -fx-background-color: -bd-blue; }
 .date-picker-popup > * > .spinner > .button > .left-arrow,

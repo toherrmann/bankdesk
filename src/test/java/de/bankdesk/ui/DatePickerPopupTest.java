@@ -4,6 +4,7 @@ import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.DatePicker;
+import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -19,7 +20,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Der Kalender des DatePickers mit bankdesk.css: Blättern darf seine Größe nicht ändern. */
+/** Der Kalender des DatePickers mit bankdesk.css: Blättern ändert seine Größe nicht, die Buttons bleiben nicht markiert. */
 @ExtendWith(ApplicationExtension.class)
 class DatePickerPopupTest {
 
@@ -35,7 +36,7 @@ class DatePickerPopupTest {
     }
 
     @Test
-    void blaetternAendertDieGroesseNicht(FxRobot robot) {
+    void blaetternAendertGroesseUndFokusNicht(FxRobot robot) {
         robot.interact(picker::show);
         WaitForAsyncUtils.waitForFxEvents();
         Node popup = robot.lookup(".date-picker-popup").query();
@@ -43,12 +44,15 @@ class DatePickerPopupTest {
         assertThat(buttons).hasSize(4);
         Bounds before = popup.getLayoutBounds();
 
-        // Jahr vor (bekommt den Fokus), dann Monat zurück
+        // Jahr vor, dann Monat zurück
         robot.clickOn(buttons.get(3));
         robot.clickOn(buttons.get(0));
         WaitForAsyncUtils.waitForFxEvents();
 
         assertThat(popup.getLayoutBounds()).isEqualTo(before);
+        assertThat(buttons).noneMatch(Node::isFocused);
+        assertThat(popup.lookupAll(".spinner-label")).extracting(n -> ((Label) n).getText())
+                .containsExactly("November", "2027");
         assertThat(picker.getValue()).isEqualTo(LocalDate.of(2026, 12, 19));
         robot.interact(picker::hide);
     }
