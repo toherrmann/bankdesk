@@ -64,6 +64,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -143,10 +144,12 @@ public class FinTsBankConnector implements BankConnector {
             Map<Konto, HBCIJob<?>> depotListJobs = new LinkedHashMap<>();
             Map<Konto, HBCIJob<?>> depotTransactionJobs = new LinkedHashMap<>();
             Konto[] known = passport.getAccounts();
+            Set<String> sharedIbans = sharedIbans(known);
             for (Konto konto : known == null ? new Konto[0] : known) {
                 if (isDepot(konto)) {
                     depots.add(konto);
-                    queueDepotJobs(handle, konto, request, depotListJobs, depotTransactionJobs, warnings);
+                    queueDepotJobs(handle, konto, depotIban(konto, sharedIbans), request, depotListJobs,
+                            depotTransactionJobs, warnings);
                     continue;
                 }
                 if (normalizeIban(konto.iban).isEmpty()) {
@@ -255,7 +258,8 @@ public class FinTsBankConnector implements BankConnector {
                 result.add(mapCard(card, cardJobs.get(card), warnings));
             }
             for (Konto depot : depots) {
-                result.add(mapDepot(depot, depotListJobs.get(depot), depotTransactionJobs.get(depot), warnings));
+                result.add(mapDepot(depot, depotIban(depot, sharedIbans), depotListJobs.get(depot),
+                        depotTransactionJobs.get(depot), warnings));
             }
             return new SyncResult(result, warnings, callback.chosenTanMethod());
         });
@@ -1081,10 +1085,10 @@ public class FinTsBankConnector implements BankConnector {
      * zweite ab dem letzten Handelstag 2 Umsätze, die schon gespeichert waren. GEPRÜFT (Deutsche Bank, 15.12.2026):
      * leeres Depot, Bestand mit 3010 „Es liegen keine Einträge vor“.
      */
-    private static void queueDepotJobs(HBCIHandler handle, Konto depot, SyncRequest request,
+    private static void queueDepotJobs(HBCIHandler handle, Konto depot, String iban, SyncRequest request,
                                        Map<Konto, HBCIJob<?>> listJobs, Map<Konto, HBCIJob<?>> transactionJobs,
                                        List<String> warnings) {
-        String label = depotLabel(depot);
+        String label = depotLabel(depot, iban);
         if (request.balances() && allows(depot, BankJobs.DEPOT_LIST)) {
             try {
                 HBCIJob<?> job = handle.newJob("WPDepotList");
@@ -1100,7 +1104,7 @@ public class FinTsBankConnector implements BankConnector {
             try {
                 HBCIJob<?> job = handle.newJob("WPDepotUms");
                 job.setParam("my", depot);
-                LocalDate since = request.sinceFor(depotKey(depot));
+                LocalDate since = request.sinceFor(depotKey(depot, iban));
                 if (since == null) {
                     since = earliestAvailable(job.getJobRestrictions(), LocalDate.now());
                 }
@@ -1117,22 +1121,47 @@ public class FinTsBankConnector implements BankConnector {
         }
     }
 
-    /** Schlüssel in {@link SyncRequest#sinceFor}: IBAN, sonst Depotnummer (wie {@code AccountData.key()}). */
-    private static String depotKey(Konto depot) {
+    /** IBANs, die mehr als ein Konto der UPD trägt (normalisiert). */
+    static Set<String> sharedIbans(Konto[] accounts) {
+        Set<String> seen = new HashSet<>();
+        Set<String> shared = new HashSet<>();
+        for (Konto konto : accounts == null ? new Konto[0] : accounts) {
+            String iban = normalizeIban(konto.iban);
+            if (!iban.isEmpty() && !seen.add(iban)) {
+                shared.add(iban);
+            }
+        }
+        return shared;
+    }
+
+    /**
+     * IBAN des Depots, leer, wenn es keine eigene hat. Trägt noch ein anderes Konto dieselbe IBAN, gehört sie nicht
+     * dem Depot: Das Depot wird dann wie eins ohne IBAN über die Depotnummer geführt, sonst ordnet der Abgleich
+     * Depot und Konto demselben Eintrag zu, und das Depot überschreibt das Konto.
+     *
+     * <p>GEPRÜFT (comdirect, 19.12.2026): Depot und Verrechnungskonto haben dieselbe Kontonummer. hbci4j trägt die
+     * IBAN aus HISPA in alle UPD-Konten mit dieser Nummer ein ({@code GVSEPAInfo} vergleicht ohne Unterkontonummer),
+     * ab der zweiten Sitzung hatte das Depot die IBAN des Verrechnungskontos. UNGEPRÜFT: der Abruf mit dieser Regel.
+     */
+    static String depotIban(Konto depot, Set<String> sharedIbans) {
         String iban = normalizeIban(depot.iban);
+        return sharedIbans.contains(iban) ? "" : iban;
+    }
+
+    /** Schlüssel in {@link SyncRequest#sinceFor}: IBAN, sonst Depotnummer (wie {@code AccountData.key()}). */
+    private static String depotKey(Konto depot, String iban) {
         return iban.isEmpty() ? depot.number.strip() : iban;
     }
 
     /** Für Logs und Hinweise: IBAN, sonst gekürzte Depotnummer. */
-    private static String depotLabel(Konto depot) {
-        String iban = normalizeIban(depot.iban);
+    private static String depotLabel(Konto depot, String iban) {
         return iban.isEmpty() ? masked(depot.number) : iban;
     }
 
     /** Depot mit Bestand (Depotwert als Saldo) und Wertpapierumsätzen, soweit abgerufen und lesbar. */
-    private static AccountData mapDepot(Konto depot, HBCIJob<?> listJob, HBCIJob<?> transactionJob,
+    private static AccountData mapDepot(Konto depot, String iban, HBCIJob<?> listJob, HBCIJob<?> transactionJob,
                                         List<String> warnings) {
-        String label = depotLabel(depot);
+        String label = depotLabel(depot, iban);
         BalanceData balance = null;
         LocalDate snapshot = null;
         List<de.bankdesk.bank.SyncResult.PositionData> positions = null;
@@ -1170,7 +1199,6 @@ public class FinTsBankConnector implements BankConnector {
                         errorsOf(jobResult)));
             }
         }
-        String iban = normalizeIban(depot.iban);
         de.bankdesk.bank.SyncResult.DepotData data = positions == null && transactions == null ? null
                 : new de.bankdesk.bank.SyncResult.DepotData(snapshot, positions, transactions);
         return new AccountData(iban.isEmpty() ? null : iban, normalizeBlank(depot.bic), normalizeBlank(depot.type),
