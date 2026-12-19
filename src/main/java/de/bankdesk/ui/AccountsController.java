@@ -4,6 +4,7 @@ import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountView;
+import de.bankdesk.service.BalanceTotals;
 import de.bankdesk.service.BankAccessService;
 import de.bankdesk.service.ChartOfAccountsService;
 import de.bankdesk.service.ValidationException;
@@ -40,8 +41,9 @@ import java.util.function.LongConsumer;
 
 /**
  * Controller für {@code fxml/accounts.fxml} (Bereich "Konten"): Konten mit Saldo, gefiltert über die
- * Selectbox "Bank-Zugang" (ohne Auswahl alle Konten aller Zugänge). Abrufe gelten dem gefilterten
- * Zugang, ohne Filter dem Zugang des markierten Kontos. Enthält keine Fachlogik.
+ * Selectbox "Bank-Zugang" (ohne Auswahl alle Konten aller Zugänge), darunter die Summe der Salden
+ * ({@link BalanceTotals}). Abrufe gelten dem gefilterten Zugang, ohne Filter dem Zugang des markierten Kontos.
+ * Enthält keine Fachlogik.
  */
 @Component
 public class AccountsController {
@@ -95,6 +97,7 @@ public class AccountsController {
     @FXML private Button transferButton;
     @FXML private ComboBox<AccessChoice> accessBox;
     @FXML private Label countLabel;
+    @FXML private Label totalsLabel;
     @FXML private Label title;
     @FXML private Label subtitle;
 
@@ -343,6 +346,12 @@ public class AccountsController {
         accounts.setAll(all ? accountService.allAccounts() : accountService.accounts(choice.accessId()));
         accessColumn.setVisible(all);
         countLabel.setText(accounts.size() == 1 ? "1 Konto" : accounts.size() + " Konten");
+        BalanceTotals totals = BalanceTotals.of(accounts);
+        totalsLabel.setText(totals.text());
+        totalsLabel.getStyleClass().remove("negative");
+        if (totals.negative()) {
+            totalsLabel.getStyleClass().add("negative");
+        }
         if (all) {
             title.setText("Alle Bank-Zugänge");
             subtitle.setText("Konten aller Bank-Zugänge");

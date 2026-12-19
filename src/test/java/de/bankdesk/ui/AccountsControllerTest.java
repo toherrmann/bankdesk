@@ -134,6 +134,7 @@ class AccountsControllerTest {
         assertThat(table(robot).getItems()).containsExactly(GIRO, TAGESGELD, DEPOT);
         assertThat(accessColumn(robot).isVisible()).isTrue();
         assertThat(robot.lookup("#countLabel").queryAs(Label.class).getText()).isEqualTo("3 Konten");
+        assertThat(robot.lookup("#totalsLabel").queryAs(Label.class).getText()).isEqualTo("Summe der Salden 2.734,50 €");
         assertThat(robot.lookup("2.246,50 €").tryQuery()).isPresent();
         assertThat(robot.lookup("DE40 1234 5678 0000 1234 56").tryQuery()).isPresent();
         assertThat(robot.lookup("20.11.2026 09:30").tryQuery()).isPresent();
@@ -147,6 +148,7 @@ class AccountsControllerTest {
         assertThat(accessColumn(robot).isVisible()).isFalse();
         assertThat(robot.lookup("#title").queryAs(Label.class).getText()).isEqualTo("Testbank");
         assertThat(robot.lookup("#countLabel").queryAs(Label.class).getText()).isEqualTo("2 Konten");
+        assertThat(robot.lookup("#totalsLabel").queryAs(Label.class).getText()).isEqualTo("Summe der Salden 2.234,50 €");
 
         filter(robot, null);
 
@@ -190,6 +192,7 @@ class AccountsControllerTest {
 
         assertThat(table(robot).getItems()).containsExactly(GIRO, updated, DEPOT);
         assertThat(table(robot).getSelectionModel().getSelectedItem()).isEqualTo(updated);
+        assertThat(robot.lookup("#totalsLabel").queryAs(Label.class).getText()).isEqualTo("Summe der Salden 2.846,50 €");
         assertThat(dataChanged.get()).isEqualTo(1);
     }
 
