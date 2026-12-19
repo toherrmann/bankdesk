@@ -23,9 +23,10 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "JavaFX gemeinsam aktualisieren",
+      "description": "JavaFX gemeinsam aktualisieren, ohne Early-Access-Versionen (z. B. 28-ea+12; der Regex-Manager erkennt sie nicht als Vorabversion)",
       "matchPackageNames": ["org.openjfx:**"],
-      "groupName": "JavaFX"
+      "groupName": "JavaFX",
+      "allowedVersions": "!/-ea/"
     },
     {
       "description": "Ikonli-Module gemeinsam aktualisieren",
