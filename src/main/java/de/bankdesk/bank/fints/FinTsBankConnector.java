@@ -1141,7 +1141,8 @@ public class FinTsBankConnector implements BankConnector {
      *
      * <p>GEPRÜFT (comdirect, 19.12.2026): Depot und Verrechnungskonto haben dieselbe Kontonummer. hbci4j trägt die
      * IBAN aus HISPA in alle UPD-Konten mit dieser Nummer ein ({@code GVSEPAInfo} vergleicht ohne Unterkontonummer),
-     * ab der zweiten Sitzung hatte das Depot die IBAN des Verrechnungskontos. UNGEPRÜFT: der Abruf mit dieser Regel.
+     * ab der zweiten Sitzung hatte das Depot die IBAN des Verrechnungskontos. GEPRÜFT (comdirect, 19.12.2026): Mit
+     * dieser Regel bleiben Depot und Verrechnungskonto auch im zweiten Abruf getrennt, das Depot über die Depotnummer.
      */
     static String depotIban(Konto depot, Set<String> sharedIbans) {
         String iban = normalizeIban(depot.iban);
