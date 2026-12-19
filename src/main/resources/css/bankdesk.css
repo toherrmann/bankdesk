@@ -241,6 +241,20 @@
 /* Kalender: Monat und Jahr weiß auf dunklem Blau (Modena: Grau, zu wenig Kontrast) */
 .date-picker-popup > .month-year-pane { -fx-background-color: -bd-blue-dark; }
 .date-picker-popup > * > .spinner > .spinner-label { -fx-text-fill: white; -fx-font-weight: bold; }
+/* Blättern-Buttons nehmen keinen Fokus: sonst bleiben sie nach dem Klick markiert und wachsen
+   mit dem Rahmen von .button:focused, das Popup springt. Tastatur: Bild auf/ab im Kalender. */
+.date-picker-popup > * > .spinner > .button {
+    -fx-background-color: transparent;
+    -fx-focus-traversable: false;
+}
+.date-picker-popup > * > .spinner > .button:hover,
+.date-picker-popup > * > .spinner > .button:armed { -fx-background-color: -bd-blue; }
+.date-picker-popup > * > .spinner > .button > .left-arrow,
+.date-picker-popup > * > .spinner > .button > .right-arrow,
+.date-picker-popup > * > .spinner > .button:hover > .left-arrow,
+.date-picker-popup > * > .spinner > .button:hover > .right-arrow,
+.date-picker-popup > * > .spinner > .button:pressed > .left-arrow,
+.date-picker-popup > * > .spinner > .button:pressed > .right-arrow { -fx-background-color: white; -fx-effect: null; }
 .filter-pane .text-field.invalid { -fx-border-color: #FFB4AB; -fx-border-width: 3; }
 
 /* ---------- Hinweisbox ---------- */
