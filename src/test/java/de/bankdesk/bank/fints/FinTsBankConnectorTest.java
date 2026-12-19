@@ -474,4 +474,42 @@ class FinTsBankConnectorTest {
         ohneNummer.allowedGVs = java.util.List.of("HKWPD");
         assertThat(FinTsBankConnector.isDepot(ohneNummer)).isFalse();
     }
+
+    @Test
+    void depotMitIbanEinesAnderenKontosWirdUeberDieDepotnummerGefuehrt() {
+        // comdirect: Depot und Verrechnungskonto mit derselben Kontonummer, hbci4j gibt beiden die IBAN des Kontos
+        Konto giro = new Konto();
+        giro.number = "0532013000";
+        giro.iban = "DE89 3704 0044 0532 0130 00";
+        giro.allowedGVs = java.util.List.of("HKSAL", "HKKAZ", "HKCCS");
+        Konto depot = new Konto();
+        depot.number = "0532013000";
+        depot.iban = "DE89370400440532013000";
+        depot.allowedGVs = java.util.List.of("HKWPD", "HKWDU");
+
+        java.util.Set<String> shared = FinTsBankConnector.sharedIbans(new Konto[] {giro, depot});
+
+        assertThat(shared).containsExactly("DE89370400440532013000");
+        assertThat(FinTsBankConnector.depotIban(depot, shared)).as("IBAN gehört dem Konto").isEmpty();
+    }
+
+    @Test
+    void depotMitEigenerIbanBehaeltSie() {
+        // flatex: Depot mit eigener IBAN neben dem Verrechnungskonto
+        Konto giro = new Konto();
+        giro.number = "0532013000";
+        giro.iban = "DE89370400440532013000";
+        Konto depot = new Konto();
+        depot.number = "0202051";
+        depot.iban = "DE02120300000000202051";
+        Konto ohneIban = new Konto();
+        ohneIban.number = "4711";
+
+        java.util.Set<String> shared = FinTsBankConnector.sharedIbans(new Konto[] {giro, depot, ohneIban});
+
+        assertThat(shared).isEmpty();
+        assertThat(FinTsBankConnector.depotIban(depot, shared)).isEqualTo("DE02120300000000202051");
+        assertThat(FinTsBankConnector.depotIban(ohneIban, shared)).isEmpty();
+        assertThat(FinTsBankConnector.sharedIbans(null)).isEmpty();
+    }
 }
