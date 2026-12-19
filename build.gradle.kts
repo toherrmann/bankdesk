@@ -3,7 +3,7 @@ plugins {
     id("org.springframework.boot") version "4.0.4"
     id("io.spring.dependency-management") version "1.1.7"
     id("org.openjfx.javafxplugin") version "0.1.0"
-    id("io.freefair.lombok") version "9.8.0"
+    id("io.freefair.lombok") version "9.8.3"
 }
 
 group = "de.bankdesk"
