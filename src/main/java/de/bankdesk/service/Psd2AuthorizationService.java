@@ -77,8 +77,8 @@ public class Psd2AuthorizationService {
         if (access.getPsd2RedirectUrl() == null || access.getPsd2AspspName() == null) {
             throw new IllegalStateException("Der PSD2-Zugang ist unvollständig eingerichtet (Bank, Redirect-URL).");
         }
-        char[] key = keys.load(access.getPsd2ApplicationId()).orElseThrow(() -> new IllegalStateException(
-                "Der Schlüssel für Enable Banking fehlt im Schlüsselbund. Bitte den Zugang neu einrichten."));
+        char[] key = keys.load(access.getPsd2ApplicationId()).orElseThrow(
+                () -> Psd2KeyStore.missingKey(access.getPsd2ApplicationId(), keys.isAvailable()));
         Psd2Credentials credentials = new Psd2Credentials(access.getPsd2ApplicationId(), key);
         String oldSession = access.getPsd2SessionId();
         try {

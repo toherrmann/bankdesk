@@ -135,10 +135,23 @@ class Psd2AuthorizationServiceTest {
 
     @Test
     void ohneSchluesselKeinBankkontakt() {
+        when(keyStore.isAvailable()).thenReturn(true);
         when(keyStore.load("app-123")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.authorize(access.getId()))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Schlüssel");
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Application-ID app-123").hasMessageContaining("erneut laden");
+        verify(psd2, never()).startAuthorization(any(), any(), any(), any());
+    }
+
+    @Test
+    void ohneSchluesselbundEigeneMeldung() {
+        when(keyStore.isAvailable()).thenReturn(false);
+        when(keyStore.load("app-123")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.authorize(access.getId()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Schlüsselbund des Systems ist nicht erreichbar");
         verify(psd2, never()).startAuthorization(any(), any(), any(), any());
     }
 
