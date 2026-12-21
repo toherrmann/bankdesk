@@ -236,7 +236,8 @@ public class BankAccessService {
             throw new IllegalArgumentException("Bitte zuerst die Application-ID eingeben.");
         }
         char[] key = privateKeyPem != null ? privateKeyPem.clone() : psd2Keys.load(id).orElseThrow(
-                () -> new IllegalStateException("Bitte zuerst den privaten Schlüssel (.pem) laden."));
+                // Ohne geladene Datei geht es nur um einen eingerichteten Zugang (neue sperrt der Dialog vorher).
+                () -> Psd2KeyStore.missingKey(id, psd2Keys.isAvailable()));
         Psd2Credentials credentials = new Psd2Credentials(id, key);
         try {
             return psd2.aspsps(credentials, PSD2_COUNTRY).stream()

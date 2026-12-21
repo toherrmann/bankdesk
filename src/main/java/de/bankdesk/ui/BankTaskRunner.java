@@ -9,6 +9,7 @@ import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.concurrent.Task;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
+import javafx.scene.layout.Region;
 import javafx.stage.Window;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -139,6 +140,8 @@ public class BankTaskRunner {
             alert.initOwner(owner);
             alert.setTitle("BankDesk");
             alert.setHeaderText("Bankaufruf fehlgeschlagen");
+            // Höhe nach dem Text, sonst kürzt JavaFX lange Meldungen mit „…“ (z. B. Schlüssel für Enable Banking).
+            alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
             alert.showAndWait();
         };
         // Nicht direkt im Event-Handler blockieren, damit onFinished sofort laufen kann.

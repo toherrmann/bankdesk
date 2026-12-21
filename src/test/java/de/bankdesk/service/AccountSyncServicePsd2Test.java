@@ -177,11 +177,27 @@ class AccountSyncServicePsd2Test {
 
     @Test
     void ohneSchluesselKlareMeldung() {
+        when(keyStore.isAvailable()).thenReturn(true);
         when(keyStore.load("app-123")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.synchronize(access.getId(), PinEntry.stored(), true))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Schlüssel");
+                .hasMessageContaining("Application-ID app-123")
+                .hasMessageContaining("Standard-Schlüsselbund")
+                .hasMessageContaining("anderen oder gesperrten Schlüsselbund")
+                .hasMessageContaining("„app-123.pem“");
+        verify(psd2, never()).synchronize(any(), any(), any());
+    }
+
+    @Test
+    void ohneSchluesselbundEigeneMeldung() {
+        when(keyStore.isAvailable()).thenReturn(false);
+        when(keyStore.load("app-123")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.synchronize(access.getId(), PinEntry.stored(), true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Schlüsselbund des Systems ist nicht erreichbar")
+                .hasMessageNotContaining("app-123.pem");
         verify(psd2, never()).synchronize(any(), any(), any());
     }
 

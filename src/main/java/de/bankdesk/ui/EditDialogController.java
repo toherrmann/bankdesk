@@ -125,7 +125,8 @@ public class EditDialogController {
             applicationIdField.setText(existing.getPsd2ApplicationId());
             aspspBox.getEditor().setText(existing.getPsd2AspspName());
             redirectUrlField.setText(existing.getPsd2RedirectUrl());
-            keyStatus.setText("Im Schlüsselbund gespeichert. Nur bei einem neuen Schlüssel erneut laden.");
+            keyStatus.setText("Im Schlüsselbund gespeichert. Erneut laden bei einem neuen Schlüssel oder wenn BankDesk "
+                    + "ihn im Schlüsselbund nicht findet.");
         } else {
             titleLabel.setText("Bank-Zugang bearbeiten");
             typeBox.setVisible(false);

@@ -22,4 +22,25 @@ public interface Psd2KeyStore {
 
     /** Löscht einen gespeicherten Schlüssel; fehlt er, passiert nichts. */
     void delete(String applicationId);
+
+    /**
+     * Fehler, wenn {@link #load} für einen eingerichteten Zugang nichts liefert, mit Ursache und Abhilfe. java-keyring
+     * liest nur den Standard-Schlüsselbund: Hat sich der geändert (unter GNOME z. B. ein neu angelegter „Default
+     * Keyring“), liegt der Eintrag noch im alten, ist für BankDesk aber unsichtbar (beobachtet 21.12.2026). Die
+     * Application-ID ist kein Geheimnis und nennt die passende .pem-Datei.
+     *
+     * @param keyringAvailable Ergebnis von {@link #isAvailable()}
+     */
+    static IllegalStateException missingKey(String applicationId, boolean keyringAvailable) {
+        if (!keyringAvailable) {
+            return new IllegalStateException("Der Schlüsselbund des Systems ist nicht erreichbar, deshalb lässt sich "
+                    + "der Schlüssel für Enable Banking nicht lesen. Bitte prüfen, ob der Schlüsselbund-Dienst läuft "
+                    + "(unter Linux z. B. GNOME Keyring oder KWallet), und BankDesk neu starten.");
+        }
+        return new IllegalStateException("Der Schlüssel für Enable Banking (Application-ID " + applicationId
+                + ") wurde im Standard-Schlüsselbund des Systems nicht gefunden. Er kann in einem anderen oder "
+                + "gesperrten Schlüsselbund liegen, z. B. wenn sich der Standard-Schlüsselbund geändert hat.\n\n"
+                + "Abhilfe: Im Bereich „Bank-Zugänge“ den Zugang bearbeiten und den privaten Schlüssel erneut laden "
+                + "(Datei meist „" + applicationId + ".pem“). Konten, Umsätze und Freigabe bleiben erhalten.");
+    }
 }

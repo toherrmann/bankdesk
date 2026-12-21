@@ -146,8 +146,8 @@ public class AccountSyncService {
                 || !access.getPsd2ValidUntil().isAfter(LocalDateTime.now(clock))) {
             throw new ConsentRequiredException("Für „" + access.getName() + "“ ist eine Freigabe bei der Bank nötig.");
         }
-        char[] key = psd2Keys.load(access.getPsd2ApplicationId()).orElseThrow(() -> new IllegalStateException(
-                "Der Schlüssel für Enable Banking fehlt im Schlüsselbund. Bitte den Zugang neu einrichten."));
+        char[] key = psd2Keys.load(access.getPsd2ApplicationId()).orElseThrow(
+                () -> Psd2KeyStore.missingKey(access.getPsd2ApplicationId(), psd2Keys.isAvailable()));
         Psd2Credentials credentials = new Psd2Credentials(access.getPsd2ApplicationId(), key);
         try {
             SyncRequest request = withBookings
