@@ -294,6 +294,12 @@ class FinTsBankConnectorTest {
     }
 
     @Test
+    void diagnoseOhneRueckmeldung() {
+        assertThat(FinTsBankConnector.diagnosis(null, new org.kapott.hbci.status.HBCIExecStatus()))
+                .isEqualTo("keine Rückmeldung der Bank zum Auftrag");
+    }
+
+    @Test
     void hinweisEnthaeltMeldungDerBank() {
         // Beobachtet bei flatex: Saldo6 mit 9380, dazu die allgemeine Meldung 9050
         HBCIRetVal[] status = status("9050", "Teilweise fehlerhaft.", "9380", "Benutzer hat keine Auftragsberechtigung.",
