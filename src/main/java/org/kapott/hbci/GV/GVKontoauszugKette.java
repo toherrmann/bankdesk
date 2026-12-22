@@ -38,7 +38,7 @@ import org.kapott.hbci.structures.Konto;
  * Dialogaufbaus. Lowlevel-Name und Syntax wie {@link GVKontoauszug} ({@code Kontoauszug}).
  *
  * <p>Änderung gegenüber hbci4j: nur {@link #redo()} und die Konstruktoren mit Kette; Abruf und Auswertung wie
- * {@link GVKontoauszug}. UNGEPRÜFT (gegen echte Bank): siehe {@link StatementChain}.
+ * {@link GVKontoauszug}. GEPRÜFT (Commerzbank, 22.12.2026): siehe {@link StatementChain}.
  */
 public class GVKontoauszugKette extends GVKontoauszug {
 

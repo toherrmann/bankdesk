@@ -370,14 +370,15 @@ public class FinTsBankConnector implements BankConnector {
     /**
      * Neue elektronische Kontoauszüge als PDF: HKEKP ({@code KontoauszugPdf}, DKB), sonst HKEKA ({@code Kontoauszug}
      * mit Format 3 = PDF, Commerzbank). Offene Quittungen (HKQTG, {@code Receipt}) stehen vor dem Abruf in derselben
-     * Queue. Verlangt die Bank Quittungen, holt {@link StatementRounds} in weiteren Durchgängen derselben Sitzung die
-     * übrigen Auszüge (Commerzbank: einer je Durchgang, je Durchgang ein Dialog mit photoTAN).
+     * Queue. Mit HKEKA und HKQTG holt die Kette ({@link StatementChain}) im selben Dialog alle offenen Auszüge (eine
+     * TAN); {@link StatementRounds} baut nur dann einen weiteren Dialog auf, wenn einer mit einem nicht quittierten
+     * Auszug endet.
      * GEPRÜFT (Commerzbank, 16. und 22.12.2026): Format 3 wird angeboten, ohne {@code idx}/{@code year} kommt der älteste
      * nicht quittierte Auszug, eine Quittung aus einem früheren Dialog wird angenommen, der Abruf selbst verlangt keine
      * TAN über die des Dialogaufbaus hinaus. GEPRÜFT (DKB, 16.12.2026): HKEKP liefert mehrere Auszüge auf einmal.
-     * hbci4j blättert selbst (3040, {@code redoAllowed}). UNGEPRÜFT (gegen echte Bank): wie die Commerzbank antwortet,
-     * wenn kein Auszug mehr offen ist (leer mit 3010 oder als Fehler; ein Fehler im letzten Durchgang erscheint nur als
-     * Hinweis, siehe {@link StatementRounds}).
+     * hbci4j blättert selbst (3040, {@code redoAllowed}). GEPRÜFT (Commerzbank, 22.12.2026): Ist kein Auszug mehr
+     * offen, antwortet die Bank ohne Fehler und ohne Auszug. UNGEPRÜFT: Ursache von zwei früheren Abbrüchen „ohne
+     * Angabe der Bank“ (22.12.2026, mit getrennten Dialogen); seitdem nennt {@link #diagnosis} die Rückmeldecodes.
      */
     @Override
     public StatementsResult fetchStatements(BankLogin login, BankEndpoint endpoint, String iban,

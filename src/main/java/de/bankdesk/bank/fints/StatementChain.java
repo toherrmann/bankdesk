@@ -16,8 +16,9 @@ import java.util.List;
  * braucht es nur die TAN des Dialogaufbaus statt einer je Auszug.
  *
  * <p>GEPRÜFT (Commerzbank, 22.12.2026): je HKEKA genau ein Auszug, der älteste nicht quittierte; TAN nur beim
- * Dialogaufbau, nicht für HKEKA oder HKQTG. UNGEPRÜFT (gegen echte Bank): dass die Commerzbank mehrere Nachrichten im
- * Dialog ohne weitere TAN annimmt und nach der Quittung im selben Dialog den nächsten Auszug liefert.
+ * Dialogaufbau, nicht für HKEKA oder HKQTG. GEPRÜFT (Commerzbank, 22.12.2026): Die Bank nimmt die Kette im selben
+ * Dialog ohne weitere TAN an und liefert nach jeder Quittung den nächsten Auszug (9 Abrufe, 8 Quittungen, 8 Auszüge,
+ * eine photoTAN); ist keiner mehr offen, antwortet sie ohne Fehler und ohne Auszug, die Kette endet regulär.
  *
  * <p>Nicht threadsicher; lebt nur während eines {@code execute()} im Arbeits-Thread von hbci4j.
  */
