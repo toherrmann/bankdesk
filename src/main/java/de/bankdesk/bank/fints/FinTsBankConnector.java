@@ -413,9 +413,9 @@ public class FinTsBankConnector implements BankConnector {
     /**
      * Neue elektronische Kontoauszüge als PDF für mehrere Konten eines Zugangs: HKEKP ({@code KontoauszugPdf}, DKB),
      * sonst HKEKA ({@code Kontoauszug} mit Format 3 = PDF, Commerzbank). Ein Dialog für alle Konten: Offene Quittungen
-     * (HKQTG, {@code Receipt}) und die Abrufe ohne Kette stehen vorab in der Queue; die Konten mit HKEKA und HKQTG
-     * holen nacheinander als Kette ({@link StatementChainSequence}, {@link StatementChain}) alle offenen Auszüge, eine
-     * TAN für alles. {@link StatementRounds} baut je Konto nur dann einen weiteren Dialog auf, wenn seine Kette mit
+     * (HKQTG, {@code Receipt}) und die Abrufe ohne Kette (kein HKQTG) stehen vorab in der Queue; die Konten mit HKQTG
+     * holen nacheinander als Kette ({@link StatementChainSequence}, {@link StatementChain}) alle offenen Auszüge und
+     * quittieren sie gleich (HKEKA: erneut abrufen bis nichts Neues kommt; HKEKP: nur quittieren), eine TAN für alles. {@link StatementRounds} baut je Konto nur dann einen weiteren Dialog auf, wenn seine Kette mit
      * einem nicht quittierten Auszug endet.
      * GEPRÜFT (Commerzbank, 16. und 22.12.2026): Format 3 wird angeboten, ohne {@code idx}/{@code year} kommt der älteste
      * nicht quittierte Auszug, eine Quittung aus einem früheren Dialog wird angenommen, der Abruf selbst verlangt keine
@@ -480,9 +480,12 @@ public class FinTsBankConnector implements BankConnector {
             this.discarded = discarded;
         }
 
-        /** HKEKA mit HKQTG: als Kette im Dialog. */
+        /**
+         * Mit HKQTG als Kette im Dialog: HKEKA ruft nach jeder Quittung erneut ab, HKEKP quittiert nur die gelieferten
+         * Auszüge (sonst bräuchte es dafür einen weiteren Dialog, siehe {@link StatementChainSequence}).
+         */
         boolean chained() {
-            return !pdfJob && canReceipt;
+            return canReceipt;
         }
     }
 
@@ -547,7 +550,7 @@ public class FinTsBankConnector implements BankConnector {
 
     /**
      * Ein Dialog des Kontoauszugsabrufs für mehrere Konten: Quittungen und Abrufe ohne Kette in einer Queue, die Konten
-     * mit HKEKA und HKQTG als Kette nacheinander ({@link StatementChainSequence}): Nach jedem Auszug gehen Quittung und
+     * mit HKQTG als Kette nacheinander ({@link StatementChainSequence}): Nach jedem Auszug gehen Quittung und (bei HKEKA)
      * nächster Abruf, danach das nächste Konto als weitere Nachrichten im selben Dialog an die Bank. Ein Fehler eines
      * Kontos betrifft nur dessen Ergebnis.
      */
@@ -580,10 +583,10 @@ public class FinTsBankConnector implements BankConnector {
             }
         }
         List<StatementPlan> chained = plans.stream().filter(StatementPlan::chained).toList();
-        StatementChainSequence sequence = chained.isEmpty() ? null
-                : new StatementChainSequence(chained.stream().map(plan -> plan.account).toList());
+        StatementChainSequence sequence = chained.isEmpty() ? null : new StatementChainSequence(chained.stream()
+                .map(plan -> new StatementChainSequence.Member(plan.account, plan.pdfJob)).toList());
         if (sequence != null) {
-            new GVKontoauszugKette(handle, sequence).addToQueue();
+            GVKontoauszugKette.fetch(handle, sequence).addToQueue();
         }
         HBCIExecStatus status = handle.execute();
 
