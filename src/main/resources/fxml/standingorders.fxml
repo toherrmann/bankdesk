@@ -84,11 +84,16 @@
 
     <bottom>
         <HBox alignment="CENTER_LEFT" styleClass="action-bar">
-            <Label fx:id="countLabel" minWidth="-Infinity" styleClass="muted-small" />
+            <!-- darf schrumpfen (mit „…“), damit die Buttons auch bei schmalem Fenster ganz sichtbar bleiben -->
+            <Label fx:id="countLabel" minWidth="0" styleClass="muted-small" />
             <Region HBox.hgrow="ALWAYS" />
             <Button fx:id="fetchButton" minWidth="-Infinity" onAction="#onFetch" styleClass="primary" text="Abrufen">
                 <graphic><FontIcon iconLiteral="fas-download" /></graphic>
                 <tooltip><Tooltip text="Daueraufträge und Terminüberweisungen des Kontos bei der Bank abrufen" /></tooltip>
+            </Button>
+            <Button fx:id="fetchAllButton" minWidth="-Infinity" onAction="#onFetchAll" text="Alle abrufen">
+                <graphic><FontIcon iconLiteral="fas-sync-alt" /></graphic>
+                <tooltip><Tooltip text="Daueraufträge und Terminüberweisungen aller Konten abrufen; eine TAN je Bank-Zugang" /></tooltip>
             </Button>
             <Button fx:id="newButton" minWidth="-Infinity" onAction="#onNew" text="Neuer Dauerauftrag …">
                 <graphic><FontIcon iconLiteral="fas-plus" /></graphic>

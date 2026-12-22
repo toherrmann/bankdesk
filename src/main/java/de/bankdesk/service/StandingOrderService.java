@@ -1,6 +1,7 @@
 package de.bankdesk.service;
 
 import de.bankdesk.bank.BankConnector;
+import de.bankdesk.bank.AccountOrders;
 import de.bankdesk.bank.BankEndpoint;
 import de.bankdesk.bank.BankJobs;
 import de.bankdesk.bank.BankLogin;
@@ -124,12 +125,59 @@ public class StandingOrderService {
             }
             tx.executeWithoutResult(s -> store(accountId, result));
             String pinWarning = pins.accepted(access, entry, pin);
-            return new OrdersFetchOutcome(result.standingOrders() == null ? -1 : result.standingOrders().size(),
-                    result.scheduledTransfers() == null ? -1 : result.scheduledTransfers().size(),
-                    result.warnings() == null ? List.of() : result.warnings(), pinWarning);
+            return outcome(result, pinWarning);
         } finally {
             PinService.wipe(entry, pin);
         }
+    }
+
+    /**
+     * Ruft den Bestand aller Konten eines Zugangs, für die die Bank Daueraufträge oder Terminüberweisungen zulässt, in
+     * <b>einer</b> Sitzung ab und ersetzt ihn je Konto. Scheitert ein Konto, bleibt sein alter Bestand, der Fehler
+     * steht in seinem Ergebnis. Blockiert (PIN, ggf. TAN); nicht im JavaFX-Thread aufrufen.
+     */
+    public AccessFetchOutcome<OrdersFetchOutcome> fetchAll(long accessId, PinEntry entry) {
+        char[] pin = null;
+        try {
+            List<Account> accounts = tx.execute(s -> accountRepository.findByBankAccessIdOrderByNameAscIbanAsc(accessId)
+                    .stream()
+                    .filter(account -> !account.getBankAccess().isPsd2() && account.getIban() != null)
+                    .filter(account -> supportsOrders(AccountView.of(account)))
+                    .toList());
+            if (accounts.isEmpty()) {
+                return new AccessFetchOutcome<>(List.of(), null);
+            }
+            BankAccess access = accounts.getFirst().getBankAccess();
+            pin = pins.resolve(access, entry);
+            List<AccountOrders> results;
+            try {
+                results = connector.fetchOrders(login(access, pin), new BankEndpoint(access.getFintsUrl()),
+                        accounts.stream().map(Account::getIban).toList());
+            } catch (WrongPinException e) {
+                throw pins.rejected(access, entry, e);
+            }
+            List<AccessFetchOutcome.AccountResult<OrdersFetchOutcome>> outcomes = new ArrayList<>();
+            for (int i = 0; i < accounts.size(); i++) {
+                Account account = accounts.get(i);
+                AccountOrders result = results.get(i);
+                AccountView view = AccountView.of(account);
+                if (result.error() != null) {
+                    outcomes.add(new AccessFetchOutcome.AccountResult<>(view, null, result.error()));
+                    continue;
+                }
+                tx.executeWithoutResult(s -> store(account.getId(), result.result()));
+                outcomes.add(new AccessFetchOutcome.AccountResult<>(view, outcome(result.result(), null), null));
+            }
+            return new AccessFetchOutcome<>(outcomes, pins.accepted(access, entry, pin));
+        } finally {
+            PinService.wipe(entry, pin);
+        }
+    }
+
+    private static OrdersFetchOutcome outcome(OrdersResult result, String pinWarning) {
+        return new OrdersFetchOutcome(result.standingOrders() == null ? -1 : result.standingOrders().size(),
+                result.scheduledTransfers() == null ? -1 : result.scheduledTransfers().size(),
+                result.warnings() == null ? List.of() : result.warnings(), pinWarning);
     }
 
     private void store(long accountId, OrdersResult result) {

@@ -123,6 +123,13 @@ class StatementsControllerTest {
     }
 
     @Test
+    void alleAbrufenGiltAllenZugaengenDerListe(FxRobot robot) {
+        robot.clickOn("#fetchAllButton");
+
+        verify(actions).fetchAllStatements(any(), eq(java.util.List.of(1L)), any());
+    }
+
+    @Test
     void nochNichtAbgerufenesKontoZeigtHinweis(FxRobot robot) {
         robot.interact(() -> robot.lookup("#accountBox").queryComboBox().getSelectionModel().select(NEVER));
 

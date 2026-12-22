@@ -63,6 +63,10 @@
                 <graphic><FontIcon iconLiteral="fas-download" /></graphic>
                 <tooltip><Tooltip text="Neue Kontoauszüge bei der Bank abrufen und archivieren" /></tooltip>
             </Button>
+            <Button fx:id="fetchAllButton" minWidth="-Infinity" onAction="#onFetchAll" text="Alle abrufen">
+                <graphic><FontIcon iconLiteral="fas-sync-alt" /></graphic>
+                <tooltip><Tooltip text="Neue Kontoauszüge aller Konten abrufen; eine TAN je Bank-Zugang" /></tooltip>
+            </Button>
             <Button fx:id="openButton" minWidth="-Infinity" onAction="#onOpen" text="Öffnen">
                 <graphic><FontIcon iconLiteral="fas-external-link-alt" /></graphic>
                 <tooltip><Tooltip text="Markierten Kontoauszug im PDF-Programm öffnen" /></tooltip>

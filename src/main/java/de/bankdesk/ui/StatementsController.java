@@ -54,6 +54,7 @@ public class StatementsController {
     @FXML private Label subtitle;
     @FXML private Label countLabel;
     @FXML private Button fetchButton;
+    @FXML private Button fetchAllButton;
     @FXML private Button openButton;
     @FXML private Button folderButton;
     @FXML private TableView<StatementRow> table;
@@ -112,6 +113,7 @@ public class StatementsController {
         BooleanBinding running = Bindings.createBooleanBinding(() -> actions.runningProperty().get(),
                 actions.runningProperty());
         fetchButton.disableProperty().bind(noAccount.or(running));
+        fetchAllButton.disableProperty().bind(Bindings.isEmpty(accountList).or(running));
         openButton.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
         folderButton.disableProperty().bind(noAccount);
         showEmpty();
@@ -138,6 +140,12 @@ public class StatementsController {
         if (account != null) {
             actions.fetchStatements(window(), account, this::load);
         }
+    }
+
+    /** Alle Konten der Liste, je Bank-Zugang eine Sitzung (eine TAN). */
+    @FXML
+    private void onFetchAll() {
+        actions.fetchAllStatements(window(), accountList.stream().map(AccountView::accessId).distinct().toList(), this::reload);
     }
 
     @FXML

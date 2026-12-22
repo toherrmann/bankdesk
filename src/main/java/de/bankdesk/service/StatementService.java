@@ -1,7 +1,9 @@
 package de.bankdesk.service;
 
 import de.bankdesk.bank.BankConnector;
+import de.bankdesk.bank.AccountStatements;
 import de.bankdesk.bank.BankEndpoint;
+import de.bankdesk.bank.StatementRequest;
 import de.bankdesk.bank.BankJobs;
 import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.StatementData;
@@ -142,16 +144,77 @@ public class StatementService {
             } catch (WrongPinException e) {
                 throw pins.rejected(access, entry, e);
             }
-            int[] counts = store(accountId, account.getIban(), result);
+            StatementsFetchOutcome outcome = stored(accountId, account.getIban(), result, null);
             String pinWarning = pins.accepted(access, entry, pin);
-            int confirmed = result.confirmedReceipts() == null ? 0 : result.confirmedReceipts().size();
-            log.info("Kontoauszüge für Konto {}: {} neu, {} schon archiviert, {} Quittungen angenommen.", accountId,
-                    counts[0], counts[1], confirmed);
-            return new StatementsFetchOutcome(counts[0], counts[1], confirmed,
-                    result.warnings() == null ? List.of() : result.warnings(), pinWarning);
+            return new StatementsFetchOutcome(outcome.added(), outcome.duplicates(), outcome.confirmedReceipts(),
+                    outcome.warnings(), pinWarning);
         } finally {
             PinService.wipe(entry, pin);
         }
+    }
+
+    /**
+     * Holt die Auszüge aller Konten eines Zugangs, die elektronische Kontoauszüge erlauben, in <b>einer</b> Sitzung
+     * (eine TAN). Scheitert ein Konto, bleiben die übrigen gespeichert und der Fehler steht in seinem Ergebnis.
+     * Blockiert (PIN, ggf. TAN); nicht im JavaFX-Thread aufrufen.
+     */
+    public AccessFetchOutcome<StatementsFetchOutcome> fetchAll(long accessId, PinEntry entry) {
+        char[] pin = null;
+        try {
+            List<Account> accounts = tx.execute(s -> accountRepository.findByBankAccessIdOrderByNameAscIbanAsc(accessId)
+                    .stream()
+                    .filter(account -> !account.getBankAccess().isPsd2())
+                    .filter(account -> supportsStatements(AccountView.of(account)))
+                    .toList());
+            if (accounts.isEmpty()) {
+                return new AccessFetchOutcome<>(List.of(), null);
+            }
+            BankAccess access = accounts.getFirst().getBankAccess();
+            List<StatementRequest> requests = tx.execute(s -> accounts.stream()
+                    .map(account -> new StatementRequest(account.getIban(), statementRepository
+                            .findByAccountIdAndReceiptIsNotNull(account.getId()).stream()
+                            .map(AccountStatement::getReceipt).toList()))
+                    .toList());
+            pin = pins.resolve(access, entry);
+            List<AccountStatements> results;
+            try {
+                results = connector.fetchStatements(login(access, pin), new BankEndpoint(access.getFintsUrl()),
+                        requests);
+            } catch (WrongPinException e) {
+                throw pins.rejected(access, entry, e);
+            }
+            List<AccessFetchOutcome.AccountResult<StatementsFetchOutcome>> outcomes = new ArrayList<>();
+            for (int i = 0; i < accounts.size(); i++) {
+                Account account = accounts.get(i);
+                AccountStatements result = results.get(i);
+                AccountView view = AccountView.of(account);
+                if (result.error() != null) {
+                    outcomes.add(new AccessFetchOutcome.AccountResult<>(view, null, result.error()));
+                    continue;
+                }
+                try {
+                    outcomes.add(new AccessFetchOutcome.AccountResult<>(view,
+                            stored(account.getId(), account.getIban(), result.result(), null), null));
+                } catch (RuntimeException e) {
+                    log.error("Kontoauszüge für Konto {} konnten nicht archiviert werden.", account.getId(), e);
+                    outcomes.add(new AccessFetchOutcome.AccountResult<>(view, null,
+                            "Kontoauszüge konnten nicht archiviert werden: " + e.getMessage()));
+                }
+            }
+            return new AccessFetchOutcome<>(outcomes, pins.accepted(access, entry, pin));
+        } finally {
+            PinService.wipe(entry, pin);
+        }
+    }
+
+    /** Archiviert das Ergebnis eines Kontos und fasst es für die Meldung zusammen. */
+    private StatementsFetchOutcome stored(long accountId, String iban, StatementsResult result, String pinWarning) {
+        int[] counts = store(accountId, iban, result);
+        int confirmed = result.confirmedReceipts() == null ? 0 : result.confirmedReceipts().size();
+        log.info("Kontoauszüge für Konto {}: {} neu, {} schon archiviert, {} Quittungen angenommen.", accountId,
+                counts[0], counts[1], confirmed);
+        return new StatementsFetchOutcome(counts[0], counts[1], confirmed,
+                result.warnings() == null ? List.of() : result.warnings(), pinWarning);
     }
 
     /**

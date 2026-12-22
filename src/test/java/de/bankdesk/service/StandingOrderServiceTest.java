@@ -1,6 +1,7 @@
 package de.bankdesk.service;
 
 import de.bankdesk.TestData;
+import de.bankdesk.bank.AccountOrders;
 import de.bankdesk.bank.BankConnector;
 import de.bankdesk.bank.BankJobs;
 import de.bankdesk.bank.OrderResult;
@@ -40,6 +41,7 @@ import static de.bankdesk.service.FixedClockConfig.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -109,6 +111,32 @@ class StandingOrderServiceTest {
     }
 
     // ---- Abruf ----------------------------------------------------------------------------
+
+    @Test
+    void alleKontenDesZugangsInEinemAufruf() {
+        Account business = accountRepository.save(TestData.account(giro.getBankAccess(),
+                "DE84123456780000654321", "Geschäft"));
+        fetchTwoOrders(); // Bestand des Girokontos, bleibt beim Fehler unten erhalten
+        when(connector.fetchOrders(any(), any(), anyList())).thenAnswer(call -> {
+            List<String> ibans = call.getArgument(2);
+            return ibans.stream().map(iban -> iban.equals(business.getIban())
+                    ? AccountOrders.ok(iban, new OrdersResult(List.of(order("DB1", "Verein", "10.00",
+                    MONTHLY_FIRST)), List.of(), List.of(), "921"))
+                    : AccountOrders.failed(iban, "Bank meldet 9010")).toList();
+        });
+
+        AccessFetchOutcome<OrdersFetchOutcome> outcome = service.fetchAll(giro.getBankAccess().getId(), pin());
+
+        ArgumentCaptor<List<String>> sent = ArgumentCaptor.captor();
+        verify(connector).fetchOrders(any(), any(), sent.capture());
+        // Tagesgeld erlaubt keine Daueraufträge und wird nicht angefragt
+        assertThat(sent.getValue()).containsExactlyInAnyOrder(IBAN_GIRO, business.getIban());
+        assertThat(outcome.failures()).isEqualTo(1);
+        assertThat(service.orders(business.getId()).orElseThrow().standingOrders())
+                .extracting(StandingOrderRow::orderId).containsExactly("DB1");
+        assertThat(service.orders(giro.getId()).orElseThrow().standingOrders())
+                .extracting(StandingOrderRow::orderId).containsExactly("DA1", "DA2");
+    }
 
     @Test
     void abrufSpeichertBestandUndStand() {

@@ -114,6 +114,16 @@ public class DialogService {
         showAndWait(owner, root, "Umsatz");
     }
 
+    /** Zusammenfassung mit Fehlern (z. B. „Alle abrufen“) als Hinweisdialog; lange Texte werden nicht gekürzt. */
+    public void showReport(Window owner, String title, String text) {
+        Alert alert = new Alert(Alert.AlertType.WARNING, text, ButtonType.OK);
+        alert.initOwner(owner);
+        alert.setTitle(title);
+        alert.setHeaderText(title);
+        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
+        alert.showAndWait();
+    }
+
     /** Zeigt die Zusammenfassung eines Kontenrundrufs an (nur Anzeige). */
     public void showRoundCall(Window owner, RoundCallReport report) {
         FXMLLoader loader = loader("/fxml/roundcall-dialog.fxml");

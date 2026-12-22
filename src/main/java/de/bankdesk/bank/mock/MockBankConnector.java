@@ -25,6 +25,9 @@ import de.bankdesk.bank.SyncResult.PositionData;
 import de.bankdesk.bank.TransferOrder;
 import de.bankdesk.bank.TransferResult;
 import de.bankdesk.bank.TanContext;
+import de.bankdesk.bank.AccountOrders;
+import de.bankdesk.bank.AccountStatements;
+import de.bankdesk.bank.StatementRequest;
 import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.bank.WrongPinException;
 import de.bankdesk.domain.Amounts;
@@ -75,6 +78,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Service
 @Profile("!fints")
 public class MockBankConnector implements BankConnector {
+
+    private static final String NO_STATEMENTS =
+            "Mock-Bank: Für dieses Konto gibt es keine elektronischen Kontoauszüge.";
 
     /** Für diese IBAN kennt die Mock-Bank den Kontoinhaber und prüft den Namen. */
     public static final String KNOWN_PAYEE_IBAN = "DE14123456780000004711";
@@ -199,13 +205,25 @@ public class MockBankConnector implements BankConnector {
     }
 
     @Override
-    public OrdersResult fetchOrders(BankLogin login, BankEndpoint endpoint, String iban) {
+    public List<AccountOrders> fetchOrders(BankLogin login, BankEndpoint endpoint, List<String> ibans) {
         checkPin(login);
         pause();
-        MockOrders state = ordersOf(login, iban);
-        synchronized (state) {
-            return new OrdersResult(List.copyOf(state.standing), List.copyOf(state.scheduled), List.of(), "MOCK");
+        List<AccountOrders> results = new ArrayList<>();
+        for (String iban : ibans) {
+            try {
+                MockOrders state = ordersOf(login, iban);
+                synchronized (state) {
+                    results.add(AccountOrders.ok(iban, new OrdersResult(List.copyOf(state.standing),
+                            List.copyOf(state.scheduled), List.of(), "MOCK")));
+                }
+            } catch (IllegalStateException e) {
+                results.add(AccountOrders.failed(iban, e.getMessage()));
+            }
         }
+        if (results.stream().allMatch(r -> r.error() != null)) {
+            throw new IllegalStateException(results.getFirst().error());
+        }
+        return results;
     }
 
     @Override
@@ -268,18 +286,32 @@ public class MockBankConnector implements BankConnector {
     }
 
     @Override
-    public StatementsResult fetchStatements(BankLogin login, BankEndpoint endpoint, String iban,
-                                            List<byte[]> pendingReceipts) {
+    public List<AccountStatements> fetchStatements(BankLogin login, BankEndpoint endpoint,
+                                                   List<StatementRequest> requests) {
         checkPin(login);
         pause();
         String giro = germanIban(login.bankCode(), "00" + accountBase(login));
         String savings = germanIban(login.bankCode(), "09" + accountBase(login));
-        boolean needsReceipt = savings.equals(iban);
-        if (!giro.equals(iban) && !needsReceipt) {
-            throw new IllegalStateException("Mock-Bank: Für dieses Konto gibt es keine elektronischen Kontoauszüge.");
+        if (requests.stream().noneMatch(r -> giro.equals(r.iban()) || savings.equals(r.iban()))) {
+            throw new IllegalStateException(NO_STATEMENTS);
         }
+        // Eine TAN für alle Konten der Sitzung, wie beim Dialogaufbau der Commerzbank
         interaction.askTan(TanContext.of(login), "Mock-Bank: Kontoauszüge abrufen. Beliebige TAN eingeben.")
                 .orElseThrow(UserCancelledException::new);
+        List<AccountStatements> results = new ArrayList<>();
+        for (StatementRequest request : requests) {
+            String iban = request.iban();
+            if (!giro.equals(iban) && !savings.equals(iban)) {
+                results.add(AccountStatements.failed(iban, NO_STATEMENTS));
+                continue;
+            }
+            results.add(AccountStatements.ok(iban, statementsOf(iban, savings.equals(iban),
+                    request.pendingReceipts())));
+        }
+        return results;
+    }
+
+    private StatementsResult statementsOf(String iban, boolean needsReceipt, List<byte[]> pendingReceipts) {
         MockStatements state = statements.computeIfAbsent(iban, key -> initialStatements(key, needsReceipt));
         synchronized (state) {
             List<byte[]> confirmed = new ArrayList<>();

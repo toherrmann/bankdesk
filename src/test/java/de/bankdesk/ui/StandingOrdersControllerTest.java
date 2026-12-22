@@ -124,6 +124,10 @@ class StandingOrdersControllerTest {
         robot.clickOn("#fetchButton");
         verify(actions).fetchOrders(any(), eq(GIRO), any());
 
+        // Beide Konten gehören zum selben Zugang: ein Aufruf mit einem Zugang
+        robot.clickOn("#fetchAllButton");
+        verify(actions).fetchAllOrders(any(), eq(java.util.List.of(1L)), any());
+
         robot.clickOn("#newButton");
         verify(actions).standingOrder(any(), eq(GIRO), eq(null), any());
 
