@@ -38,7 +38,8 @@ import org.kapott.hbci.manager.HBCIHandler;
  * einmal liefert. Lowlevel-Name und Syntax wie {@link GVKontoauszugPdf} ({@code KontoauszugPdf}).
  *
  * <p>Änderung gegenüber hbci4j: nur {@link #redo()} und die Konstruktoren mit Abfolge; Abruf und Auswertung wie
- * {@link GVKontoauszugPdf}. UNGEPRÜFT (gegen echte Bank): ob die DKB die Quittungen im selben Dialog annimmt.
+ * {@link GVKontoauszugPdf}. GEPRÜFT (DKB, 22.12.2026): Die Bank nimmt die Quittungen im selben Dialog an (1 Abruf,
+ * 3 Quittungen, ein Durchgang statt vorher zwei).
  */
 public class GVKontoauszugPdfKette extends GVKontoauszugPdf {
 
