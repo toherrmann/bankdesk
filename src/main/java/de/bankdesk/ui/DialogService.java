@@ -28,6 +28,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ChoiceDialog;
+import javafx.scene.layout.Region;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -82,24 +83,24 @@ public class DialogService {
     }
 
     /** Fragt eine TAN ab. Leer = abgebrochen. */
-    public Optional<String> askTan(Window owner, String challenge) {
+    public Optional<String> askTan(Window owner, TanTarget target, String challenge) {
         FXMLLoader loader = loader("/fxml/tan-dialog.fxml");
         Parent root = load(loader);
         TanDialogController controller = loader.getController();
-        controller.init(challenge);
+        controller.init(target, challenge);
 
-        showAndWait(owner, root, "TAN-Abfrage");
+        showAndWait(owner, root, target.windowTitle("TAN-Abfrage"));
         return controller.getTan();
     }
 
     /** Fragt eine TAN zu einer photoTAN- oder QR-Grafik ab. Leer = abgebrochen. */
-    public Optional<String> askPhotoTan(Window owner, String challenge, byte[] image) {
+    public Optional<String> askPhotoTan(Window owner, TanTarget target, String challenge, byte[] image) {
         FXMLLoader loader = loader("/fxml/phototan-dialog.fxml");
         Parent root = load(loader);
         PhotoTanDialogController controller = loader.getController();
-        controller.init(challenge, image);
+        controller.init(target, challenge, image);
 
-        showAndWait(owner, root, "TAN-Abfrage");
+        showAndWait(owner, root, target.windowTitle("TAN-Abfrage"));
         return controller.getTan();
     }
 
@@ -261,13 +262,14 @@ public class DialogService {
     }
 
     /** Hinweis auf Freigabe in der Banking-App. {@code true} = Benutzer hat freigegeben. */
-    public boolean confirmDecoupled(Window owner, String message) {
+    public boolean confirmDecoupled(Window owner, TanTarget target, String message) {
         ButtonType done = new ButtonType("Freigegeben", ButtonBar.ButtonData.OK_DONE);
         ButtonType cancel = new ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE);
-        Alert alert = new Alert(Alert.AlertType.INFORMATION, message, cancel, done);
+        Alert alert = new Alert(Alert.AlertType.INFORMATION, withDetail(target, message), cancel, done);
         alert.initOwner(owner);
-        alert.setTitle("Freigabe in der App");
-        alert.setHeaderText("Bitte in der Banking-App freigeben");
+        alert.setTitle(target.windowTitle("Freigabe in der App"));
+        alert.setHeaderText("Bitte in der Banking-App freigeben: " + target.heading());
+        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
         return alert.showAndWait().filter(done::equals).isPresent();
     }
 
@@ -300,14 +302,20 @@ public class DialogService {
     }
 
     /** Auswahl aus einer Liste (z. B. TAN-Verfahren). Leer = abgebrochen. */
-    public Optional<BankInteraction.Choice> choose(Window owner, String title, String message,
+    public Optional<BankInteraction.Choice> choose(Window owner, TanTarget target, String title, String message,
                                                    List<BankInteraction.Choice> options) {
         ChoiceDialog<BankInteraction.Choice> dialog = new ChoiceDialog<>(options.getFirst(), options);
         dialog.initOwner(owner);
-        dialog.setTitle(title);
-        dialog.setHeaderText(title);
+        dialog.setTitle(target.windowTitle(title));
+        dialog.setHeaderText(title + ": " + target.heading()
+                + (target.detail().isEmpty() ? "" : "\n" + target.detail()));
         dialog.setContentText(message);
         return dialog.showAndWait();
+    }
+
+    /** Zusatzzeile des Zugangs (Bank, BLZ, Verfahren) vor dem Text der Bank. */
+    private static String withDetail(TanTarget target, String message) {
+        return target.detail().isEmpty() ? message : target.detail() + "\n\n" + message;
     }
 
     private FXMLLoader loader(String resource) {

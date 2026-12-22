@@ -5,6 +5,7 @@ import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.BankJobs;
 import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.PayeeCheck;
+import de.bankdesk.bank.TanContext;
 import de.bankdesk.bank.SyncRequest;
 import de.bankdesk.bank.SyncResult;
 import de.bankdesk.bank.SyncResult.AccountData;
@@ -41,21 +42,21 @@ class MockBankConnectorTest {
         Optional<String> tan = Optional.of("123456");
         boolean confirmPayee = true;
 
-        @Override public Optional<Choice> choose(String title, String message, List<Choice> options) {
+        @Override public Optional<Choice> choose(TanContext context, String title, String message, List<Choice> options) {
             return Optional.of(options.getFirst());
         }
-        @Override public Optional<String> askTan(String challenge) {
+        @Override public Optional<String> askTan(TanContext context, String challenge) {
             tanRequests.add(challenge);
             return tan;
         }
-        @Override public Optional<String> askPhotoTan(String challenge, byte[] image) {
-            return askTan(challenge);
+        @Override public Optional<String> askPhotoTan(TanContext context, String challenge, byte[] image) {
+            return askTan(context, challenge);
         }
         @Override public boolean confirmPayee(PayeeCheck check) {
             payeeChecks.add(check);
             return confirmPayee;
         }
-        @Override public boolean confirmDecoupled(String message) {
+        @Override public boolean confirmDecoupled(TanContext context, String message) {
             return true;
         }
     }

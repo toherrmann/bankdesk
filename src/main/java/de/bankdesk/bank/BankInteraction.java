@@ -15,17 +15,20 @@ import java.util.Optional;
  */
 public interface BankInteraction {
 
-    /** Lässt den Benutzer eine Option auswählen (z. B. TAN-Verfahren oder TAN-Medium). */
-    Optional<Choice> choose(String title, String message, List<Choice> options);
+    /**
+     * Lässt den Benutzer eine Option auswählen (z. B. TAN-Verfahren oder TAN-Medium). {@code context} sagt, für
+     * welchen Bank-Zugang (bei allen Rückfragen hier).
+     */
+    Optional<Choice> choose(TanContext context, String title, String message, List<Choice> options);
 
     /** Fragt eine TAN ab. {@code challenge} ist der Hinweistext der Bank. */
-    Optional<String> askTan(String challenge);
+    Optional<String> askTan(TanContext context, String challenge);
 
     /**
      * Fragt eine TAN zu einer Grafik ab (photoTAN oder QR-TAN). {@code image} sind die
      * Bilddaten (z. B. PNG), {@code challenge} ist der Hinweistext der Bank.
      */
-    Optional<String> askPhotoTan(String challenge, byte[] image);
+    Optional<String> askPhotoTan(TanContext context, String challenge, byte[] image);
 
     /** Legt das Ergebnis der Empfängerprüfung vor. {@code true} = Überweisung trotzdem ausführen. */
     boolean confirmPayee(PayeeCheck check);
@@ -34,7 +37,7 @@ public interface BankInteraction {
      * Freigabe in der Banking-App (decoupled/pushTAN): zeigt den Hinweis an und kehrt zurück, sobald
      * der Benutzer die Freigabe bestätigt hat. {@code false} = abgebrochen.
      */
-    boolean confirmDecoupled(String message);
+    boolean confirmDecoupled(TanContext context, String message);
 
     /**
      * PSD2-Freigabe: öffnet {@code authorizationUrl} im Browser und zeigt einen Wartehinweis, bis {@code wait}

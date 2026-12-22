@@ -120,7 +120,8 @@ public class TransferService {
             TransferResult result;
             try {
                 result = connector.transfer(
-                        new BankLogin(access.getBankCode(), access.getUserId(), pin, access.getTanMethod()),
+                        new BankLogin(access.getBankCode(), access.getUserId(), pin, access.getTanMethod(),
+                                access.getName()),
                         new BankEndpoint(access.getFintsUrl()),
                         new TransferOrder(preview.sourceIban(), preview.ownerName(), preview.recipientName(),
                                 preview.recipientIban(), preview.recipientBic(), preview.amount(),

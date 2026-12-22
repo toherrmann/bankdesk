@@ -421,7 +421,8 @@ public class StandingOrderService {
     }
 
     private static BankLogin login(BankAccess access, char[] pin) {
-        return new BankLogin(access.getBankCode(), access.getUserId(), pin, access.getTanMethod());
+        return new BankLogin(access.getBankCode(), access.getUserId(), pin, access.getTanMethod(),
+                access.getName());
     }
 
     private static String ownerName(Account account) {

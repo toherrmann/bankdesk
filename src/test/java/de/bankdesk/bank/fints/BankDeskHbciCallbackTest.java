@@ -3,6 +3,7 @@ package de.bankdesk.bank.fints;
 import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.PayeeCheck;
+import de.bankdesk.bank.TanContext;
 import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.bank.WrongPinException;
 import org.junit.jupiter.api.Test;
@@ -27,14 +28,14 @@ class BankDeskHbciCallbackTest {
     private boolean decoupledConfirmed = true;
 
     private final BankInteraction interaction = new BankInteraction() {
-        @Override public Optional<Choice> choose(String title, String message, List<Choice> options) {
+        @Override public Optional<Choice> choose(TanContext context, String title, String message, List<Choice> options) {
             offered.add(options);
             return answer;
         }
-        @Override public Optional<String> askTan(String challenge) { return Optional.of("1"); }
-        @Override public Optional<String> askPhotoTan(String challenge, byte[] image) { return Optional.of("1"); }
+        @Override public Optional<String> askTan(TanContext context, String challenge) { return Optional.of("1"); }
+        @Override public Optional<String> askPhotoTan(TanContext context, String challenge, byte[] image) { return Optional.of("1"); }
         @Override public boolean confirmPayee(PayeeCheck check) { return true; }
-        @Override public boolean confirmDecoupled(String message) { return decoupledConfirmed; }
+        @Override public boolean confirmDecoupled(TanContext context, String message) { return decoupledConfirmed; }
     };
 
     private BankDeskHbciCallback callback(String preferredTanMethod, boolean transfer) {
@@ -55,6 +56,19 @@ class BankDeskHbciCallbackTest {
         assertThat(call(callback, HBCICallback.NEED_PT_PIN, "")).isEqualTo("pin");
         assertThat(call(callback, HBCICallback.NEED_BLZ, "")).isEqualTo("12345678");
         assertThat(call(callback, HBCICallback.NEED_USERID, "")).isEqualTo("kunde");
+    }
+
+    @Test
+    void tanDialogKenntZugangUndVerfahren() {
+        BankDeskHbciCallback callback = new BankDeskHbciCallback(
+                new BankLogin("12345678", "kunde", "pin".toCharArray(), "902", "Commerzbank privat"), interaction, false);
+
+        assertThat(callback.context()).isEqualTo(new TanContext("Commerzbank privat", "12345678", null));
+        call(callback, HBCICallback.NEED_PT_SECMECH, "900:iTAN|902:photoTAN-Verfahren");
+
+        assertThat(callback.context())
+                .isEqualTo(new TanContext("Commerzbank privat", "12345678", "photoTAN-Verfahren"));
+        assertThat(callback.context().toString()).doesNotContain("kunde").doesNotContain("pin");
     }
 
     @Test
