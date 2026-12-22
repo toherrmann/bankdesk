@@ -164,6 +164,20 @@ class StatementServiceTest {
     }
 
     @Test
+    void quittungenAusDemselbenAbrufSindErledigt() {
+        // Wie die Commerzbank in mehreren Durchgängen einer Sitzung: Auszüge 10 und 11 geliefert und schon quittiert.
+        byte[] q10 = "Q10".getBytes(StandardCharsets.ISO_8859_1);
+        byte[] q11 = "Q11".getBytes(StandardCharsets.ISO_8859_1);
+        bankDelivers(List.of(statement(10, "Q10"), statement(11, "Q11")), List.of(q10, q11));
+
+        StatementsFetchOutcome outcome = service.fetch(giro.getId(), pin());
+
+        assertThat(outcome.added()).isEqualTo(2);
+        assertThat(service.statements(giro.getId()).orElseThrow().statements())
+                .noneMatch(StatementRow::receiptPending);
+    }
+
+    @Test
     void abgelehnteQuittungBleibtOffen() {
         bankDelivers(List.of(statement(10, "Q10")), List.of());
         service.fetch(giro.getId(), pin());
