@@ -22,6 +22,7 @@ import java.util.Optional;
 
 import static de.bankdesk.service.FixedClockConfig.TODAY;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -50,7 +51,7 @@ class MockSyncIntegrationTest {
     @Test
     void zweiterAbrufSpeichertKeineDuplikate() {
         BankAccess access = accessRepository.save(TestData.access("Mockbank"));
-        when(interaction.askTan(anyString())).thenReturn(Optional.of("123456"));
+        when(interaction.askTan(any(), anyString())).thenReturn(Optional.of("123456"));
 
         SyncSummary first = service.synchronize(access.getId(), new PinEntry("1234".toCharArray(), false), true);
         long stored = bookingRepository.count();
@@ -72,13 +73,13 @@ class MockSyncIntegrationTest {
         assertThat(accountService.accounts(access.getId())).allSatisfy(a -> assertThat(a.balance()).isNotNull());
         assertThat(bookingRepository.findAll()).anyMatch(b -> b.getBookingDate().isBefore(TODAY.minusDays(365)));
         // Nur der erste, vollständige Abruf reicht über 90 Tage zurück und braucht eine TAN.
-        verify(interaction, times(1)).askTan(anyString());
+        verify(interaction, times(1)).askTan(any(), anyString());
     }
 
     @Test
     void saldoJeUmsatzPasstZumKontosaldoUndTagesgeldZeigtDieLuecke() {
         BankAccess access = accessRepository.save(TestData.access("Mockbank"));
-        when(interaction.askTan(anyString())).thenReturn(Optional.of("123456"));
+        when(interaction.askTan(any(), anyString())).thenReturn(Optional.of("123456"));
         service.synchronize(access.getId(), new PinEntry("1234".toCharArray(), false), true);
 
         Account giro = accountRepository.findAll().stream().filter(a -> "Girokonto".equals(a.getName()))
@@ -101,7 +102,7 @@ class MockSyncIntegrationTest {
     @Test
     void nachholabrufFuerAlteKontenSpeichertKeineDuplikate() {
         BankAccess access = accessRepository.save(TestData.access("Mockbank"));
-        when(interaction.askTan(anyString())).thenReturn(Optional.of("123456"));
+        when(interaction.askTan(any(), anyString())).thenReturn(Optional.of("123456"));
         service.synchronize(access.getId(), new PinEntry("1234".toCharArray(), false), true);
         long all = bookingRepository.count();
         // Zustand wie nach dem früheren 90-Tage-Abruf: ältere Umsätze fehlen, Historie unvollständig.

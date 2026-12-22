@@ -28,6 +28,15 @@
                 <Insets top="22" right="28" bottom="24" left="28"/>
             </padding>
 
+            <!-- Für welchen Bank-Zugang die TAN gilt, damit klar ist, mit welcher App gescannt bzw. freigegeben wird -->
+            <HBox styleClass="tan-target" spacing="12" alignment="CENTER_LEFT">
+                <FontIcon iconLiteral="fas-university" styleClass="tan-target-icon"/>
+                <VBox spacing="2" HBox.hgrow="ALWAYS">
+                    <Label fx:id="bankLabel" styleClass="tan-target-name" wrapText="true" minHeight="-Infinity"/>
+                    <Label fx:id="bankDetail" styleClass="hint" wrapText="true" minHeight="-Infinity"/>
+                </VBox>
+            </HBox>
+
             <!-- Hinweistext der Bank (Challenge) -->
             <Label fx:id="challengeLabel" wrapText="true" minHeight="-Infinity" styleClass="info-text"/>
 

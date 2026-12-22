@@ -113,7 +113,8 @@ public class AccountSyncService {
             SyncResult result;
             try {
                 result = connector.synchronize(
-                        new BankLogin(access.getBankCode(), access.getUserId(), pin, access.getTanMethod()),
+                        new BankLogin(access.getBankCode(), access.getUserId(), pin, access.getTanMethod(),
+                                access.getName()),
                         new BankEndpoint(access.getFintsUrl()),
                         request);
             } catch (WrongPinException e) {

@@ -15,14 +15,25 @@ import java.util.Optional;
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class TanDialogController {
 
+    @FXML private Label bankLabel;
+    @FXML private Label bankDetail;
     @FXML private Label challengeLabel;
     @FXML private TextField tanField;
     @FXML private Label errorLabel;
 
     private String tan;
 
-    void init(String challenge) {
+    void init(TanTarget target, String challenge) {
+        showTarget(target, bankLabel, bankDetail);
         challengeLabel.setText(challenge);
+    }
+
+    /** Zugang und Zusatzzeile; ohne Zusatz bleibt die zweite Zeile weg. */
+    static void showTarget(TanTarget target, Label heading, Label detail) {
+        heading.setText(target.heading());
+        detail.setText(target.detail());
+        detail.setVisible(!target.detail().isEmpty());
+        detail.setManaged(!target.detail().isEmpty());
     }
 
     Optional<String> getTan() {

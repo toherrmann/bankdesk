@@ -2,7 +2,10 @@ package de.bankdesk.ui;
 
 import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.PayeeCheck;
+import de.bankdesk.bank.TanContext;
 import de.bankdesk.bank.psd2.AuthorizationWait;
+import de.bankdesk.service.BankDirectory;
+import de.bankdesk.service.BankDirectoryEntry;
 import javafx.application.Platform;
 import javafx.stage.Window;
 import lombok.extern.slf4j.Slf4j;
@@ -26,10 +29,21 @@ public class FxBankInteraction implements BankInteraction {
 
     private final DialogService dialogs;
     private final ObjectProvider<BrowserOpener> browser;
+    private final BankDirectory bankDirectory;
 
-    public FxBankInteraction(DialogService dialogs, ObjectProvider<BrowserOpener> browser) {
+    public FxBankInteraction(DialogService dialogs, ObjectProvider<BrowserOpener> browser,
+                             BankDirectory bankDirectory) {
         this.dialogs = dialogs;
         this.browser = browser;
+        this.bankDirectory = bankDirectory;
+    }
+
+    /** Zugang und Bank für die Überschrift der Dialoge; den Banknamen liefert die Bankliste zur BLZ. */
+    private TanTarget target(TanContext context) {
+        TanContext known = context == null ? TanContext.NONE : context;
+        String bankName = known.bankCode() == null ? null
+                : bankDirectory.findByBankCode(known.bankCode()).map(BankDirectoryEntry::name).orElse(null);
+        return TanTarget.of(known, bankName);
     }
 
     @Override
@@ -62,18 +76,21 @@ public class FxBankInteraction implements BankInteraction {
     }
 
     @Override
-    public Optional<Choice> choose(String title, String message, List<Choice> options) {
-        return onFxThread(() -> dialogs.choose(owner(), title, message, options));
+    public Optional<Choice> choose(TanContext context, String title, String message, List<Choice> options) {
+        TanTarget target = target(context);
+        return onFxThread(() -> dialogs.choose(owner(), target, title, message, options));
     }
 
     @Override
-    public Optional<String> askTan(String challenge) {
-        return onFxThread(() -> dialogs.askTan(owner(), challenge));
+    public Optional<String> askTan(TanContext context, String challenge) {
+        TanTarget target = target(context);
+        return onFxThread(() -> dialogs.askTan(owner(), target, challenge));
     }
 
     @Override
-    public Optional<String> askPhotoTan(String challenge, byte[] image) {
-        return onFxThread(() -> dialogs.askPhotoTan(owner(), challenge, image));
+    public Optional<String> askPhotoTan(TanContext context, String challenge, byte[] image) {
+        TanTarget target = target(context);
+        return onFxThread(() -> dialogs.askPhotoTan(owner(), target, challenge, image));
     }
 
     @Override
@@ -82,8 +99,9 @@ public class FxBankInteraction implements BankInteraction {
     }
 
     @Override
-    public boolean confirmDecoupled(String message) {
-        return onFxThread(() -> dialogs.confirmDecoupled(owner(), message));
+    public boolean confirmDecoupled(TanContext context, String message) {
+        TanTarget target = target(context);
+        return onFxThread(() -> dialogs.confirmDecoupled(owner(), target, message));
     }
 
     /** Führt die Aktion im JavaFX-Thread aus und wartet auf das Ergebnis. */

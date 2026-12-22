@@ -3,6 +3,7 @@ package de.bankdesk.bank.fints;
 import de.bankdesk.bank.BankInteraction;
 import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.PayeeCheck;
+import de.bankdesk.bank.TanContext;
 import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.bank.WrongPinException;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +37,8 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     private final BankInteraction prompter;
     private final boolean transfer;
     private String chosenTanMethod;
+    /** Name des gewählten TAN-Verfahrens für die Dialoge, falls die Bank eine Liste angeboten hat. */
+    private String chosenTanMethodName;
     private boolean pinRejected;
 
     // Ablauf der Sitzung für die Diagnose von TAN-Abfragen (nur Dialog-, Nachrichten- und Auftragscodes,
@@ -268,11 +271,13 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
         } else if (options.stream().anyMatch(o -> o.code().equals(login.preferredTanMethod()))) {
             code = login.preferredTanMethod();
         } else {
-            code = prompter.choose("TAN-Verfahren", "Welches TAN-Verfahren möchtest du verwenden?", options)
+            code = prompter.choose(context(), "TAN-Verfahren", "Welches TAN-Verfahren möchtest du verwenden?", options)
                     .map(BankInteraction.Choice::code)
                     .orElseThrow(UserCancelledException::new);
         }
         chosenTanMethod = code;
+        chosenTanMethodName = options.stream().filter(o -> o.code().equals(code)).findFirst()
+                .map(BankInteraction.Choice::label).orElse(null);
         return code;
     }
 
@@ -287,14 +292,19 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
         if (options.size() == 1) {
             return options.getFirst().code();
         }
-        return prompter.choose("TAN-Medium", "Welches TAN-Medium möchtest du verwenden?", options)
+        return prompter.choose(context(), "TAN-Medium", "Welches TAN-Medium möchtest du verwenden?", options)
                 .map(BankInteraction.Choice::code)
                 .orElseThrow(UserCancelledException::new);
     }
 
+    /** Bank-Zugang und TAN-Verfahren für die Dialoge. */
+    TanContext context() {
+        return TanContext.of(login).withTanMethod(chosenTanMethodName);
+    }
+
     private String askTan(String challenge) {
         String text = (challenge == null || challenge.isBlank()) ? "Bitte die TAN eingeben." : challenge;
-        return prompter.askTan(text).orElseThrow(UserCancelledException::new);
+        return prompter.askTan(context(), text).orElseThrow(UserCancelledException::new);
     }
 
     /** photoTAN (GEPRÜFT: Commerzbank, 01.12.2026): {@code hhduc} enthält die Bilddaten inklusive Angaben zum Bildformat. */
@@ -322,14 +332,14 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     private String askImageTan(String challenge, byte[] image) {
         String text = (challenge == null || challenge.isBlank())
                 ? "Bitte die Grafik mit der TAN-App scannen und die TAN eingeben." : challenge;
-        return prompter.askPhotoTan(text, image).orElseThrow(UserCancelledException::new);
+        return prompter.askPhotoTan(context(), text, image).orElseThrow(UserCancelledException::new);
     }
 
     /** App-Freigabe (decoupled; GEPRÜFT: DKB pushTAN, Deutsche Bank BestSign, 01.12.2026). */
     private void confirmDecoupled(String message) {
         String text = (message == null || message.isBlank())
                 ? "Bitte den Auftrag in deiner Banking-App freigeben." : message;
-        if (!prompter.confirmDecoupled(text)) {
+        if (!prompter.confirmDecoupled(context(), text)) {
             throw new UserCancelledException();
         }
     }

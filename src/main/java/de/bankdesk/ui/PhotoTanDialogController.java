@@ -21,14 +21,20 @@ import java.util.Optional;
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class PhotoTanDialogController {
 
+    @FXML private Label bankLabel;
+    @FXML private Label bankDetail;
     @FXML private Label challengeLabel;
     @FXML private ImageView tanImage;
     @FXML private TextField tanField;
+    @FXML private Label scanHint;
     @FXML private Label errorLabel;
 
     private String tan;
 
-    void init(String challenge, byte[] imageData) {
+    void init(TanTarget target, String challenge, byte[] imageData) {
+        TanDialogController.showTarget(target, bankLabel, bankDetail);
+        scanHint.setText("Scanne die Grafik mit der TAN-App für „" + target.heading()
+                + "“ und gib die angezeigte TAN ein.");
         challengeLabel.setText(challenge);
         Image image = new Image(new ByteArrayInputStream(imageData));
         if (image.isError()) {
