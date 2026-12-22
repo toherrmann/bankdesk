@@ -15,7 +15,8 @@ import java.util.List;
  * <p>HKEKP-Konten (DKB) laufen ebenfalls als Kette, aber ohne erneuten Abruf ({@code StatementChain(false)}): Die
  * Quittungen der gelieferten Auszüge gehen gleich im selben Dialog an die Bank. Ohne das baute
  * {@link StatementRounds} einen zweiten Dialog nur zum Quittieren auf (beobachtet DKB, 22.12.2026: „3 PDF in 2
- * Durchgängen“), bei einer App-Freigabe beim Dialogaufbau wäre das eine zweite Freigabe.
+ * Durchgängen“), bei einer App-Freigabe beim Dialogaufbau wäre das eine zweite Freigabe. GEPRÜFT (DKB, 22.12.2026):
+ * mit der Kette 1 Abruf und 3 Quittungen in einem Dialog, „3 PDF in 1 Durchgängen“.
  *
  * <p>Nicht threadsicher; lebt nur während eines {@code execute()} im Arbeits-Thread von hbci4j.
  */
