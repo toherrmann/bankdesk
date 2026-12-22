@@ -21,6 +21,7 @@ import de.bankdesk.bank.TransferOrder;
 import de.bankdesk.bank.TransferResult;
 import de.bankdesk.bank.UserCancelledException;
 import de.bankdesk.bank.WrongPinException;
+import org.kapott.hbci.GV.GVKontoauszugKette;
 import org.kapott.hbci.GV.HBCIJob;
 import org.kapott.hbci.GV_Result.GVRDauerEdit;
 import org.kapott.hbci.GV_Result.GVRDauerList;
@@ -414,12 +415,17 @@ public class FinTsBankConnector implements BankConnector {
         });
     }
 
-    /** Ein Durchgang des Kontoauszugsabrufs: Quittungen und Abruf in einer Queue, ein {@code execute()}. */
+    /**
+     * Ein Durchgang des Kontoauszugsabrufs: Quittungen und Abruf in einer Queue, ein {@code execute()}, also ein
+     * Dialog. Mit HKEKA und HKQTG läuft er als Kette ({@link StatementChain}): Nach jedem Auszug gehen Quittung und
+     * nächster Abruf als weitere Nachrichten im selben Dialog an die Bank, bis nichts Neues mehr kommt.
+     */
     private static StatementRounds.RoundResult statementRound(HBCIHandler handle, Konto account, boolean pdfJob,
                                                               boolean canReceipt, List<byte[]> receipts) {
         List<String> warnings = new ArrayList<>();
         List<byte[]> confirmed = new ArrayList<>();
         Map<HBCIJob<?>, byte[]> receiptJobs = new LinkedHashMap<>();
+        StatementChain chain = !pdfJob && canReceipt ? new StatementChain() : null;
         if (canReceipt) {
             for (byte[] receipt : receipts) {
                 HBCIJob<?> job = handle.newJob("Receipt");
@@ -429,13 +435,18 @@ public class FinTsBankConnector implements BankConnector {
                 receiptJobs.put(job, receipt);
             }
         }
-        HBCIJob<?> job = handle.newJob(pdfJob ? "KontoauszugPdf" : "Kontoauszug");
-        job.setParam("my", account);
-        if (!pdfJob) {
-            job.setParam("format", "3");
+        HBCIJob<?> job;
+        if (chain != null) {
+            job = new GVKontoauszugKette(handle, chain, account);
+        } else {
+            job = handle.newJob(pdfJob ? "KontoauszugPdf" : "Kontoauszug");
+            job.setParam("my", account);
+            if (!pdfJob) {
+                job.setParam("format", "3");
+            }
         }
         job.addToQueue();
-        handle.execute();
+        HBCIExecStatus status = handle.execute();
 
         for (Map.Entry<HBCIJob<?>, byte[]> receiptJob : receiptJobs.entrySet()) {
             HBCIJobResult result = receiptJob.getKey().getJobResult();
@@ -448,14 +459,32 @@ public class FinTsBankConnector implements BankConnector {
             }
         }
         HBCIJobResult result = job.getJobResult();
-        requireOk(result, "Kontoauszüge konnten nicht abgerufen werden");
+        if (result == null || !result.isOK()) {
+            String diagnosis = diagnosis(result, status);
+            log.warn("Kontoauszüge: Abruf nicht angenommen ({}).", diagnosis);
+            requireOk(result, "Kontoauszüge konnten nicht abgerufen werden", diagnosis);
+        }
         List<StatementData> statements = new ArrayList<>();
-        for (GVRKontoauszug.GVRKontoauszugEntry entry : ((GVRKontoauszug) result).getEntries()) {
-            StatementData statement = StatementMapper.statement(entry);
-            if (statement == null) {
-                warnings.add(StatementMapper.describe(entry) + " übersprungen: kein PDF.");
-            } else {
-                statements.add(statement);
+        if (chain != null) {
+            statements.addAll(chain.statements());
+            confirmed.addAll(chain.confirmed());
+            warnings.addAll(chain.warnings());
+            if (!chain.stopped()) {
+                String diagnosis = diagnosis(null, status);
+                log.warn("Kontoauszüge: Dialog nach {} Abrufen beendet ({}).", chain.fetches(), diagnosis);
+                warnings.add("Kontoauszüge: Abruf nach " + statements.size() + " Auszügen unterbrochen ("
+                        + diagnosis + ").");
+            }
+            log.info("Kontoauszüge: {} Abrufe und {} Quittungen in einem Dialog.", chain.fetches(),
+                    chain.confirmed().size());
+        } else {
+            for (GVRKontoauszug.GVRKontoauszugEntry entry : ((GVRKontoauszug) result).getEntries()) {
+                StatementData statement = StatementMapper.statement(entry);
+                if (statement == null) {
+                    warnings.add(StatementMapper.describe(entry) + " übersprungen: kein PDF.");
+                } else {
+                    statements.add(statement);
+                }
             }
         }
         addNotes(warnings, "Kontoauszüge", result);
@@ -569,15 +598,83 @@ public class FinTsBankConnector implements BankConnector {
     }
 
     private static void requireOk(HBCIJobResult result, String what) {
+        requireOk(result, what, "ohne Angabe der Bank");
+    }
+
+    /** @param fallback Grund, wenn die Bank keinen Fehlertext liefert */
+    private static void requireOk(HBCIJobResult result, String what, String fallback) {
         if (result == null || !result.isOK()) {
             String detail = result == null || result.getJobStatus() == null ? null
                     : result.getJobStatus().getErrorString();
             String global = result == null || result.getGlobStatus() == null ? null
                     : result.getGlobStatus().getErrorString();
             String reason = normalizeBlank(detail) != null ? detail.trim()
-                    : normalizeBlank(global) != null ? global.trim() : "ohne Angabe der Bank";
+                    : normalizeBlank(global) != null ? global.trim() : fallback;
             throw new IllegalStateException(what + ": " + reason);
         }
+    }
+
+    /**
+     * Diagnose, wenn ein Auftrag ohne Fehlertext der Bank scheitert: Rückmeldecodes von Auftrag und Nachricht und die
+     * Klassen von Exceptions beim Senden oder Auswerten. Nur Codes und Klassennamen, keine Texte oder Inhalte (Antworten
+     * können Kontodaten enthalten). Anlass: Commerzbank, HKEKA, 22.12.2026 „ohne Angabe der Bank“.
+     */
+    static String diagnosis(HBCIJobResult result, HBCIExecStatus status) {
+        java.util.Set<String> codes = new java.util.LinkedHashSet<>();
+        java.util.Set<String> exceptions = new java.util.LinkedHashSet<>();
+        if (result != null) {
+            for (org.kapott.hbci.status.HBCIStatus part : new org.kapott.hbci.status.HBCIStatus[]{
+                    result.getGlobStatus(), result.getJobStatus()}) {
+                if (part != null) {
+                    for (HBCIRetVal retVal : part.getRetVals()) {
+                        codes.add(retVal.code);
+                    }
+                    for (Exception e : part.getExceptions()) {
+                        exceptions.add(rootClass(e));
+                    }
+                }
+            }
+        }
+        java.util.Set<String> messageCodes = new java.util.LinkedHashSet<>();
+        if (status != null) {
+            for (String customerId : status.getCustomerIds()) {
+                List<Exception> list = status.getExceptions(customerId);
+                if (list != null) {
+                    list.forEach(e -> exceptions.add(rootClass(e)));
+                }
+                org.kapott.hbci.status.HBCIDialogStatus dialog = status.getDialogStatus(customerId);
+                if (dialog != null && dialog.msgStatus != null) {
+                    for (HBCIMsgStatus message : dialog.msgStatus) {
+                        for (Exception e : message.getExceptions()) {
+                            exceptions.add(rootClass(e));
+                        }
+                        for (org.kapott.hbci.status.HBCIStatus part : new org.kapott.hbci.status.HBCIStatus[]{
+                                message.globStatus, message.segStatus}) {
+                            if (part != null) {
+                                for (HBCIRetVal retVal : part.getErrors()) {
+                                    messageCodes.add(retVal.code);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        String text = codes.isEmpty() ? "keine Rückmeldung der Bank zum Auftrag"
+                : "Rückmeldungen " + String.join(", ", codes);
+        if (!messageCodes.isEmpty()) {
+            text += ", Fehler in der Nachricht " + String.join(", ", messageCodes);
+        }
+        return exceptions.isEmpty() ? text : text + ", Fehler beim Verarbeiten: " + String.join(", ", exceptions);
+    }
+
+    private static String rootClass(Throwable error) {
+        Throwable root = error;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        return root == error ? error.getClass().getSimpleName()
+                : error.getClass().getSimpleName() + "/" + root.getClass().getSimpleName();
     }
 
     private static String messageOf(HBCIJobResult result) {

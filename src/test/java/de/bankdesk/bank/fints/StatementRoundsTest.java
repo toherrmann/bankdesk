@@ -81,6 +81,38 @@ class StatementRoundsTest {
     }
 
     @Test
+    void ketteImDialogQuittiertSelbstKeinZweiterDurchgang() throws Exception {
+        List<List<byte[]>> sent = new ArrayList<>();
+        StatementRounds.Outcome outcome = StatementRounds.fetchAll(List.of(bytes("Q8")), receipts -> {
+            sent.add(receipts);
+            // Wie StatementChain: Auszüge 9 und 10 geliefert und im selben Dialog quittiert, dazu die offene Q8
+            return new StatementRounds.RoundResult(List.of(statement(9, true), statement(10, true)),
+                    List.of(bytes("Q8"), bytes("Q9"), bytes("Q10")), List.of());
+        });
+
+        assertThat(sent).hasSize(1);
+        assertThat(outcome.rounds()).isEqualTo(1);
+        assertThat(outcome.statements()).hasSize(2);
+    }
+
+    @Test
+    void ketteUnterbrochenZweiterDurchgangQuittiertDenRest() throws Exception {
+        List<List<byte[]>> sent = new ArrayList<>();
+        StatementRounds.Outcome outcome = StatementRounds.fetchAll(List.of(), receipts -> {
+            sent.add(receipts);
+            return sent.size() == 1
+                    // Auszug 9 quittiert, Auszug 10 geliefert, dann brach der Dialog ab
+                    ? new StatementRounds.RoundResult(List.of(statement(9, true), statement(10, true)),
+                    List.of(bytes("Q9")), List.of())
+                    : new StatementRounds.RoundResult(List.of(), receipts, List.of());
+        });
+
+        assertThat(sent).hasSize(2);
+        assertThat(sent.get(1)).containsExactly(bytes("Q10"));
+        assertThat(outcome.confirmed()).containsExactly(bytes("Q9"), bytes("Q10"));
+    }
+
+    @Test
     void ohneNeueAuszuegeEinDurchgang() throws Exception {
         OneAtATimeBank bank = new OneAtATimeBank();
 

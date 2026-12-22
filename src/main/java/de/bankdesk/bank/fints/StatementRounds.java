@@ -11,6 +11,9 @@ import java.util.Objects;
 
 /**
  * Holt elektronische Kontoauszüge in mehreren Durchgängen derselben Sitzung, bis die Bank keinen neuen mehr liefert.
+ * Seit {@link StatementChain} quittiert schon ein Durchgang alle Auszüge im selben Dialog; weitere Durchgänge (je
+ * Dialog eine TAN bei der Commerzbank) gibt es nur noch als Rückfallebene, wenn ein Durchgang mit einem nicht
+ * quittierten Auszug endet.
  *
  * <p>GEPRÜFT (Commerzbank, HKEKA, 22.12.2026): Die Bank liefert je Anfrage genau einen Auszug, den ältesten noch nicht
  * quittierten, ohne 3040 (hbci4j setzt also nicht selbst fort). Den nächsten gibt sie erst nach der Quittung (HKQTG)
@@ -96,14 +99,16 @@ final class StatementRounds {
             }
             statements.addAll(fresh);
 
-            boolean allConfirmed = roundConfirmed.size() >= toSend.size();
+            boolean allConfirmed = toSend.stream().allMatch(sent -> contains(roundConfirmed, sent));
             if (!allConfirmed) {
                 // Der Hinweis der Bank steht schon in warnings; die übrigen Quittungen gehen beim nächsten Abruf.
                 break;
             }
-            List<byte[]> nextReceipts = fresh.stream().map(StatementData::receipt).filter(Objects::nonNull).toList();
+            // Quittungen, die der Durchgang nicht schon selbst gesendet hat (Kette im Dialog, StatementChain)
+            List<byte[]> nextReceipts = fresh.stream().map(StatementData::receipt).filter(Objects::nonNull)
+                    .filter(receipt -> !contains(roundConfirmed, receipt)).toList();
             if (nextReceipts.isEmpty()) {
-                // Nichts Neues, oder die Bank verlangt keine Quittung und hat schon alles geliefert.
+                // Nichts Neues, alles schon quittiert, oder die Bank verlangt keine Quittung.
                 break;
             }
             if (rounds >= MAX_ROUNDS) {
@@ -128,6 +133,10 @@ final class StatementRounds {
                 : e.getClass().getSimpleName();
         return "Kontoauszüge: weiterer Abruf nach " + fetched + (fetched == 1 ? " Auszug" : " Auszügen")
                 + " beendet (" + reason + "). Die übrigen kommen beim nächsten Abruf.";
+    }
+
+    private static boolean contains(List<byte[]> list, byte[] value) {
+        return list.stream().anyMatch(known -> Arrays.equals(known, value));
     }
 
     private static boolean containsPdf(List<StatementData> list, StatementData statement) {
