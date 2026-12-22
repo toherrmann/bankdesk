@@ -37,6 +37,8 @@ public final class StatementChain {
         STOP
     }
 
+    /** Nach den Quittungen erneut abrufen (HKEKA, ein Auszug je Anfrage) oder aufhören (HKEKP, alle auf einmal)? */
+    private final boolean refetch;
     private final List<StatementData> statements = new ArrayList<>();
     private final List<byte[]> confirmed = new ArrayList<>();
     private final List<String> warnings = new ArrayList<>();
@@ -44,6 +46,19 @@ public final class StatementChain {
     private byte[] nextReceipt;
     private int fetches;
     private boolean stopped;
+
+    /** Kette für HKEKA: abrufen, quittieren, erneut abrufen, bis nichts Neues kommt. */
+    public StatementChain() {
+        this(true);
+    }
+
+    /**
+     * @param refetch {@code false} für HKEKP: Die Bank liefert alle Auszüge mit einem Abruf (mit Folgeseiten), danach
+     *                gehen nur noch deren Quittungen im selben Dialog an die Bank
+     */
+    public StatementChain(boolean refetch) {
+        this.refetch = refetch;
+    }
 
     /**
      * Ergebnis eines Abrufs (HKEKA, nach allen Folgeseiten bei 3040).
@@ -100,6 +115,10 @@ public final class StatementChain {
         confirmed.add(receipt);
         if (!receiptsToSend.isEmpty()) {
             return sendNextReceipt();
+        }
+        if (!refetch) {
+            stopped = true;
+            return Step.STOP;
         }
         if (statements.size() >= MAX_STATEMENTS) {
             warnings.add("Kontoauszüge: nach " + statements.size() + " Auszügen angehalten, weitere kommen beim "

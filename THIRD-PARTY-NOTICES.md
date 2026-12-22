@@ -22,6 +22,7 @@ unter der **LGPL 2.1 oder später**; jede Datei trägt einen Änderungshinweis:
 |---|---|
 | `src/main/java/org/kapott/hbci/GV/GVKartenUmsatz.java` | Kreditkartenumsätze (HKKKU), nach `GVKreditkartenUmsatz` aus hbci4j |
 | `src/main/java/org/kapott/hbci/GV/GVKontoauszugKette.java` | Kontoauszug (HKEKA) mit Folgeabruf im selben Dialog, abgeleitet von `GVKontoauszug` aus hbci4j |
+| `src/main/java/org/kapott/hbci/GV/GVKontoauszugPdfKette.java` | Kontoauszug als PDF (HKEKP) mit Quittungen im selben Dialog, abgeleitet von `GVKontoauszugPdf` aus hbci4j |
 | `src/main/java/org/kapott/hbci/GV/GVQuittungKette.java` | Empfangsquittung (HKQTG) mit Folgeabruf im selben Dialog, abgeleitet von `GVReceipt` aus hbci4j |
 | `src/main/java/org/kapott/hbci/rewrite/RBankDeskSegmentProbe.java` | Diagnose-Rewriter, abgeleitet von `Rewrite` aus hbci4j |
 | `src/main/hbci/kartenumsatz-g112.xml` | Syntax für HKKKU/HIKKU/HIKKUS |

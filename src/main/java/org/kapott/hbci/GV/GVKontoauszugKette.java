@@ -34,7 +34,7 @@ import org.kapott.hbci.manager.HBCIHandler;
  * Kontoauszug (HKEKA) als Glied einer Kette im selben Dialog: Nach der Antwort (und allen Folgeseiten bei 3040)
  * meldet der Job die Auszüge an {@link StatementChain} und liefert über {@link #redo()} die Quittung des neuen
  * Auszugs ({@link GVQuittungKette}) als nächste Nachricht; ist die Kette des Kontos fertig, den ersten Abruf des
- * nächsten Kontos der {@link StatementChainSequence}. hbci4j hängt den Job aus {@code redo()} als weitere Nachricht im
+ * nächsten Kontos der {@link StatementChainSequence} (HKEKA oder HKEKP, {@link #fetch}). hbci4j hängt den Job aus {@code redo()} als weitere Nachricht im
  * selben Dialog an ({@code HBCIDialog.doJobs}); die Bank verlangt deshalb nur die TAN des Dialogaufbaus.
  * Lowlevel-Name und Syntax wie {@link GVKontoauszug} ({@code Kontoauszug}).
  *
@@ -85,9 +85,15 @@ public class GVKontoauszugKette extends GVKontoauszug {
                               StatementChain.Step step) {
         return switch (step) {
             case RECEIPT -> new GVQuittungKette(handler, sequence, link, link.chain().nextReceipt());
-            case FETCH -> new GVKontoauszugKette(handler, sequence);
-            case STOP -> sequence.advance() == null ? null : new GVKontoauszugKette(handler, sequence);
+            case FETCH -> fetch(handler, sequence);
+            case STOP -> sequence.advance() == null ? null : fetch(handler, sequence);
         };
+    }
+
+    /** Abruf für das aktuelle Konto der Abfolge: HKEKP oder HKEKA. */
+    public static HBCIJobImpl fetch(HBCIHandler handler, StatementChainSequence sequence) {
+        return sequence.current().pdfJob() ? new GVKontoauszugPdfKette(handler, sequence)
+                : new GVKontoauszugKette(handler, sequence);
     }
 
     static String errorText(HBCIJobResult result) {
