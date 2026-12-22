@@ -19,8 +19,9 @@ import java.util.Objects;
  * quittierten, ohne 3040 (hbci4j setzt also nicht selbst fort). Den nächsten gibt sie erst nach der Quittung (HKQTG)
  * heraus. Deshalb sendet jeder Durchgang die Quittungen des vorigen mit und fragt erneut. Der letzte Durchgang
  * quittiert nur noch und findet nichts Neues. hbci4j baut je Durchgang einen eigenen Dialog auf; die Commerzbank
- * verlangt dafür jedes Mal eine photoTAN. UNGEPRÜFT (gegen echte Bank): dass die Commerzbank nach der Quittung im
- * nächsten Dialog derselben Sitzung wirklich den nächsten Auszug liefert.
+ * verlangt dafür jedes Mal eine photoTAN. GEPRÜFT (Commerzbank, 22.12.2026): Nach der Quittung liefert sie im
+ * nächsten Dialog derselben Sitzung den nächsten Auszug (6 Auszüge in 6 Dialogen, 7 TANs); seit
+ * {@link StatementChain} nur noch Rückfallebene.
  *
  * <p>Ohne hbci4j, damit die Ablaufregeln ohne Bank testbar sind.
  */
