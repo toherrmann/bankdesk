@@ -369,11 +369,14 @@ public class FinTsBankConnector implements BankConnector {
     /**
      * Neue elektronische Kontoauszüge als PDF: HKEKP ({@code KontoauszugPdf}, DKB), sonst HKEKA ({@code Kontoauszug}
      * mit Format 3 = PDF, Commerzbank). Offene Quittungen (HKQTG, {@code Receipt}) stehen vor dem Abruf in derselben
-     * Queue, also in derselben Sitzung: hbci4j baut für jedes {@code execute()} einen eigenen Dialog auf, und die
-     * Commerzbank verlangt je Dialog eine TAN.
-     * UNGEPRÜFT (gegen echte Bank): Ohne {@code idx}/{@code year} liefert die Bank nur die noch nicht abgeholten
-     * Auszüge; eine Quittung aus einem früheren Dialog wird angenommen; ob der Abruf eine TAN verlangt; ob die
-     * Commerzbank Format 3 anbietet (BPD {@code format}). hbci4j blättert selbst (3040, {@code redoAllowed}).
+     * Queue. Verlangt die Bank Quittungen, holt {@link StatementRounds} in weiteren Durchgängen derselben Sitzung die
+     * übrigen Auszüge (Commerzbank: einer je Durchgang, je Durchgang ein Dialog mit photoTAN).
+     * GEPRÜFT (Commerzbank, 16. und 22.12.2026): Format 3 wird angeboten, ohne {@code idx}/{@code year} kommt der älteste
+     * nicht quittierte Auszug, eine Quittung aus einem früheren Dialog wird angenommen, der Abruf selbst verlangt keine
+     * TAN über die des Dialogaufbaus hinaus. GEPRÜFT (DKB, 16.12.2026): HKEKP liefert mehrere Auszüge auf einmal.
+     * hbci4j blättert selbst (3040, {@code redoAllowed}). UNGEPRÜFT (gegen echte Bank): wie die Commerzbank antwortet,
+     * wenn kein Auszug mehr offen ist (leer mit 3010 oder als Fehler; ein Fehler im letzten Durchgang erscheint nur als
+     * Hinweis, siehe {@link StatementRounds}).
      */
     @Override
     public StatementsResult fetchStatements(BankLogin login, BankEndpoint endpoint, String iban,
@@ -385,61 +388,78 @@ public class FinTsBankConnector implements BankConnector {
                 throw new IllegalStateException("Die Bank erlaubt für dieses Konto keinen Abruf elektronischer "
                         + "Kontoauszüge per FinTS.");
             }
+            boolean canReceipt = allows(account, BankJobs.RECEIPT);
             List<String> warnings = new ArrayList<>();
-            List<byte[]> confirmed = new ArrayList<>();
-            Map<HBCIJob<?>, byte[]> receiptJobs = new LinkedHashMap<>();
-            if (!pendingReceipts.isEmpty()) {
-                if (allows(account, BankJobs.RECEIPT)) {
-                    for (byte[] receipt : pendingReceipts) {
-                        HBCIJob<?> job = handle.newJob("Receipt");
-                        // hbci4j liefert die Quittung als Bytes in Comm.ENCODING (ISO-8859-1) und erwartet sie so
-                        job.setParam("receipt", new String(receipt, StandardCharsets.ISO_8859_1));
-                        job.addToQueue();
-                        receiptJobs.put(job, receipt);
-                    }
-                } else {
-                    // Ohne HKQTG in den UPD lässt sich nicht quittieren; nicht bei jedem Abruf erneut versuchen.
-                    log.warn("Kontoauszüge (BLZ {}): {} offene Quittungen verworfen, die Bank erlaubt kein HKQTG.",
-                            login.bankCode(), pendingReceipts.size());
-                    confirmed.addAll(pendingReceipts);
-                }
+            List<byte[]> discarded = new ArrayList<>();
+            List<byte[]> initialReceipts = pendingReceipts;
+            if (!pendingReceipts.isEmpty() && !canReceipt) {
+                // Ohne HKQTG in den UPD lässt sich nicht quittieren; nicht bei jedem Abruf erneut versuchen.
+                log.warn("Kontoauszüge (BLZ {}): {} offene Quittungen verworfen, die Bank erlaubt kein HKQTG.",
+                        login.bankCode(), pendingReceipts.size());
+                discarded.addAll(pendingReceipts);
+                initialReceipts = List.of();
             }
-            HBCIJob<?> job = handle.newJob(pdfJob ? "KontoauszugPdf" : "Kontoauszug");
-            job.setParam("my", account);
-            if (!pdfJob) {
-                job.setParam("format", "3");
-            }
-            job.addToQueue();
-            handle.execute();
-
-            for (Map.Entry<HBCIJob<?>, byte[]> receiptJob : receiptJobs.entrySet()) {
-                HBCIJobResult result = receiptJob.getKey().getJobResult();
-                if (result != null && result.isOK()) {
-                    confirmed.add(receiptJob.getValue());
-                } else {
-                    warnings.add("Empfangsquittung nicht angenommen, sie wird beim nächsten Abruf erneut gesendet"
-                            + (result == null || result.getJobStatus() == null ? "."
-                            : ": " + result.getJobStatus().getErrorString()));
-                }
-            }
-            HBCIJobResult result = job.getJobResult();
-            requireOk(result, "Kontoauszüge konnten nicht abgerufen werden");
-            List<StatementData> statements = new ArrayList<>();
-            for (GVRKontoauszug.GVRKontoauszugEntry entry : ((GVRKontoauszug) result).getEntries()) {
-                StatementData statement = StatementMapper.statement(entry);
-                if (statement == null) {
-                    warnings.add(StatementMapper.describe(entry) + " übersprungen: kein PDF.");
-                } else {
-                    statements.add(statement);
-                }
-            }
-            addNotes(warnings, "Kontoauszüge", result);
+            StatementRounds.Round round = receipts -> statementRound(handle, account, pdfJob, canReceipt, receipts);
+            // Ohne HKQTG gibt es nichts zu quittieren und damit keinen Grund für weitere Durchgänge.
+            StatementRounds.Outcome outcome = canReceipt ? StatementRounds.fetchAll(initialReceipts, round)
+                    : StatementRounds.single(round);
+            warnings.addAll(outcome.warnings());
+            List<byte[]> confirmed = new ArrayList<>(discarded);
+            confirmed.addAll(outcome.confirmed());
             // Ohne Inhalt; nur Anzahl
-            log.info("Kontoauszüge abgerufen (BLZ {}, {}): {} PDF, {} von {} Quittungen angenommen.",
-                    login.bankCode(), pdfJob ? "HKEKP" : "HKEKA", statements.size(), confirmed.size(),
-                    pendingReceipts.size());
-            return new StatementsResult(statements, confirmed, warnings, callback.chosenTanMethod());
+            log.info("Kontoauszüge abgerufen (BLZ {}, {}): {} PDF in {} Durchgängen, {} Quittungen angenommen.",
+                    login.bankCode(), pdfJob ? "HKEKP" : "HKEKA", outcome.statements().size(), outcome.rounds(),
+                    outcome.confirmed().size());
+            return new StatementsResult(outcome.statements(), confirmed, warnings, callback.chosenTanMethod());
         });
+    }
+
+    /** Ein Durchgang des Kontoauszugsabrufs: Quittungen und Abruf in einer Queue, ein {@code execute()}. */
+    private static StatementRounds.RoundResult statementRound(HBCIHandler handle, Konto account, boolean pdfJob,
+                                                              boolean canReceipt, List<byte[]> receipts) {
+        List<String> warnings = new ArrayList<>();
+        List<byte[]> confirmed = new ArrayList<>();
+        Map<HBCIJob<?>, byte[]> receiptJobs = new LinkedHashMap<>();
+        if (canReceipt) {
+            for (byte[] receipt : receipts) {
+                HBCIJob<?> job = handle.newJob("Receipt");
+                // hbci4j liefert die Quittung als Bytes in Comm.ENCODING (ISO-8859-1) und erwartet sie so
+                job.setParam("receipt", new String(receipt, StandardCharsets.ISO_8859_1));
+                job.addToQueue();
+                receiptJobs.put(job, receipt);
+            }
+        }
+        HBCIJob<?> job = handle.newJob(pdfJob ? "KontoauszugPdf" : "Kontoauszug");
+        job.setParam("my", account);
+        if (!pdfJob) {
+            job.setParam("format", "3");
+        }
+        job.addToQueue();
+        handle.execute();
+
+        for (Map.Entry<HBCIJob<?>, byte[]> receiptJob : receiptJobs.entrySet()) {
+            HBCIJobResult result = receiptJob.getKey().getJobResult();
+            if (result != null && result.isOK()) {
+                confirmed.add(receiptJob.getValue());
+            } else {
+                warnings.add("Empfangsquittung nicht angenommen, sie wird beim nächsten Abruf erneut gesendet"
+                        + (result == null || result.getJobStatus() == null ? "."
+                        : ": " + result.getJobStatus().getErrorString()));
+            }
+        }
+        HBCIJobResult result = job.getJobResult();
+        requireOk(result, "Kontoauszüge konnten nicht abgerufen werden");
+        List<StatementData> statements = new ArrayList<>();
+        for (GVRKontoauszug.GVRKontoauszugEntry entry : ((GVRKontoauszug) result).getEntries()) {
+            StatementData statement = StatementMapper.statement(entry);
+            if (statement == null) {
+                warnings.add(StatementMapper.describe(entry) + " übersprungen: kein PDF.");
+            } else {
+                statements.add(statement);
+            }
+        }
+        addNotes(warnings, "Kontoauszüge", result);
+        return new StatementRounds.RoundResult(statements, confirmed, warnings);
     }
 
     /**
@@ -633,6 +653,12 @@ public class FinTsBankConnector implements BankConnector {
                         callback.pinRejected(), e);
                 // UNGEPRÜFT (gegen echte Bank): ob WRONG_PIN nur beim Dialogaufbau kommt (dann ist bei
                 // einer Überweisung noch nichts ausgeführt) und die Sitzung danach mit einer Exception endet.
+                if (callback.pinRejected() || containsWrongPin(e)) {
+                    // Diagnose (Commerzbank lehnte am 22.12.2026 die richtige PIN kurz nach einem Abruf ab): nur die
+                    // Rückmeldecodes der Bank, keine Texte, PIN oder Benutzerkennung.
+                    log.warn("FinTS-Sitzung mit BLZ {}: Bank hat die PIN abgelehnt (Rückmeldungen: {}).",
+                            login.bankCode(), errorCodes(e));
+                }
                 if (callback.pinRejected() && !containsWrongPin(e)) {
                     throw new WrongPinException(PIN_REJECTED);
                 }
@@ -845,6 +871,25 @@ public class FinTsBankConnector implements BankConnector {
             }
         }
         return false;
+    }
+
+    /** Fehlercodes der Bank aus der Ursachenkette, z. B. „9800, 9942“; ohne Texte (könnten Kundendaten enthalten). */
+    static String errorCodes(Throwable error) {
+        java.util.Set<String> codes = new java.util.LinkedHashSet<>();
+        for (Throwable c = error; c != null; c = c.getCause() == c ? null : c.getCause()) {
+            if (c instanceof ProcessException process && process.getMsgStatus() != null) {
+                HBCIMsgStatus status = process.getMsgStatus();
+                for (HBCIRetVal[] retVals : new HBCIRetVal[][]{status.globStatus.getErrors(),
+                        status.segStatus.getErrors()}) {
+                    if (retVals != null) {
+                        for (HBCIRetVal retVal : retVals) {
+                            codes.add(retVal.code);
+                        }
+                    }
+                }
+            }
+        }
+        return codes.isEmpty() ? "keine" : String.join(", ", codes);
     }
 
     private static boolean hasCode(HBCIRetVal[] retVals, String code) {

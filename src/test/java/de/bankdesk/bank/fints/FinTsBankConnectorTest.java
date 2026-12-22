@@ -285,6 +285,15 @@ class FinTsBankConnectorTest {
     }
 
     @Test
+    void fehlercodesOhneTexte() {
+        RuntimeException error = syncFailed("9942", "PIN falsch.", "9800", "Dialog abgebrochen.");
+
+        assertThat(FinTsBankConnector.errorCodes(error)).isEqualTo("9942, 9800");
+        assertThat(FinTsBankConnector.errorCodes(new IllegalStateException("9942"))).isEqualTo("keine");
+        assertThat(FinTsBankConnector.errorCodes(null)).isEqualTo("keine");
+    }
+
+    @Test
     void hinweisEnthaeltMeldungDerBank() {
         // Beobachtet bei flatex: Saldo6 mit 9380, dazu die allgemeine Meldung 9050
         HBCIRetVal[] status = status("9050", "Teilweise fehlerhaft.", "9380", "Benutzer hat keine Auftragsberechtigung.",
