@@ -54,6 +54,7 @@ public class StandingOrdersController {
     @FXML private Label subtitle;
     @FXML private Label countLabel;
     @FXML private Button fetchButton;
+    @FXML private Button fetchAllButton;
     @FXML private Button newButton;
     @FXML private Button editButton;
     @FXML private Button deleteButton;
@@ -151,6 +152,7 @@ public class StandingOrdersController {
         BooleanBinding running = Bindings.createBooleanBinding(() -> actions.runningProperty().get(),
                 actions.runningProperty());
         fetchButton.disableProperty().bind(noAccount.or(running));
+        fetchAllButton.disableProperty().bind(Bindings.isEmpty(accountList).or(running));
         newButton.disableProperty().bind(noAccount.or(running).or(Bindings.createBooleanBinding(
                 () -> !allows(BankJobs.STANDING_ORDER_NEW), accountBox.valueProperty())));
         editButton.disableProperty().bind(running.or(Bindings.createBooleanBinding(() -> {
@@ -189,6 +191,12 @@ public class StandingOrdersController {
         if (account != null) {
             actions.fetchOrders(window(), account, this::load);
         }
+    }
+
+    /** Alle Konten der Liste, je Bank-Zugang eine Sitzung (eine TAN). */
+    @FXML
+    private void onFetchAll() {
+        actions.fetchAllOrders(window(), accountList.stream().map(AccountView::accessId).distinct().toList(), this::reload);
     }
 
     @FXML

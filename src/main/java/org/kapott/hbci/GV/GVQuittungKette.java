@@ -25,38 +25,41 @@
 package org.kapott.hbci.GV;
 
 import de.bankdesk.bank.fints.StatementChain;
+import de.bankdesk.bank.fints.StatementChainSequence;
 import org.kapott.hbci.GV_Result.HBCIJobResult;
 import org.kapott.hbci.manager.HBCIHandler;
-import org.kapott.hbci.structures.Konto;
 
 import java.nio.charset.StandardCharsets;
 
 /**
  * Empfangsquittung (HKQTG) als Glied einer Kette im selben Dialog: meldet der {@link StatementChain}, ob die Bank sie
- * angenommen hat, und liefert über {@link #redo()} den nächsten Abruf ({@link GVKontoauszugKette}) oder die nächste
- * Quittung als weitere Nachricht im selben Dialog.
+ * angenommen hat, und liefert über {@link #redo()} den nächsten Abruf ({@link GVKontoauszugKette}), die nächste
+ * Quittung oder den ersten Abruf des nächsten Kontos der {@link StatementChainSequence} als weitere Nachricht im
+ * selben Dialog.
  *
- * <p>Änderung gegenüber hbci4j: nur {@link #redo()} und die Konstruktoren mit Kette; sonst wie {@link GVReceipt}.
+ * <p>Änderung gegenüber hbci4j: nur {@link #redo()} und die Konstruktoren mit Abfolge; sonst wie {@link GVReceipt}.
  */
 public class GVQuittungKette extends GVReceipt {
 
-    private final StatementChain chain;
-    private final Konto account;
+    private final StatementChainSequence sequence;
+    private final StatementChainSequence.Link link;
     private final byte[] receipt;
     private boolean reported;
 
-    /** Für {@code HBCIHandler.newJob("QuittungKette")}; ohne Kette wie {@link GVReceipt}. */
+    /** Für {@code HBCIHandler.newJob("QuittungKette")}; ohne Abfolge wie {@link GVReceipt}. */
     public GVQuittungKette(HBCIHandler handler) {
         this(handler, null, null, null);
     }
 
     /**
+     * @param link    Konto, zu dessen Kette die Quittung gehört
      * @param receipt Quittung, wie die Bank sie geliefert hat (Bytes in {@code Comm.ENCODING}, ISO-8859-1)
      */
-    public GVQuittungKette(HBCIHandler handler, StatementChain chain, Konto account, byte[] receipt) {
+    public GVQuittungKette(HBCIHandler handler, StatementChainSequence sequence, StatementChainSequence.Link link,
+                           byte[] receipt) {
         super(handler);
-        this.chain = chain;
-        this.account = account;
+        this.sequence = sequence;
+        this.link = link;
         this.receipt = receipt;
         if (receipt != null) {
             setParam("receipt", new String(receipt, StandardCharsets.ISO_8859_1));
@@ -66,16 +69,13 @@ public class GVQuittungKette extends GVReceipt {
     @Override
     public HBCIJobImpl redo() {
         HBCIJobImpl next = super.redo();
-        if (next != null || chain == null || reported) {
+        if (next != null || link == null || reported) {
             return next;
         }
         reported = true;
         HBCIJobResult result = getJobResult();
-        StatementChain.Step step = chain.afterReceipt(receipt, result.isOK(), GVKontoauszugKette.errorText(result));
-        return switch (step) {
-            case FETCH -> new GVKontoauszugKette(getParentHandler(), chain, account);
-            case RECEIPT -> new GVQuittungKette(getParentHandler(), chain, account, chain.nextReceipt());
-            case STOP -> null;
-        };
+        StatementChain.Step step = link.chain().afterReceipt(receipt, result.isOK(),
+                GVKontoauszugKette.errorText(result));
+        return GVKontoauszugKette.follow(getParentHandler(), sequence, link, step);
     }
 }

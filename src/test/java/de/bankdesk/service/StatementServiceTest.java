@@ -1,9 +1,11 @@
 package de.bankdesk.service;
 
 import de.bankdesk.TestData;
+import de.bankdesk.bank.AccountStatements;
 import de.bankdesk.bank.BankConnector;
 import de.bankdesk.bank.BankJobs;
 import de.bankdesk.bank.StatementData;
+import de.bankdesk.bank.StatementRequest;
 import de.bankdesk.bank.StatementsResult;
 import de.bankdesk.domain.AccessType;
 import de.bankdesk.domain.Account;
@@ -109,6 +111,49 @@ class StatementServiceTest {
         try (Stream<Path> files = Files.walk(archive.root())) {
             return files.filter(Files::isRegularFile).toList();
         }
+    }
+
+    private static final String IBAN_BUSINESS = "DE84123456780000654321";
+
+    @Test
+    void alleKontenDesZugangsInEinemAufruf() throws IOException {
+        Account business = accountRepository.save(TestData.account(giro.getBankAccess(), IBAN_BUSINESS, "Geschäft"));
+        when(connector.fetchStatements(any(), any(), anyList())).thenAnswer(call -> {
+            List<StatementRequest> requests = call.getArgument(2);
+            return requests.stream().map(request -> request.iban().equals(IBAN_GIRO)
+                    ? AccountStatements.ok(IBAN_GIRO, new StatementsResult(List.of(statement(10, null)), List.of(),
+                    List.of(), "921"))
+                    : AccountStatements.failed(request.iban(), "Bank meldet 9010")).toList();
+        });
+
+        AccessFetchOutcome<StatementsFetchOutcome> outcome = service.fetchAll(giro.getBankAccess().getId(), pin());
+
+        // Tagesgeld erlaubt keine Kontoauszüge und wird nicht angefragt; ein Aufruf für die beiden anderen
+        ArgumentCaptor<List<StatementRequest>> sent = ArgumentCaptor.captor();
+        verify(connector).fetchStatements(any(), any(), sent.capture());
+        assertThat(sent.getValue()).extracting(StatementRequest::iban)
+                .containsExactlyInAnyOrder(IBAN_GIRO, IBAN_BUSINESS);
+        assertThat(outcome.accounts()).hasSize(2);
+        assertThat(outcome.failures()).isEqualTo(1);
+        AccessFetchOutcome.AccountResult<StatementsFetchOutcome> giroResult = outcome.accounts().stream()
+                .filter(r -> r.account().id() == giro.getId()).findFirst().orElseThrow();
+        assertThat(giroResult.outcome().added()).isEqualTo(1);
+        AccessFetchOutcome.AccountResult<StatementsFetchOutcome> businessResult = outcome.accounts().stream()
+                .filter(r -> r.account().id() == business.getId()).findFirst().orElseThrow();
+        assertThat(businessResult.error()).isEqualTo("Bank meldet 9010");
+        assertThat(service.statements(giro.getId()).orElseThrow().statements()).hasSize(1);
+        assertThat(service.statements(business.getId()).orElseThrow().statements()).isEmpty();
+        assertThat(archivedFiles()).hasSize(1);
+    }
+
+    @Test
+    void alleAbrufenOhnePassendesKontoOhneBank() {
+        accountRepository.delete(giro);
+
+        AccessFetchOutcome<StatementsFetchOutcome> outcome = service.fetchAll(savings.getBankAccess().getId(), pin());
+
+        assertThat(outcome.accounts()).isEmpty();
+        verifyNoInteractions(connector);
     }
 
     @Test

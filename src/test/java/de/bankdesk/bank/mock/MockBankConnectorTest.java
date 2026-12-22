@@ -327,4 +327,36 @@ class MockBankConnectorTest {
         assertThatThrownBy(() -> connector.fetchStatements(login(), ENDPOINT, "DE02120300000000202051", List.of()))
                 .hasMessageContaining("keine elektronischen Kontoauszüge");
     }
+
+    @Test
+    void kontoauszuegeMehrererKontenMitEinerTan() {
+        var accounts = connector.synchronize(login(), ENDPOINT, SyncRequest.accountsAndBalances()).accounts();
+        String giro = accounts.get(0).iban();
+        String savings = accounts.get(1).iban();
+        interaction.tanRequests.clear();
+
+        var results = connector.fetchStatements(login(), ENDPOINT, List.of(
+                new de.bankdesk.bank.StatementRequest(giro, List.of()),
+                new de.bankdesk.bank.StatementRequest("DE02120300000000202051", List.of()),
+                new de.bankdesk.bank.StatementRequest(savings, List.of())));
+
+        assertThat(interaction.tanRequests).hasSize(1);
+        assertThat(results).extracting(de.bankdesk.bank.AccountStatements::iban)
+                .containsExactly(giro, "DE02120300000000202051", savings);
+        assertThat(results.get(0).result().statements()).hasSize(2);
+        assertThat(results.get(1).error()).contains("keine elektronischen Kontoauszüge");
+        assertThat(results.get(2).result().statements()).hasSize(2);
+    }
+
+    @Test
+    void auftraegeMehrererKontenEinzelneFehlerBleibenBeimKonto() {
+        String giro = giroIban();
+
+        var results = connector.fetchOrders(login(), ENDPOINT, List.of(giro, "DE02120300000000202051"));
+
+        assertThat(results.get(0).result().standingOrders()).isNotEmpty();
+        assertThat(results.get(1).error()).contains("keine Daueraufträge");
+        assertThatThrownBy(() -> connector.fetchOrders(login(), ENDPOINT, List.of("DE02120300000000202051")))
+                .hasMessageContaining("keine Daueraufträge");
+    }
 }

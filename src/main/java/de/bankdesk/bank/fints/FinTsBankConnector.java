@@ -3,7 +3,10 @@ package de.bankdesk.bank.fints;
 import de.bankdesk.bank.BankConnector;
 import de.bankdesk.bank.BankEndpoint;
 import de.bankdesk.bank.BankInteraction;
+import de.bankdesk.bank.AccountOrders;
+import de.bankdesk.bank.AccountStatements;
 import de.bankdesk.bank.BankJobs;
+import de.bankdesk.bank.StatementRequest;
 import de.bankdesk.bank.BankLogin;
 import de.bankdesk.bank.OrderResult;
 import de.bankdesk.bank.OrdersResult;
@@ -312,184 +315,351 @@ public class FinTsBankConnector implements BankConnector {
     }
 
     /**
-     * Bestand an Daueraufträgen (HKCDB) und Terminüberweisungen (HKCSB) in einer Sitzung, je nur, wenn die UPD ihn
-     * erlauben. UNGEPRÜFT (gegen echte Bank): Jobnamen {@code DauerSEPAList}/{@code TermUebSEPAList}, Parameter
-     * {@code src} wie bei {@code UebSEPA}; hbci4j blättert selbst (3040, {@code redoAllowed}). Laut BPD verlangt die
-     * DKB für den Bestand eine TAN, die hbci4j über den Callback abfragt.
+     * Bestand an Daueraufträgen (HKCDB) und Terminüberweisungen (HKCSB) mehrerer Konten in <b>einem</b> Dialog, je nur,
+     * wenn die UPD ihn erlauben. hbci4j verteilt die Aufträge nach den BPD-Grenzen selbst auf Nachrichten
+     * ({@code HBCIDialog.addTask}). UNGEPRÜFT (gegen echte Bank): Jobnamen {@code DauerSEPAList}/{@code TermUebSEPAList},
+     * Parameter {@code src} wie bei {@code UebSEPA}; hbci4j blättert selbst (3040, {@code redoAllowed}). Laut BPD
+     * verlangt die DKB für den Bestand eine TAN, die hbci4j über den Callback abfragt; UNGEPRÜFT, ob je Auftrag (dann
+     * eine je Konto) oder einmal.
      */
     @Override
-    public OrdersResult fetchOrders(BankLogin login, BankEndpoint endpoint, String iban) {
+    public List<AccountOrders> fetchOrders(BankLogin login, BankEndpoint endpoint, List<String> ibans) {
         return inSession(login, endpoint, false, (handle, passport, callback) -> {
-            Konto source = findAccount(passport, iban);
-            HBCIJob<?> standingJob = null;
-            HBCIJob<?> scheduledJob = null;
-            if (allows(source, BankJobs.STANDING_ORDERS)) {
-                standingJob = handle.newJob("DauerSEPAList");
-                standingJob.setParam("src", source);
-                standingJob.addToQueue();
+            Map<String, AccountOrders> failures = new LinkedHashMap<>();
+            Map<String, HBCIJob<?>> standingJobs = new LinkedHashMap<>();
+            Map<String, HBCIJob<?>> scheduledJobs = new LinkedHashMap<>();
+            for (String iban : ibans) {
+                try {
+                    Konto source = findAccount(passport, iban);
+                    boolean standing = allows(source, BankJobs.STANDING_ORDERS);
+                    boolean scheduled = allows(source, BankJobs.SCHEDULED_TRANSFERS);
+                    if (!standing && !scheduled) {
+                        failures.put(iban, AccountOrders.failed(iban, "Die Bank erlaubt für dieses Konto keinen "
+                                + "Abruf von Daueraufträgen oder Terminüberweisungen per FinTS."));
+                        continue;
+                    }
+                    if (standing) {
+                        HBCIJob<?> job = handle.newJob("DauerSEPAList");
+                        job.setParam("src", source);
+                        job.addToQueue();
+                        standingJobs.put(iban, job);
+                    }
+                    if (scheduled) {
+                        HBCIJob<?> job = handle.newJob("TermUebSEPAList");
+                        job.setParam("src", source);
+                        job.addToQueue();
+                        scheduledJobs.put(iban, job);
+                    }
+                } catch (IllegalStateException | IllegalArgumentException e) {
+                    failures.put(iban, AccountOrders.failed(iban, e.getMessage()));
+                }
             }
-            if (allows(source, BankJobs.SCHEDULED_TRANSFERS)) {
-                scheduledJob = handle.newJob("TermUebSEPAList");
-                scheduledJob.setParam("src", source);
-                scheduledJob.addToQueue();
-            }
-            if (standingJob == null && scheduledJob == null) {
-                throw new IllegalStateException("Die Bank erlaubt für dieses Konto keinen Abruf von Daueraufträgen "
-                        + "oder Terminüberweisungen per FinTS.");
+            if (standingJobs.isEmpty() && scheduledJobs.isEmpty()) {
+                throw new IllegalStateException(failures.values().iterator().next().error());
             }
             handle.execute();
 
-            List<String> warnings = new ArrayList<>();
-            List<StandingOrderData> standing = null;
-            if (standingJob != null) {
-                HBCIJobResult result = standingJob.getJobResult();
-                requireOk(result, "Daueraufträge konnten nicht abgerufen werden");
-                standing = new ArrayList<>();
-                for (GVRDauerList.Dauer entry : ((GVRDauerList) result).getEntries()) {
-                    standing.add(StandingOrderMapper.standingOrder(entry));
+            List<AccountOrders> results = new ArrayList<>();
+            for (String iban : ibans) {
+                AccountOrders failure = failures.get(iban);
+                if (failure != null) {
+                    results.add(failure);
+                    continue;
                 }
-                addNotes(warnings, "Daueraufträge", result);
-            }
-            List<ScheduledTransferData> scheduled = null;
-            if (scheduledJob != null) {
-                HBCIJobResult result = scheduledJob.getJobResult();
-                requireOk(result, "Terminüberweisungen konnten nicht abgerufen werden");
-                scheduled = new ArrayList<>();
-                for (GVRTermUebList.Entry entry : ((GVRTermUebList) result).getEntries()) {
-                    scheduled.add(StandingOrderMapper.scheduledTransfer(entry));
+                try {
+                    results.add(AccountOrders.ok(iban, ordersOf(login, standingJobs.get(iban),
+                            scheduledJobs.get(iban), callback.chosenTanMethod())));
+                } catch (IllegalStateException e) {
+                    results.add(AccountOrders.failed(iban, e.getMessage()));
                 }
-                addNotes(warnings, "Terminüberweisungen", result);
             }
-            // Ohne Empfänger, IBAN und Beträge
-            log.info("Aufträge abgerufen (BLZ {}): {} Daueraufträge, {} Terminüberweisungen.", login.bankCode(),
-                    standing == null ? "–" : standing.size(), scheduled == null ? "–" : scheduled.size());
-            return new OrdersResult(standing, scheduled, warnings, callback.chosenTanMethod());
+            if (results.stream().allMatch(r -> r.error() != null)) {
+                throw new IllegalStateException(results.getFirst().error());
+            }
+            return results;
         });
     }
 
+    /** Auswertung der Bestandsabfrage eines Kontos; {@code null}-Jobs hat die Bank laut UPD nicht erlaubt. */
+    private static OrdersResult ordersOf(BankLogin login, HBCIJob<?> standingJob, HBCIJob<?> scheduledJob,
+                                         String tanMethod) {
+        List<String> warnings = new ArrayList<>();
+        List<StandingOrderData> standing = null;
+        if (standingJob != null) {
+            HBCIJobResult result = standingJob.getJobResult();
+            requireOk(result, "Daueraufträge konnten nicht abgerufen werden");
+            standing = new ArrayList<>();
+            for (GVRDauerList.Dauer entry : ((GVRDauerList) result).getEntries()) {
+                standing.add(StandingOrderMapper.standingOrder(entry));
+            }
+            addNotes(warnings, "Daueraufträge", result);
+        }
+        List<ScheduledTransferData> scheduled = null;
+        if (scheduledJob != null) {
+            HBCIJobResult result = scheduledJob.getJobResult();
+            requireOk(result, "Terminüberweisungen konnten nicht abgerufen werden");
+            scheduled = new ArrayList<>();
+            for (GVRTermUebList.Entry entry : ((GVRTermUebList) result).getEntries()) {
+                scheduled.add(StandingOrderMapper.scheduledTransfer(entry));
+            }
+            addNotes(warnings, "Terminüberweisungen", result);
+        }
+        // Ohne Empfänger, IBAN und Beträge
+        log.info("Aufträge abgerufen (BLZ {}): {} Daueraufträge, {} Terminüberweisungen.", login.bankCode(),
+                standing == null ? "–" : standing.size(), scheduled == null ? "–" : scheduled.size());
+        return new OrdersResult(standing, scheduled, warnings, tanMethod);
+    }
+
     /**
-     * Neue elektronische Kontoauszüge als PDF: HKEKP ({@code KontoauszugPdf}, DKB), sonst HKEKA ({@code Kontoauszug}
-     * mit Format 3 = PDF, Commerzbank). Offene Quittungen (HKQTG, {@code Receipt}) stehen vor dem Abruf in derselben
-     * Queue. Mit HKEKA und HKQTG holt die Kette ({@link StatementChain}) im selben Dialog alle offenen Auszüge (eine
-     * TAN); {@link StatementRounds} baut nur dann einen weiteren Dialog auf, wenn einer mit einem nicht quittierten
-     * Auszug endet.
+     * Neue elektronische Kontoauszüge als PDF für mehrere Konten eines Zugangs: HKEKP ({@code KontoauszugPdf}, DKB),
+     * sonst HKEKA ({@code Kontoauszug} mit Format 3 = PDF, Commerzbank). Ein Dialog für alle Konten: Offene Quittungen
+     * (HKQTG, {@code Receipt}) und die Abrufe ohne Kette stehen vorab in der Queue; die Konten mit HKEKA und HKQTG
+     * holen nacheinander als Kette ({@link StatementChainSequence}, {@link StatementChain}) alle offenen Auszüge, eine
+     * TAN für alles. {@link StatementRounds} baut je Konto nur dann einen weiteren Dialog auf, wenn seine Kette mit
+     * einem nicht quittierten Auszug endet.
      * GEPRÜFT (Commerzbank, 16. und 22.12.2026): Format 3 wird angeboten, ohne {@code idx}/{@code year} kommt der älteste
      * nicht quittierte Auszug, eine Quittung aus einem früheren Dialog wird angenommen, der Abruf selbst verlangt keine
      * TAN über die des Dialogaufbaus hinaus. GEPRÜFT (DKB, 16.12.2026): HKEKP liefert mehrere Auszüge auf einmal.
      * hbci4j blättert selbst (3040, {@code redoAllowed}). GEPRÜFT (Commerzbank, 22.12.2026): Ist kein Auszug mehr
-     * offen, antwortet die Bank ohne Fehler und ohne Auszug. UNGEPRÜFT: Ursache von zwei früheren Abbrüchen „ohne
-     * Angabe der Bank“ (22.12.2026, mit getrennten Dialogen); seitdem nennt {@link #diagnosis} die Rückmeldecodes.
+     * offen, antwortet die Bank ohne Fehler und ohne Auszug. UNGEPRÜFT: mehrere Konten in einem Dialog; Ursache von zwei
+     * früheren Abbrüchen „ohne Angabe der Bank“ (22.12.2026, mit getrennten Dialogen); seitdem nennt {@link #diagnosis}
+     * die Rückmeldecodes.
      */
     @Override
-    public StatementsResult fetchStatements(BankLogin login, BankEndpoint endpoint, String iban,
-                                            List<byte[]> pendingReceipts) {
+    public List<AccountStatements> fetchStatements(BankLogin login, BankEndpoint endpoint,
+                                                   List<StatementRequest> requests) {
         return inSession(login, endpoint, false, (handle, passport, callback) -> {
-            Konto account = findAccount(passport, iban);
-            boolean pdfJob = allows(account, BankJobs.STATEMENT_PDF);
-            if (!pdfJob && !allows(account, BankJobs.STATEMENT)) {
-                throw new IllegalStateException("Die Bank erlaubt für dieses Konto keinen Abruf elektronischer "
-                        + "Kontoauszüge per FinTS.");
+            Map<String, AccountStatements> failures = new LinkedHashMap<>();
+            List<StatementPlan> plans = new ArrayList<>();
+            for (StatementRequest request : requests) {
+                try {
+                    plans.add(statementPlan(login, findAccount(passport, request.iban()), request));
+                } catch (IllegalStateException | IllegalArgumentException e) {
+                    failures.put(request.iban(), AccountStatements.failed(request.iban(), e.getMessage()));
+                }
             }
-            boolean canReceipt = allows(account, BankJobs.RECEIPT);
-            List<String> warnings = new ArrayList<>();
-            List<byte[]> discarded = new ArrayList<>();
-            List<byte[]> initialReceipts = pendingReceipts;
-            if (!pendingReceipts.isEmpty() && !canReceipt) {
-                // Ohne HKQTG in den UPD lässt sich nicht quittieren; nicht bei jedem Abruf erneut versuchen.
-                log.warn("Kontoauszüge (BLZ {}): {} offene Quittungen verworfen, die Bank erlaubt kein HKQTG.",
-                        login.bankCode(), pendingReceipts.size());
-                discarded.addAll(pendingReceipts);
-                initialReceipts = List.of();
+            if (plans.isEmpty()) {
+                throw new IllegalStateException(failures.values().iterator().next().error());
             }
-            StatementRounds.Round round = receipts -> statementRound(handle, account, pdfJob, canReceipt, receipts);
-            // Ohne HKQTG gibt es nichts zu quittieren und damit keinen Grund für weitere Durchgänge.
-            StatementRounds.Outcome outcome = canReceipt ? StatementRounds.fetchAll(initialReceipts, round)
-                    : StatementRounds.single(round);
-            warnings.addAll(outcome.warnings());
-            List<byte[]> confirmed = new ArrayList<>(discarded);
-            confirmed.addAll(outcome.confirmed());
-            // Ohne Inhalt; nur Anzahl
-            log.info("Kontoauszüge abgerufen (BLZ {}, {}): {} PDF in {} Durchgängen, {} Quittungen angenommen.",
-                    login.bankCode(), pdfJob ? "HKEKP" : "HKEKA", outcome.statements().size(), outcome.rounds(),
-                    outcome.confirmed().size());
-            return new StatementsResult(outcome.statements(), confirmed, warnings, callback.chosenTanMethod());
+            Map<StatementPlan, List<byte[]>> initialReceipts = new LinkedHashMap<>();
+            plans.forEach(plan -> initialReceipts.put(plan, plan.initialReceipts));
+            Map<StatementPlan, RoundOutcome> first = statementDialog(handle, plans, initialReceipts);
+
+            Map<String, AccountStatements> fetched = new LinkedHashMap<>();
+            for (StatementPlan plan : plans) {
+                fetched.put(plan.iban, fetchAllRounds(handle, plan, first.get(plan), callback.chosenTanMethod()));
+            }
+            List<AccountStatements> results = new ArrayList<>();
+            for (StatementRequest request : requests) {
+                AccountStatements result = fetched.get(request.iban());
+                results.add(result != null ? result : failures.get(request.iban()));
+            }
+            if (results.stream().allMatch(r -> r.error() != null)) {
+                throw new IllegalStateException(results.getFirst().error());
+            }
+            return results;
         });
     }
 
+    /** Ein Konto im Kontoauszugsabruf: wie es abgerufen wird und welche Quittungen mitgehen. */
+    private static final class StatementPlan {
+        final String iban;
+        final Konto account;
+        final boolean pdfJob;
+        final boolean canReceipt;
+        final List<byte[]> initialReceipts;
+        final List<byte[]> discarded;
+
+        StatementPlan(String iban, Konto account, boolean pdfJob, boolean canReceipt, List<byte[]> initialReceipts,
+                      List<byte[]> discarded) {
+            this.iban = iban;
+            this.account = account;
+            this.pdfJob = pdfJob;
+            this.canReceipt = canReceipt;
+            this.initialReceipts = initialReceipts;
+            this.discarded = discarded;
+        }
+
+        /** HKEKA mit HKQTG: als Kette im Dialog. */
+        boolean chained() {
+            return !pdfJob && canReceipt;
+        }
+    }
+
+    private static StatementPlan statementPlan(BankLogin login, Konto account, StatementRequest request) {
+        boolean pdfJob = allows(account, BankJobs.STATEMENT_PDF);
+        if (!pdfJob && !allows(account, BankJobs.STATEMENT)) {
+            throw new IllegalStateException("Die Bank erlaubt für dieses Konto keinen Abruf elektronischer "
+                    + "Kontoauszüge per FinTS.");
+        }
+        boolean canReceipt = allows(account, BankJobs.RECEIPT);
+        List<byte[]> pending = request.pendingReceipts();
+        if (!pending.isEmpty() && !canReceipt) {
+            // Ohne HKQTG in den UPD lässt sich nicht quittieren; nicht bei jedem Abruf erneut versuchen.
+            log.warn("Kontoauszüge (BLZ {}): {} offene Quittungen verworfen, die Bank erlaubt kein HKQTG.",
+                    login.bankCode(), pending.size());
+            return new StatementPlan(normalizeIban(request.iban()), account, pdfJob, false, List.of(), pending);
+        }
+        return new StatementPlan(normalizeIban(request.iban()), account, pdfJob, canReceipt, pending, List.of());
+    }
+
     /**
-     * Ein Durchgang des Kontoauszugsabrufs: Quittungen und Abruf in einer Queue, ein {@code execute()}, also ein
-     * Dialog. Mit HKEKA und HKQTG läuft er als Kette ({@link StatementChain}): Nach jedem Auszug gehen Quittung und
-     * nächster Abruf als weitere Nachrichten im selben Dialog an die Bank, bis nichts Neues mehr kommt.
+     * Alle Durchgänge eines Kontos: der erste ist {@code first} (gemeinsamer Dialog aller Konten), weitere (je ein
+     * eigener Dialog) nur über {@link StatementRounds}, wenn die Kette mit einem nicht quittierten Auszug endet.
      */
-    private static StatementRounds.RoundResult statementRound(HBCIHandler handle, Konto account, boolean pdfJob,
-                                                              boolean canReceipt, List<byte[]> receipts) {
-        List<String> warnings = new ArrayList<>();
-        List<byte[]> confirmed = new ArrayList<>();
-        Map<HBCIJob<?>, byte[]> receiptJobs = new LinkedHashMap<>();
-        StatementChain chain = !pdfJob && canReceipt ? new StatementChain() : null;
-        if (canReceipt) {
-            for (byte[] receipt : receipts) {
-                HBCIJob<?> job = handle.newJob("Receipt");
-                // hbci4j liefert die Quittung als Bytes in Comm.ENCODING (ISO-8859-1) und erwartet sie so
-                job.setParam("receipt", new String(receipt, StandardCharsets.ISO_8859_1));
+    private static AccountStatements fetchAllRounds(HBCIHandler handle, StatementPlan plan, RoundOutcome first,
+                                                    String tanMethod) throws Exception {
+        boolean[] firstUsed = {false};
+        StatementRounds.Round round = receipts -> {
+            if (!firstUsed[0]) {
+                firstUsed[0] = true;
+                return first.require();
+            }
+            return statementDialog(handle, List.of(plan), Map.of(plan, receipts)).get(plan).require();
+        };
+        StatementRounds.Outcome outcome;
+        try {
+            // Ohne HKQTG gibt es nichts zu quittieren und damit keinen Grund für weitere Durchgänge.
+            outcome = plan.canReceipt ? StatementRounds.fetchAll(plan.initialReceipts, round)
+                    : StatementRounds.single(round);
+        } catch (IllegalStateException e) {
+            return AccountStatements.failed(plan.iban, e.getMessage());
+        }
+        List<byte[]> confirmed = new ArrayList<>(plan.discarded);
+        confirmed.addAll(outcome.confirmed());
+        // Ohne Inhalt; nur Anzahl
+        log.info("Kontoauszüge abgerufen ({}, {}): {} PDF in {} Durchgängen, {} Quittungen angenommen.",
+                plan.iban, plan.pdfJob ? "HKEKP" : "HKEKA", outcome.statements().size(), outcome.rounds(),
+                outcome.confirmed().size());
+        return AccountStatements.ok(plan.iban, new StatementsResult(outcome.statements(), confirmed,
+                outcome.warnings(), tanMethod));
+    }
+
+    /** Ergebnis eines Kontos in einem Dialog: Durchgang oder Fehler dieses Kontos. */
+    private record RoundOutcome(StatementRounds.RoundResult result, IllegalStateException error) {
+        StatementRounds.RoundResult require() {
+            if (error != null) {
+                throw error;
+            }
+            return result;
+        }
+    }
+
+    /**
+     * Ein Dialog des Kontoauszugsabrufs für mehrere Konten: Quittungen und Abrufe ohne Kette in einer Queue, die Konten
+     * mit HKEKA und HKQTG als Kette nacheinander ({@link StatementChainSequence}): Nach jedem Auszug gehen Quittung und
+     * nächster Abruf, danach das nächste Konto als weitere Nachrichten im selben Dialog an die Bank. Ein Fehler eines
+     * Kontos betrifft nur dessen Ergebnis.
+     */
+    private static Map<StatementPlan, RoundOutcome> statementDialog(HBCIHandler handle, List<StatementPlan> plans,
+                                                                     Map<StatementPlan, List<byte[]>> receipts) {
+        Map<StatementPlan, Map<HBCIJob<?>, byte[]>> receiptJobs = new LinkedHashMap<>();
+        Map<StatementPlan, HBCIJob<?>> plainJobs = new LinkedHashMap<>();
+        for (StatementPlan plan : plans) {
+            Map<HBCIJob<?>, byte[]> jobs = new LinkedHashMap<>();
+            if (plan.canReceipt) {
+                for (byte[] receipt : receipts.getOrDefault(plan, List.of())) {
+                    HBCIJob<?> job = handle.newJob("Receipt");
+                    // hbci4j liefert die Quittung als Bytes in Comm.ENCODING (ISO-8859-1) und erwartet sie so
+                    job.setParam("receipt", new String(receipt, StandardCharsets.ISO_8859_1));
+                    job.addToQueue();
+                    jobs.put(job, receipt);
+                }
+            }
+            receiptJobs.put(plan, jobs);
+        }
+        for (StatementPlan plan : plans) {
+            if (!plan.chained()) {
+                HBCIJob<?> job = handle.newJob(plan.pdfJob ? "KontoauszugPdf" : "Kontoauszug");
+                job.setParam("my", plan.account);
+                if (!plan.pdfJob) {
+                    job.setParam("format", "3");
+                }
                 job.addToQueue();
-                receiptJobs.put(job, receipt);
+                plainJobs.put(plan, job);
             }
         }
-        HBCIJob<?> job;
-        if (chain != null) {
-            job = new GVKontoauszugKette(handle, chain, account);
-        } else {
-            job = handle.newJob(pdfJob ? "KontoauszugPdf" : "Kontoauszug");
-            job.setParam("my", account);
-            if (!pdfJob) {
-                job.setParam("format", "3");
-            }
+        List<StatementPlan> chained = plans.stream().filter(StatementPlan::chained).toList();
+        StatementChainSequence sequence = chained.isEmpty() ? null
+                : new StatementChainSequence(chained.stream().map(plan -> plan.account).toList());
+        if (sequence != null) {
+            new GVKontoauszugKette(handle, sequence).addToQueue();
         }
-        job.addToQueue();
         HBCIExecStatus status = handle.execute();
 
-        for (Map.Entry<HBCIJob<?>, byte[]> receiptJob : receiptJobs.entrySet()) {
-            HBCIJobResult result = receiptJob.getKey().getJobResult();
-            if (result != null && result.isOK()) {
-                confirmed.add(receiptJob.getValue());
-            } else {
-                warnings.add("Empfangsquittung nicht angenommen, sie wird beim nächsten Abruf erneut gesendet"
-                        + (result == null || result.getJobStatus() == null ? "."
-                        : ": " + result.getJobStatus().getErrorString()));
-            }
-        }
-        HBCIJobResult result = job.getJobResult();
-        if (result == null || !result.isOK()) {
-            String diagnosis = diagnosis(result, status);
-            log.warn("Kontoauszüge: Abruf nicht angenommen ({}).", diagnosis);
-            requireOk(result, "Kontoauszüge konnten nicht abgerufen werden", diagnosis);
-        }
-        List<StatementData> statements = new ArrayList<>();
-        if (chain != null) {
-            statements.addAll(chain.statements());
-            confirmed.addAll(chain.confirmed());
-            warnings.addAll(chain.warnings());
-            if (!chain.stopped()) {
-                String diagnosis = diagnosis(null, status);
-                log.warn("Kontoauszüge: Dialog nach {} Abrufen beendet ({}).", chain.fetches(), diagnosis);
-                warnings.add("Kontoauszüge: Abruf nach " + statements.size() + " Auszügen unterbrochen ("
-                        + diagnosis + ").");
-            }
-            log.info("Kontoauszüge: {} Abrufe und {} Quittungen in einem Dialog.", chain.fetches(),
-                    chain.confirmed().size());
-        } else {
-            for (GVRKontoauszug.GVRKontoauszugEntry entry : ((GVRKontoauszug) result).getEntries()) {
-                StatementData statement = StatementMapper.statement(entry);
-                if (statement == null) {
-                    warnings.add(StatementMapper.describe(entry) + " übersprungen: kein PDF.");
+        Map<StatementPlan, RoundOutcome> outcomes = new LinkedHashMap<>();
+        for (StatementPlan plan : plans) {
+            List<String> warnings = new ArrayList<>();
+            List<byte[]> confirmed = new ArrayList<>();
+            for (Map.Entry<HBCIJob<?>, byte[]> receiptJob : receiptJobs.get(plan).entrySet()) {
+                HBCIJobResult result = receiptJob.getKey().getJobResult();
+                if (result != null && result.isOK()) {
+                    confirmed.add(receiptJob.getValue());
                 } else {
-                    statements.add(statement);
+                    warnings.add("Empfangsquittung nicht angenommen, sie wird beim nächsten Abruf erneut gesendet"
+                            + (result == null || result.getJobStatus() == null ? "."
+                            : ": " + result.getJobStatus().getErrorString()));
                 }
+            }
+            try {
+                List<StatementData> statements = plan.chained()
+                        ? chainedStatements(plan, sequence.links().get(chained.indexOf(plan)), status, confirmed,
+                        warnings)
+                        : plainStatements(plan, plainJobs.get(plan).getJobResult(), status, warnings);
+                outcomes.put(plan, new RoundOutcome(new StatementRounds.RoundResult(statements, confirmed, warnings),
+                        null));
+            } catch (IllegalStateException e) {
+                outcomes.put(plan, new RoundOutcome(null, e));
+            }
+        }
+        return outcomes;
+    }
+
+    /** Auszüge aus der Kette eines Kontos; Fehler des ersten Abrufs als Exception. */
+    private static List<StatementData> chainedStatements(StatementPlan plan, StatementChainSequence.Link link,
+                                                         HBCIExecStatus status, List<byte[]> confirmed,
+                                                         List<String> warnings) {
+        HBCIJobResult first = link.firstResult();
+        requireStatementResult(plan, first, status);
+        StatementChain chain = link.chain();
+        List<StatementData> statements = new ArrayList<>(chain.statements());
+        confirmed.addAll(chain.confirmed());
+        warnings.addAll(chain.warnings());
+        if (!chain.stopped()) {
+            String diagnosis = diagnosis(null, status);
+            log.warn("Kontoauszüge {}: Dialog nach {} Abrufen beendet ({}).", plan.iban, chain.fetches(), diagnosis);
+            warnings.add("Kontoauszüge: Abruf nach " + statements.size() + " Auszügen unterbrochen (" + diagnosis
+                    + ").");
+        }
+        log.info("Kontoauszüge {}: {} Abrufe und {} Quittungen im Dialog.", plan.iban, chain.fetches(),
+                chain.confirmed().size());
+        addNotes(warnings, "Kontoauszüge", first);
+        return statements;
+    }
+
+    private static List<StatementData> plainStatements(StatementPlan plan, HBCIJobResult result, HBCIExecStatus status,
+                                                       List<String> warnings) {
+        requireStatementResult(plan, result, status);
+        List<StatementData> statements = new ArrayList<>();
+        for (GVRKontoauszug.GVRKontoauszugEntry entry : ((GVRKontoauszug) result).getEntries()) {
+            StatementData statement = StatementMapper.statement(entry);
+            if (statement == null) {
+                warnings.add(StatementMapper.describe(entry) + " übersprungen: kein PDF.");
+            } else {
+                statements.add(statement);
             }
         }
         addNotes(warnings, "Kontoauszüge", result);
-        return new StatementRounds.RoundResult(statements, confirmed, warnings);
+        return statements;
+    }
+
+    /** Nicht angenommen oder nie zurückgekommen: Meldung mit Text der Bank, sonst mit Rückmeldecodes. */
+    private static void requireStatementResult(StatementPlan plan, HBCIJobResult result, HBCIExecStatus status) {
+        if (result == null || !result.isOK()) {
+            String diagnosis = diagnosis(result, status);
+            log.warn("Kontoauszüge {}: Abruf nicht angenommen ({}).", plan.iban, diagnosis);
+            requireOk(result, "Kontoauszüge konnten nicht abgerufen werden", diagnosis);
+        }
     }
 
     /**

@@ -5,6 +5,7 @@ import de.bankdesk.bank.psd2.ConsentRequiredException;
 import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.domain.Ibans;
+import de.bankdesk.service.AccessFetchOutcome;
 import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountSyncService;
 import de.bankdesk.service.AccountView;
@@ -35,6 +36,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -139,7 +141,24 @@ public class BankActions {
             statusInfo.warn("Keine Bank-Zugänge", "Bitte zuerst unter „Bank-Zugänge“ einen Zugang anlegen.");
             return;
         }
-        new RoundCall(owner, accesses, onFinished).next();
+        new AccessSequence<SyncSummary>(owner, accesses,
+                (index, access) -> "Kontenrundruf (" + index + "/" + accesses.size() + "): Umsätze von „"
+                        + access.getName() + "“ werden abgerufen …",
+                (access, pin) -> syncService.synchronize(access.getId(), pin, true),
+                steps -> {
+                    onFinished.run();
+                    RoundCallReport report = new RoundCallReport(steps.stream()
+                            .map(step -> switch (step.done().result()) {
+                                case SUCCESS -> RoundCallReport.AccessOutcome.success(step.access().getName(),
+                                        step.value());
+                                case FAILED -> RoundCallReport.AccessOutcome.failed(step.access().getName(),
+                                        step.done().error());
+                                case CANCELLED -> RoundCallReport.AccessOutcome.cancelled(step.access().getName());
+                            })
+                            .toList());
+                    // Nicht im Event-Handler des Runners blockieren (wie dessen Fehlerdialog).
+                    Platform.runLater(() -> dialogs.showRoundCall(owner, report));
+                }).next();
     }
 
     /**
@@ -248,15 +267,7 @@ public class BankActions {
     }
 
     private void report(OrdersFetchOutcome outcome) {
-        StringBuilder text = new StringBuilder();
-        if (outcome.standingOrders() >= 0) {
-            text.append(outcome.standingOrders() == 1 ? "1 Dauerauftrag" : outcome.standingOrders() + " Daueraufträge");
-        }
-        if (outcome.scheduledTransfers() >= 0) {
-            text.append(text.isEmpty() ? "" : ", ").append(outcome.scheduledTransfers() == 1 ? "1 Terminüberweisung"
-                    : outcome.scheduledTransfers() + " Terminüberweisungen");
-        }
-        text.append('.');
+        StringBuilder text = new StringBuilder(describe(outcome));
         for (String warning : outcome.warnings()) {
             text.append("\n• ").append(warning);
         }
@@ -268,6 +279,19 @@ public class BankActions {
         } else {
             statusInfo.warn("Daueraufträge abgerufen", text.toString());
         }
+    }
+
+    /** Ergebnis eines Kontos ohne Hinweise, z. B. „2 Daueraufträge, 1 Terminüberweisung.“ */
+    static String describe(OrdersFetchOutcome outcome) {
+        StringBuilder text = new StringBuilder();
+        if (outcome.standingOrders() >= 0) {
+            text.append(outcome.standingOrders() == 1 ? "1 Dauerauftrag" : outcome.standingOrders() + " Daueraufträge");
+        }
+        if (outcome.scheduledTransfers() >= 0) {
+            text.append(text.isEmpty() ? "" : ", ").append(outcome.scheduledTransfers() == 1 ? "1 Terminüberweisung"
+                    : outcome.scheduledTransfers() + " Terminüberweisungen");
+        }
+        return text.append('.').toString();
     }
 
     // ---- Kontoauszüge ----------------------------------------------------------------------
@@ -284,6 +308,22 @@ public class BankActions {
     }
 
     private void report(StatementsFetchOutcome outcome) {
+        StringBuilder text = new StringBuilder(describe(outcome));
+        for (String warning : outcome.warnings()) {
+            text.append("\n• ").append(warning);
+        }
+        if (outcome.pinWarning() != null) {
+            text.append("\n\n").append(outcome.pinWarning());
+        }
+        if (outcome.warnings().isEmpty()) {
+            statusInfo.show("Kontoauszüge abgerufen", text.toString());
+        } else {
+            statusInfo.warn("Kontoauszüge abgerufen", text.toString());
+        }
+    }
+
+    /** Ergebnis eines Kontos ohne Hinweise, z. B. „2 neue Kontoauszüge archiviert. 2 Empfangsquittungen gesendet.“ */
+    static String describe(StatementsFetchOutcome outcome) {
         StringBuilder text = new StringBuilder(switch (outcome.added()) {
             case 0 -> "Keine neuen Kontoauszüge.";
             case 1 -> "1 neuer Kontoauszug archiviert.";
@@ -297,17 +337,76 @@ public class BankActions {
             text.append(' ').append(outcome.confirmedReceipts() == 1 ? "1 Empfangsquittung gesendet."
                     : outcome.confirmedReceipts() + " Empfangsquittungen gesendet.");
         }
-        for (String warning : outcome.warnings()) {
-            text.append("\n• ").append(warning);
+        return text.toString();
+    }
+
+    /**
+     * „Alle abrufen“ im Bereich „Kontoauszüge“: je Zugang mit passenden Konten eine Sitzung (eine TAN), Zugänge
+     * nacheinander; am Ende eine Zusammenfassung.
+     *
+     * @param accessIds Zugänge mit Konten, die elektronische Kontoauszüge erlauben
+     */
+    public void fetchAllStatements(Window owner, List<Long> accessIds, Runnable onFinished) {
+        fetchAll(owner, accessIds, "Kontoauszüge", statementService::fetchAll, BankActions::describe,
+                StatementsFetchOutcome::warnings, outcomes -> {
+                    int added = outcomes.stream().mapToInt(StatementsFetchOutcome::added).sum();
+                    return added == 0 ? "Keine neuen Kontoauszüge."
+                            : added == 1 ? "1 neuer Kontoauszug." : added + " neue Kontoauszüge.";
+                }, onFinished);
+    }
+
+    /**
+     * „Alle abrufen“ im Bereich „Daueraufträge“: je Zugang mit passenden Konten eine Sitzung, Zugänge nacheinander;
+     * am Ende eine Zusammenfassung.
+     *
+     * @param accessIds Zugänge mit Konten, die Daueraufträge oder Terminüberweisungen erlauben
+     */
+    public void fetchAllOrders(Window owner, List<Long> accessIds, Runnable onFinished) {
+        fetchAll(owner, accessIds, "Daueraufträge", standingOrderService::fetchAll, BankActions::describe,
+                OrdersFetchOutcome::warnings, outcomes -> {
+                    int standing = outcomes.stream().mapToInt(o -> Math.max(0, o.standingOrders())).sum();
+                    int scheduled = outcomes.stream().mapToInt(o -> Math.max(0, o.scheduledTransfers())).sum();
+                    return (standing == 1 ? "1 Dauerauftrag" : standing + " Daueraufträge") + ", "
+                            + (scheduled == 1 ? "1 Terminüberweisung" : scheduled + " Terminüberweisungen") + ".";
+                }, onFinished);
+    }
+
+    /** Gemeinsamer Ablauf von „Alle abrufen“: Zugänge nacheinander, Fehler sammeln, am Ende zusammenfassen. */
+    private <T> void fetchAll(Window owner, List<Long> accessIds, String what,
+                              BiFunction<Long, PinEntry, AccessFetchOutcome<T>> work,
+                              Function<T, String> describe, Function<T, List<String>> notes,
+                              Function<List<T>, String> total, Runnable onFinished) {
+        if (runner.isRunning()) {
+            return;
         }
-        if (outcome.pinWarning() != null) {
-            text.append("\n\n").append(outcome.pinWarning());
+        List<BankAccess> accesses = accessIds.stream().distinct()
+                .flatMap(id -> accessService.find(id).stream())
+                .filter(access -> !access.isPsd2())
+                .toList();
+        if (accesses.isEmpty()) {
+            statusInfo.warn(what + " abrufen", "Kein Konto zum Abrufen.");
+            return;
         }
-        if (outcome.warnings().isEmpty()) {
-            statusInfo.show("Kontoauszüge abgerufen", text.toString());
-        } else {
-            statusInfo.warn("Kontoauszüge abgerufen", text.toString());
-        }
+        new AccessSequence<AccessFetchOutcome<T>>(owner, accesses,
+                (index, access) -> what + " (" + index + "/" + accesses.size() + "): „" + access.getName()
+                        + "“ wird abgerufen …",
+                (access, pin) -> work.apply(access.getId(), pin),
+                steps -> {
+                    onFinished.run();
+                    FetchAllReport report = FetchAllReport.of(steps.stream()
+                            .map(step -> new FetchAllReport.AccessStep<>(step.access().getName(),
+                                    step.done().result(), step.done().error(), step.value()))
+                            .toList(), describe, notes, total);
+                    String title = what + " abgerufen";
+                    if (report.errors()) {
+                        // Nicht im Event-Handler des Runners blockieren (wie dessen Fehlerdialog).
+                        Platform.runLater(() -> dialogs.showReport(owner, title, report.text()));
+                    } else if (report.warnings()) {
+                        statusInfo.warn(title, report.text());
+                    } else {
+                        statusInfo.show(title, report.text());
+                    }
+                }).next();
     }
 
     private static String bankText(OrderOutcome outcome) {
@@ -484,42 +583,51 @@ public class BankActions {
         });
     }
 
-    /** Ablauf eines Kontenrundrufs: Zugänge nacheinander, Ergebnisse sammeln, am Ende zusammenfassen. */
-    private final class RoundCall {
+    /**
+     * Ergebnis eines Zugangs in einer {@link AccessSequence}.
+     *
+     * @param value Ergebnis des Aufrufs, nur bei {@link Result#SUCCESS}
+     */
+    record AccessStep<T>(BankAccess access, Done done, T value) {
+    }
+
+    /**
+     * Ruft Zugänge nacheinander auf (Kontenrundruf, „Alle abrufen“): jeder über {@link #runWithPin} mit gesammelten
+     * Fehlern, der nächste erst im {@code onDone} des vorigen; Fehler oder Abbruch eines Zugangs halten die übrigen
+     * nicht auf. Am Ende bekommt {@code onAllDone} das Ergebnis je Zugang.
+     */
+    private final class AccessSequence<T> {
 
         private final Window owner;
         private final List<BankAccess> accesses;
-        private final Runnable onFinished;
-        private final List<RoundCallReport.AccessOutcome> outcomes = new ArrayList<>();
+        private final BiFunction<Integer, BankAccess, String> description;
+        private final BiFunction<BankAccess, PinEntry, T> work;
+        private final Consumer<List<AccessStep<T>>> onAllDone;
+        private final List<AccessStep<T>> steps = new ArrayList<>();
         private int index;
 
-        RoundCall(Window owner, List<BankAccess> accesses, Runnable onFinished) {
+        /** @param description Fortschrittstext aus laufender Nummer (ab 1) und Zugang */
+        AccessSequence(Window owner, List<BankAccess> accesses,
+                       BiFunction<Integer, BankAccess, String> description,
+                       BiFunction<BankAccess, PinEntry, T> work,
+                       Consumer<List<AccessStep<T>>> onAllDone) {
             this.owner = owner;
             this.accesses = accesses;
-            this.onFinished = onFinished;
+            this.description = description;
+            this.work = work;
+            this.onAllDone = onAllDone;
         }
 
         void next() {
             if (index == accesses.size()) {
-                onFinished.run();
-                RoundCallReport report = new RoundCallReport(outcomes);
-                // Nicht im Event-Handler des Runners blockieren (wie dessen Fehlerdialog).
-                Platform.runLater(() -> dialogs.showRoundCall(owner, report));
+                onAllDone.accept(List.copyOf(steps));
                 return;
             }
             BankAccess access = accesses.get(index++);
-            String description = "Kontenrundruf (" + index + "/" + accesses.size() + "): Umsätze von „"
-                    + access.getName() + "“ werden abgerufen …";
-            SyncSummary[] summary = {null};
-            runWithPin(owner, access, description, PinEntry.stored(),
-                    pin -> syncService.synchronize(access.getId(), pin, true),
-                    value -> summary[0] = value,
-                    true, done -> {
-                        outcomes.add(switch (done.result()) {
-                            case SUCCESS -> RoundCallReport.AccessOutcome.success(access.getName(), summary[0]);
-                            case FAILED -> RoundCallReport.AccessOutcome.failed(access.getName(), done.error());
-                            case CANCELLED -> RoundCallReport.AccessOutcome.cancelled(access.getName());
-                        });
+            List<T> value = new ArrayList<>(1);
+            runWithPin(owner, access, description.apply(index, access), PinEntry.stored(),
+                    pin -> work.apply(access, pin), value::add, true, done -> {
+                        steps.add(new AccessStep<>(access, done, value.isEmpty() ? null : value.getFirst()));
                         next();
                     });
         }
