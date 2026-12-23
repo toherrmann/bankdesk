@@ -287,6 +287,34 @@ class BookingsControllerTest {
     }
 
     @Test
+    void kontextmenueRegelAusUmsatzOeffnetDenDialogVorbelegt(FxRobot robot) {
+        when(accountService.allAccounts()).thenReturn(List.of(GIRO));
+        when(dialogs.newRule(any(), any(), any())).thenReturn(Optional.of(3L));
+        TableView<BookingRow> table = table(robot);
+        BookingRow miete = table.getItems().stream().filter(r -> r.id() == 2L).findFirst().orElseThrow();
+        javafx.scene.control.TableRow<?> row = robot.lookup(".table-row-cell").queryAllAs(javafx.scene.control.TableRow.class)
+                .stream().filter(r -> r.getItem() == miete).findFirst().orElseThrow();
+
+        assertThat(row.getContextMenu().getItems()).extracting(javafx.scene.control.MenuItem::getText)
+                .containsExactly("Regel aus Umsatz erstellen …");
+        robot.interact(() -> row.getContextMenu().getItems().getFirst().fire());
+
+        verify(dialogs).newRule(any(), eq(List.of(GIRO)), eq(new de.bankdesk.service.LedgerRuleForm(null, 7L,
+                de.bankdesk.domain.RuleField.COUNTERPARTY, de.bankdesk.domain.RuleOperator.CONTAINS,
+                "Hausverwaltung Schmidt", de.bankdesk.domain.RuleDirection.ANY, null, true)));
+        assertThat(statusInfo.getMessage().text()).contains("Regel anwenden");
+    }
+
+    @Test
+    void vormerkungHatKeinKontextmenue(FxRobot robot) {
+        BookingRow pending = new BookingRow(0, LocalDate.of(2026, 11, 30), null, new BigDecimal("-5.00"), "EUR",
+                "Bäcker", null, "Brötchen", null, null, null, null, null, true);
+        robot.interact(() -> controller.createRuleFrom(pending));
+
+        verify(dialogs, org.mockito.Mockito.never()).newRule(any(), any(), any());
+    }
+
+    @Test
     void zeigtDenSaldoJeUmsatzMitHerkunftUndLuecke(FxRobot robot) {
         TableView<BookingRow> table = table(robot);
         TableColumn<BookingRow, ?> column = table.getColumns().get(4);

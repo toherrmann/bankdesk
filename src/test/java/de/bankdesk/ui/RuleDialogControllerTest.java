@@ -136,4 +136,29 @@ class RuleDialogControllerTest {
         FxTestSupport.key(robot, ledger, KeyCode.ENTER);
         assertThat(ledger.getText()).isEqualTo("4211");
     }
+
+    @Test
+    void neueRegelMitVorbelegungAusDemUmsatz(FxRobot robot) {
+        when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
+        RuleDialogController controller = open(robot);
+        LedgerRuleForm preset = new LedgerRuleForm(null, 9L, RuleField.COUNTERPARTY, RuleOperator.CONTAINS,
+                "Hausverwaltung Schmidt", RuleDirection.ANY, "4210", true);
+
+        robot.interact(() -> controller.initNew(List.of(GIRO), preset));
+
+        @SuppressWarnings("unchecked")
+        ComboBox<RuleDialogController.AccountChoice> accounts = robot.lookup("#accountBox").queryAs(ComboBox.class);
+        assertThat(accounts.getValue().accountId()).isEqualTo(9L);
+        assertThat(robot.lookup("#patternField").queryAs(TextField.class).getText()).isEqualTo("Hausverwaltung Schmidt");
+        assertThat(robot.lookup("#ledgerField").queryAs(TextField.class).getText()).isEqualTo("4210");
+        assertThat(robot.lookup("#titleLabel").queryAs(Label.class).getText()).isEqualTo("Neue Regel");
+
+        org.mockito.ArgumentCaptor<LedgerRuleForm> saved = org.mockito.ArgumentCaptor.forClass(LedgerRuleForm.class);
+        when(service.save(eq(null), saved.capture())).thenReturn(11L);
+        robot.clickOn("Speichern");
+        assertThat(controller.getResult()).contains(11L);
+        assertThat(saved.getValue()).extracting(LedgerRuleForm::accountId, LedgerRuleForm::field,
+                        LedgerRuleForm::operator, LedgerRuleForm::pattern, LedgerRuleForm::ledgerAccountNumber)
+                .containsExactly(9L, RuleField.COUNTERPARTY, RuleOperator.CONTAINS, "Hausverwaltung Schmidt", "4210");
+    }
 }

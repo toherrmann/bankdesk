@@ -117,6 +117,26 @@ public class RuleDialogController {
         enabledCheck.setSelected(existing.enabled());
     }
 
+    /**
+     * Neue Regel mit Vorbelegung, z. B. aus einem Umsatz („Regel aus Umsatz erstellen“). Gespeichert wird erst mit
+     * „Speichern“; ein Bankkonto, das nicht in der Liste steht, bleibt bei „Alle Konten“.
+     */
+    void initNew(List<AccountView> accounts, LedgerRuleForm preset) {
+        init(accounts, null);
+        accountBox.getItems().stream()
+                .filter(c -> c.accountId() != null && c.accountId().equals(preset.accountId())).findFirst()
+                .ifPresent(c -> accountBox.getSelectionModel().select(c));
+        if (preset.name() != null) {
+            nameField.setText(preset.name());
+        }
+        fieldBox.setValue(preset.field());
+        operatorBox.setValue(preset.operator());
+        patternField.setText(preset.pattern());
+        directionBox.setValue(preset.direction());
+        ledgerField.setText(preset.ledgerAccountNumber());
+        enabledCheck.setSelected(preset.enabled());
+    }
+
     /** ID der gespeicherten Regel; leer = abgebrochen. */
     Optional<Long> getResult() {
         return Optional.ofNullable(savedId);
