@@ -126,4 +126,66 @@ class LedgerAccountServiceTest {
         assertThat(service.ledgerAccountName(null, "42a")).isEmpty();
         assertThat(service.ledgerAccountName(null, null)).isEmpty();
     }
+
+    @Test
+    void suchtextNurAusBuchstabenMitMindestensZwei() {
+        assertThat(LedgerAccountService.isSearchText("mie")).isTrue();
+        assertThat(LedgerAccountService.isSearchText(" Kfz-Ver ")).isTrue();
+        assertThat(LedgerAccountService.isSearchText("Büro Miete")).isTrue();
+        assertThat(LedgerAccountService.isSearchText("mi")).isTrue();
+        assertThat(LedgerAccountService.isSearchText("m")).isFalse();
+        assertThat(LedgerAccountService.isSearchText("m -")).isFalse();
+        assertThat(LedgerAccountService.isSearchText("m i")).isTrue();
+        assertThat(LedgerAccountService.isSearchText("4mie")).isFalse();
+        assertThat(LedgerAccountService.isSearchText("4210")).isFalse();
+        assertThat(LedgerAccountService.isSearchText("mie%")).isFalse();
+        assertThat(LedgerAccountService.isSearchText(null)).isFalse();
+    }
+
+    @Test
+    void suchtNachBezeichnungImPlanOhneGrossKleinschreibung() {
+        long skr03 = giro.getChartOfAccounts().getId();
+
+        assertThat(service.search(skr03, "MIE"))
+                .containsExactly(new LedgerAccountSuggestion("4210", "Miete", null));
+        assertThat(service.search(skr03, "mi")).extracting(LedgerAccountSuggestion::number).containsExactly("4210");
+        assertThat(service.search(skr03, "m")).isEmpty();
+        assertThat(service.search(skr03, "42mie")).isEmpty();
+        assertThat(service.search(skr03, "Grundstück")).isEmpty();
+    }
+
+    @Test
+    void ohnePlanAusAllenPlaenenMitPlanname() {
+        assertThat(service.search(null, "miete")).containsExactly(
+                new LedgerAccountSuggestion("4210", "Miete", "SKR03"),
+                new LedgerAccountSuggestion("6310", "Miete (unbewegliche Wirtschaftsgüter)", "SKR04"));
+    }
+
+    @Test
+    void alleWoerterMuessenVorkommenWortanfangZuerst() {
+        ChartOfAccounts plan = em.persist(new ChartOfAccounts("Eigener"));
+        em.persist(new LedgerAccount(plan, "1000", "Kosten Büro Miete"));
+        em.persist(new LedgerAccount(plan, "2000", "Miete Büro"));
+        em.persist(new LedgerAccount(plan, "3000", "Miete Lager"));
+        em.flush();
+        em.clear();
+
+        assertThat(service.search(plan.getId(), "büro miete")).extracting(LedgerAccountSuggestion::number)
+                .containsExactly("1000", "2000");
+        assertThat(service.search(plan.getId(), "miete")).extracting(LedgerAccountSuggestion::number)
+                .containsExactly("2000", "3000", "1000");
+    }
+
+    @Test
+    void hoechstensFuenfzehnTreffer() {
+        ChartOfAccounts plan = em.persist(new ChartOfAccounts("Groß"));
+        for (int i = 10; i < 40; i++) {
+            em.persist(new LedgerAccount(plan, "10" + i, "Aufwand " + i));
+        }
+        em.flush();
+        em.clear();
+
+        assertThat(service.search(plan.getId(), "aufwand")).hasSize(LedgerAccountService.MAX_SUGGESTIONS)
+                .first().extracting(LedgerAccountSuggestion::number).isEqualTo("1010");
+    }
 }

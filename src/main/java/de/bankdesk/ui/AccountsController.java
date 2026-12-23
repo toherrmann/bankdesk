@@ -7,6 +7,7 @@ import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BalanceTotals;
 import de.bankdesk.service.BankAccessService;
 import de.bankdesk.service.ChartOfAccountsService;
+import de.bankdesk.service.LedgerAccountService;
 import de.bankdesk.service.ValidationException;
 import de.bankdesk.service.ChartOfAccountsView;
 import javafx.beans.binding.Bindings;
@@ -26,6 +27,7 @@ import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
 import javafx.scene.control.cell.ComboBoxTableCell;
 import javafx.scene.control.cell.TextFieldTableCell;
 import javafx.util.converter.DefaultStringConverter;
@@ -77,6 +79,7 @@ public class AccountsController {
     private final BankAccessService accessService;
     private final AccountService accountService;
     private final ChartOfAccountsService chartService;
+    private final LedgerAccountService ledgerAccountService;
     private final BankActions actions;
     private final StatusInfo statusInfo;
 
@@ -111,10 +114,12 @@ public class AccountsController {
     @FXML private TableColumn<AccountView, String> ledgerColumn;
 
     public AccountsController(BankAccessService accessService, AccountService accountService,
-                              ChartOfAccountsService chartService, BankActions actions, StatusInfo statusInfo) {
+                              ChartOfAccountsService chartService, LedgerAccountService ledgerAccountService,
+                              BankActions actions, StatusInfo statusInfo) {
         this.accessService = accessService;
         this.accountService = accountService;
         this.chartService = chartService;
+        this.ledgerAccountService = ledgerAccountService;
         this.actions = actions;
         this.statusInfo = statusInfo;
     }
@@ -160,7 +165,7 @@ public class AccountsController {
         chartColumn.setCellFactory(ComboBoxTableCell.forTableColumn(chartChoices));
         chartColumn.setOnEditCommit(e -> assignChart(e.getRowValue(), e.getNewValue()));
         ledgerColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().ledgerAccountNumber()));
-        ledgerColumn.setCellFactory(c -> new LedgerAccountCell());
+        ledgerColumn.setCellFactory(c -> new LedgerAccountCell(ledgerAccountService));
         ledgerColumn.setOnEditCommit(e -> assignLedgerAccount(e.getRowValue(), e.getNewValue()));
         // Nur Kontenplan und Sachkonto sind editierbar (Doppelklick öffnet sonst die Umsätze).
         accountTable.setEditable(true);
@@ -385,8 +390,23 @@ public class AccountsController {
     /** Sachkonto: Eingabe der Nummer, Anzeige mit Bezeichnung aus dem Kontenplan. */
     private static final class LedgerAccountCell extends TextFieldTableCell<AccountView, String> {
 
-        LedgerAccountCell() {
+        private final LedgerAccountService ledgerAccounts;
+
+        LedgerAccountCell(LedgerAccountService ledgerAccounts) {
             super(new DefaultStringConverter());
+            this.ledgerAccounts = ledgerAccounts;
+        }
+
+        @Override
+        public void startEdit() {
+            super.startEdit();
+            // Buchstaben statt Nummer: Vorschlagsliste aus dem Kontenplan des Bankkontos
+            if (isEditing() && getGraphic() instanceof TextField field) {
+                LedgerAccountSuggest.attach(field, text -> {
+                    AccountView account = getTableRow() == null ? null : getTableRow().getItem();
+                    return ledgerAccounts.search(account == null ? null : account.chartOfAccountsId(), text);
+                });
+            }
         }
 
         @Override

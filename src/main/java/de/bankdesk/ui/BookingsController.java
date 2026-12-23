@@ -215,6 +215,9 @@ public class BookingsController {
                         });
                         previewing = true;
                     }
+                    // Buchstaben statt Nummer: Vorschlagsliste aus dem Kontenplan des Bankkontos
+                    LedgerAccountSuggest.attach(field, text -> ledgerAccountService.search(
+                            current == null ? null : current.chartOfAccountsId(), text));
                     previewLedgerAccountName(getTableRow().getItem(), field.getText());
                 }
             }

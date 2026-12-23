@@ -18,4 +18,8 @@ public interface LedgerAccountRepository extends JpaRepository<LedgerAccount, Lo
     /** Sachkonten mit dieser Nummer in allen Kontenplänen, mit Plan. */
     @EntityGraph(attributePaths = "chartOfAccounts")
     List<LedgerAccount> findByNumberOrderByChartOfAccountsNameAsc(String number);
+
+    /** Sachkonten aller Kontenpläne, mit Plan (für die Suche nach Bezeichnung ohne Kontenplan). */
+    @EntityGraph(attributePaths = "chartOfAccounts")
+    List<LedgerAccount> findAllByOrderByNumberAscChartOfAccountsNameAsc();
 }

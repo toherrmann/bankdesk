@@ -5,6 +5,7 @@ import de.bankdesk.service.AccountService;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessService;
 import de.bankdesk.service.ChartOfAccountsService;
+import de.bankdesk.service.LedgerAccountService;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.scene.control.Button;
 import javafx.stage.Stage;
@@ -49,7 +50,8 @@ class AccountsControllerDepotTest {
         when(accountService.allAccounts()).thenReturn(List.of(GIRO, DEPOT));
         when(actions.runningProperty()).thenReturn(new ReadOnlyBooleanWrapper(false).getReadOnlyProperty());
         AccountsController controller = FxTestSupport.show(stage, "/fxml/accounts.fxml", new AccountsController(
-                accessService, accountService, mock(ChartOfAccountsService.class), actions, new StatusInfo()));
+                accessService, accountService, mock(ChartOfAccountsService.class), mock(LedgerAccountService.class), actions,
+                new StatusInfo()));
         controller.setOnOpenAccount(openedAccounts::add);
         controller.setOnOpenDepot(openedDepots::add);
     }

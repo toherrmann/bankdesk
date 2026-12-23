@@ -77,6 +77,8 @@ public class DatevExportDialogController {
         consultantField.textProperty().addListener((o, a, b) -> refresh());
         clientField.textProperty().addListener((o, a, b) -> refresh());
         ledgerField.textProperty().addListener((o, a, b) -> refresh());
+        // Buchstaben statt Nummer: Vorschlagsliste aus dem Kontenplan des Bankkontos
+        LedgerAccountSuggest.attach(ledgerField, text -> ledgerAccounts.search(chartId, text));
         fromPicker.valueProperty().addListener((o, a, b) -> refresh());
         toPicker.valueProperty().addListener((o, a, b) -> refresh());
         fileField.textProperty().addListener((o, a, b) -> refresh());

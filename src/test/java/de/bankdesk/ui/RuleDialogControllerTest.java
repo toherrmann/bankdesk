@@ -5,6 +5,7 @@ import de.bankdesk.domain.RuleField;
 import de.bankdesk.domain.RuleOperator;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.LedgerAccountService;
+import de.bankdesk.service.LedgerAccountSuggestion;
 import de.bankdesk.service.LedgerRuleForm;
 import de.bankdesk.service.LedgerRuleService;
 import de.bankdesk.service.LedgerRuleView;
@@ -12,6 +13,7 @@ import de.bankdesk.service.ValidationException;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -107,5 +109,31 @@ class RuleDialogControllerTest {
         ComboBox<RuleDialogController.AccountChoice> accounts = robot.lookup("#accountBox").queryAs(ComboBox.class);
         robot.interact(() -> accounts.getSelectionModel().select(1));
         assertThat(name.getText()).isEqualTo("Miete");
+    }
+
+    @Test
+    void sachkontoPerBezeichnungImPlanDesKontosOderAllenPlaenen(FxRobot robot) {
+        when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
+        when(ledgerAccounts.search(null, "Miete")).thenReturn(
+                List.of(new LedgerAccountSuggestion("4210", "Miete", "SKR03")));
+        when(ledgerAccounts.search(5L, "Miete")).thenReturn(List.of(new LedgerAccountSuggestion("4211", "Miete", null)));
+        RuleDialogController controller = open(robot);
+        robot.interact(() -> controller.init(List.of(GIRO), null));
+        TextField ledger = robot.lookup("#ledgerField").queryAs(TextField.class);
+        robot.interact(ledger::requestFocus);
+
+        robot.interact(() -> ledger.setText("Miete"));
+        assertThat(LedgerAccountSuggest.listOf(ledger).getItems()).extracting(LedgerAccountSuggestion::chartName)
+                .containsExactly("SKR03");
+        FxTestSupport.key(robot, ledger, KeyCode.ENTER);
+        assertThat(ledger.getText()).isEqualTo("4210");
+
+        @SuppressWarnings("unchecked")
+        ComboBox<RuleDialogController.AccountChoice> accounts = robot.lookup("#accountBox").queryAs(ComboBox.class);
+        robot.interact(() -> accounts.getSelectionModel().select(1));
+        robot.interact(ledger::requestFocus);
+        robot.interact(() -> ledger.setText("Miete"));
+        FxTestSupport.key(robot, ledger, KeyCode.ENTER);
+        assertThat(ledger.getText()).isEqualTo("4211");
     }
 }
