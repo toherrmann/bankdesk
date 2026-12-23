@@ -10,7 +10,7 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
-import javafx.scene.control.TreeView;
+import javafx.scene.control.TableView;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
@@ -60,7 +60,7 @@ class BookingsLayoutTest {
     }
 
     private double treeWidth(FxRobot robot) {
-        return robot.lookup("#accountTree").queryAs(TreeView.class).getWidth();
+        return robot.lookup("#accountList").queryAs(TableView.class).getWidth();
     }
 
     @Test

@@ -349,6 +349,11 @@
 .tree-view { -fx-background-color: -bd-sand; -fx-border-color: transparent; }
 .tree-cell { -fx-padding: 7 10 7 6; -fx-background-color: transparent; -fx-text-fill: -bd-text; -fx-cursor: hand; }
 .tree-cell.tree-access { -fx-font-weight: bold; }
+/* Kontenliste im Bereich „Umsätze“: Bank-Zugang als Gruppenkopf über beiden Spalten */
+.table-row-cell.account-group,
+.table-row-cell.account-group:selected,
+.table-view:focused .table-row-cell.account-group:selected { -fx-background-color: -bd-sand-light; }
+.table-row-cell.account-group .table-cell { -fx-font-weight: bold; -fx-text-fill: -bd-text; -fx-border-color: transparent; }
 .tree-cell:filled:selected { -fx-background-color: #CDE6EF; -fx-text-fill: -bd-text; }
 
 /* ---------- Überweisung ---------- */

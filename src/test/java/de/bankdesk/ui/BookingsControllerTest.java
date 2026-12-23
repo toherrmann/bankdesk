@@ -292,7 +292,7 @@ class BookingsControllerTest {
         when(dialogs.newRule(any(), any(), any())).thenReturn(Optional.of(3L));
         TableView<BookingRow> table = table(robot);
         BookingRow miete = table.getItems().stream().filter(r -> r.id() == 2L).findFirst().orElseThrow();
-        javafx.scene.control.TableRow<?> row = robot.lookup(".table-row-cell").queryAllAs(javafx.scene.control.TableRow.class)
+        javafx.scene.control.TableRow<?> row = robot.lookup("#bookingTable .table-row-cell").queryAllAs(javafx.scene.control.TableRow.class)
                 .stream().filter(r -> r.getItem() == miete).findFirst().orElseThrow();
 
         robot.interact(() -> table.getSelectionModel().select(miete));
@@ -313,7 +313,7 @@ class BookingsControllerTest {
                 row(2, "2026-11-03", "-950.00", "Hausverwaltung Schmidt", "Miete"),
                 ledger(row(1, "2026-11-01", "3200.00", "Arbeitgeber GmbH", "Gehalt"), "8400")));
         robot.interact(() -> controller.showAccount(7L));
-        return robot.lookup(".table-row-cell").queryAllAs(javafx.scene.control.TableRow.class).stream()
+        return robot.lookup("#bookingTable .table-row-cell").queryAllAs(javafx.scene.control.TableRow.class).stream()
                 .filter(r -> r.getItem() != null && ((BookingRow) r.getItem()).id() == rowId).findFirst().orElseThrow();
     }
 
@@ -387,7 +387,7 @@ class BookingsControllerTest {
         TableColumn<BookingRow, ?> column = table.getColumns().get(4);
         assertThat(column.getText()).isEqualTo("Saldo");
         java.util.Map<Integer, javafx.scene.control.TableCell<?, ?>> cells = new java.util.HashMap<>();
-        robot.lookup(".table-row-cell .table-cell").queryAll().stream()
+        robot.lookup("#bookingTable .table-row-cell .table-cell").queryAll().stream()
                 .filter(n -> n instanceof javafx.scene.control.TableCell<?, ?> c && c.getTableColumn() == column
                         && c.getTableRow() != null && c.getTableRow().getItem() != null)
                 .forEach(n -> {
@@ -431,7 +431,7 @@ class BookingsControllerTest {
     @Test
     void doppelklickInDerKontoSpalteStartetDieEingabeStattDerDetails(FxRobot robot) {
         TableView<BookingRow> table = table(robot);
-        javafx.scene.Node cell = robot.lookup(".table-row-cell .table-cell").queryAll().stream()
+        javafx.scene.Node cell = robot.lookup("#bookingTable .table-row-cell .table-cell").queryAll().stream()
                 .filter(n -> n instanceof javafx.scene.control.TableCell<?, ?> c && c.getTableColumn() == table.getColumns().get(5)
                         && c.getTableRow() != null && c.getTableRow().getIndex() == 0)
                 .findFirst().orElseThrow();
@@ -530,5 +530,49 @@ class BookingsControllerTest {
         verify(dialogs, never()).importBookings(any(), any(), any());
         assertThat(statusInfo.getMessage().warning()).isTrue();
         assertThat(statusInfo.getMessage().text()).contains("Die Datei konnte nicht gelesen werden");
+    }
+
+    @SuppressWarnings("unchecked")
+    private TableView<AccountListEntry> accountList(FxRobot robot) {
+        return robot.lookup("#accountList").queryAs(TableView.class);
+    }
+
+    private static javafx.scene.control.TableRow<?> listRow(FxRobot robot, java.util.function.Predicate<AccountListEntry> which) {
+        return robot.lookup("#accountList .table-row-cell").queryAllAs(javafx.scene.control.TableRow.class).stream()
+                .filter(r -> r.getItem() != null && which.test((AccountListEntry) r.getItem())).findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    void kontenlisteMitZugangAlsGruppenkopfUndSaldoSpalte(FxRobot robot) {
+        TableView<AccountListEntry> list = accountList(robot);
+        assertThat(list.getColumns()).extracting(TableColumn::getText).containsExactly("Konto", "Saldo");
+        assertThat(list.getItems()).extracting(AccountListEntry::label).containsExactly("Testbank", "Girokonto");
+        assertThat(list.getSelectionModel().getSelectedItem().account()).isEqualTo(GIRO);
+
+        javafx.scene.control.TableRow<?> access = listRow(robot, AccountListEntry::isAccess);
+        List<javafx.scene.Node> accessCells = access.getChildrenUnmodifiable();
+        assertThat(access.getStyleClass()).contains(AccountListRow.ACCESS_STYLE);
+        // Gruppenkopf über beide Spalten: erste Zelle so breit wie die Zeile, die zweite ausgeblendet
+        assertThat(accessCells.getFirst().getLayoutBounds().getWidth())
+                .isCloseTo(access.getWidth() - accessCells.getFirst().getLayoutX(), org.assertj.core.data.Offset.offset(1.0));
+        assertThat(accessCells.get(1).isVisible()).isFalse();
+
+        javafx.scene.control.TableRow<?> giro = listRow(robot, e -> !e.isAccess());
+        assertThat(giro.getStyleClass()).doesNotContain(AccountListRow.ACCESS_STYLE);
+        assertThat(giro.getChildrenUnmodifiable().get(1).isVisible()).isTrue();
+        assertThat(((javafx.scene.control.Labeled) giro.getChildrenUnmodifiable().get(1)).getText())
+                .isEqualTo("2.246,50 €");
+    }
+
+    @Test
+    void zugangWaehlenLaedtKeinKontoAberGiltFuerDenAbruf(FxRobot robot) {
+        TableView<AccountListEntry> list = accountList(robot);
+        org.mockito.Mockito.clearInvocations(bookingQueryService);
+
+        robot.interact(() -> list.getSelectionModel().select(0));
+
+        verify(bookingQueryService, never()).bookings(anyLong());
+        assertThat(robot.lookup("#accountTitle").queryAs(Label.class).getText()).isEqualTo("Girokonto");
     }
 }
