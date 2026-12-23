@@ -78,7 +78,9 @@ class LedgerRuleFilterTest {
 
     @Test
     void ohneOffeneUmsaetzeKeineAbfrage() {
-        apply(entry("Miete", "4210"));
+        BookingEntry done = entry("Miete", "4210");
+        done.setPurposeEdited(true);
+        apply(done);
 
         verify(repository, never()).findApplicable(anyLong());
     }
@@ -141,5 +143,95 @@ class LedgerRuleFilterTest {
         apply(power);
 
         assertThat(power.getLedgerAccountNumber()).isEqualTo("4240");
+    }
+
+    /** Regel, die (auch) den Verwendungszweck setzt. */
+    private static LedgerRule purposeRule(long id, String pattern, String number, String purpose) {
+        LedgerRule rule = rule(RuleOperator.CONTAINS, pattern, number);
+        rule.setId(id);
+        rule.setPurpose(purpose);
+        return rule;
+    }
+
+    @Test
+    void regelSetztDenVerwendungszweckWieVonHand() {
+        when(repository.findApplicable(7L)).thenReturn(List.of(purposeRule(1, "netflix", null, "Streaming-Abo")));
+        BookingEntry abo = entry("NETFLIX.COM 123456", null);
+        abo.setEndToEndRef("E2E-1");
+        String fingerprint = "fp";
+        abo.setFingerprint(fingerprint);
+
+        assertThat(apply(abo)).isEqualTo(1);
+
+        assertThat(abo.getDisplayPurpose()).isEqualTo("Streaming-Abo");
+        assertThat(abo.isPurposeEdited()).isTrue();
+        // Regel nur für den Zweck: kein Sachkonto; Original, SEPA-Angaben und Fingerprint bleiben
+        assertThat(abo.getLedgerAccountNumber()).isNull();
+        assertThat(abo.getPurpose()).isEqualTo("NETFLIX.COM 123456");
+        assertThat(abo.getEndToEndRef()).isEqualTo("E2E-1");
+        assertThat(abo.getFingerprint()).isEqualTo(fingerprint);
+    }
+
+    @Test
+    void geaenderterVerwendungszweckBleibt() {
+        when(repository.findApplicable(7L)).thenReturn(List.of(purposeRule(1, "netflix", "4900", "Streaming-Abo")));
+        BookingEntry edited = entry("NETFLIX.COM 123456", null);
+        edited.setDisplayPurpose("Eigener Text");
+        edited.setPurposeEdited(true);
+
+        assertThat(apply(edited)).isEqualTo(1);
+
+        assertThat(edited.getDisplayPurpose()).isEqualTo("Eigener Text");
+        assertThat(edited.getLedgerAccountNumber()).isEqualTo("4900");
+    }
+
+    @Test
+    void sachkontoUndZweckAusVerschiedenenRegeln() {
+        // erste Regel nur Zweck, zweite nur Sachkonto, dritte beides (kommt nicht mehr zum Zug)
+        when(repository.findApplicable(7L)).thenReturn(List.of(
+                purposeRule(1, "miete", null, "Miete Büro"),
+                purposeRule(2, "miete", "4210", null),
+                purposeRule(3, "miete", "4999", "Anderer Text")));
+        BookingEntry rent = entry("Miete 12/2026", null);
+        BookingEntry withLedger = entry("Miete 11/2026", "6310");
+
+        assertThat(apply(rent, withLedger)).isEqualTo(2);
+
+        assertThat(rent.getDisplayPurpose()).isEqualTo("Miete Büro");
+        assertThat(rent.getLedgerAccountNumber()).isEqualTo("4210");
+        // vorhandenes Sachkonto bleibt, der Zweck kommt trotzdem von der ersten Regel
+        assertThat(withLedger.getLedgerAccountNumber()).isEqualTo("6310");
+        assertThat(withLedger.getDisplayPurpose()).isEqualTo("Miete Büro");
+    }
+
+    @Test
+    void neuerZweckWirktNichtAufAndereRegeln() {
+        when(repository.findApplicable(7L)).thenReturn(List.of(
+                purposeRule(1, "netflix", null, "Streaming"),
+                purposeRule(2, "streaming", "4900", null)));
+        BookingEntry abo = entry("NETFLIX.COM", null);
+
+        apply(abo);
+
+        assertThat(abo.getDisplayPurpose()).isEqualTo("Streaming");
+        assertThat(abo.getLedgerAccountNumber()).isNull();
+    }
+
+    @Test
+    void einzelneRegelUebernimmtNurWasSieGewinnt() {
+        when(repository.findApplicable(7L)).thenReturn(List.of(
+                purposeRule(1, "miete garage", "4220", null),
+                purposeRule(2, "miete", "4210", "Miete")));
+        BookingEntry garage = entry("Miete Garage", null);
+        BookingEntry flat = entry("Miete Wohnung", null);
+
+        int changed = filter.apply(List.of(new FilterableBooking(garage), new FilterableBooking(flat)), CONTEXT, 2L);
+
+        assertThat(changed).isEqualTo(2);
+        // Garage: das Sachkonto gewinnt Regel 1, also bleibt es leer; den Zweck gewinnt Regel 2
+        assertThat(garage.getLedgerAccountNumber()).isNull();
+        assertThat(garage.getDisplayPurpose()).isEqualTo("Miete");
+        assertThat(flat.getLedgerAccountNumber()).isEqualTo("4210");
+        assertThat(flat.getDisplayPurpose()).isEqualTo("Miete");
     }
 }

@@ -35,9 +35,9 @@ import static org.mockito.Mockito.when;
 @ExtendWith(ApplicationExtension.class)
 class RulesControllerTest {
 
-    private static final LedgerRuleView MIETE = new LedgerRuleView(1L, 1, "Miete", null, null, List.of(new de.bankdesk.domain.RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, "Miete")), RuleDirection.OUTGOING, "4210", true);
+    private static final LedgerRuleView MIETE = new LedgerRuleView(1L, 1, "Miete", null, null, List.of(new de.bankdesk.domain.RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, "Miete")), RuleDirection.OUTGOING, "4210", true, null);
     private static final LedgerRuleView STROM = new LedgerRuleView(2L, 2, null, 9L, "Giro · DE40 1234",
-            List.of(new de.bankdesk.domain.RuleCondition(RuleField.COUNTERPARTY, RuleOperator.STARTS_WITH, "Stadtwerke")), RuleDirection.ANY, "4240", false);
+            List.of(new de.bankdesk.domain.RuleCondition(RuleField.COUNTERPARTY, RuleOperator.STARTS_WITH, "Stadtwerke")), RuleDirection.ANY, "4240", false, null);
 
     private final LedgerRuleService service = mock(LedgerRuleService.class);
     private final ImportFilterService importFilters = mock(ImportFilterService.class);
@@ -108,24 +108,49 @@ class RulesControllerTest {
 
     @Test
     void neueRegelUeberDialog(FxRobot robot) {
-        when(dialogs.editRule(any(), any(), eq(null))).thenReturn(Optional.of(3L));
+        when(dialogs.editRule(any(), any(), eq(null))).thenReturn(Optional.of(new RuleDialogController.RuleSaved(3L,
+                null)));
 
         robot.clickOn("Neue Regel …");
 
         verify(dialogs).editRule(any(), any(), eq(null));
+        assertThat(statusInfo.getMessage().text()).contains("Sie gilt für neue Umsätze.");
+        assertThat(dataChanged).hasValue(0);
+    }
+
+    @Test
+    void neueRegelAngewendetMeldetUndLaedtUmsaetze(FxRobot robot) {
+        when(dialogs.editRule(any(), any(), eq(null))).thenReturn(Optional.of(new RuleDialogController.RuleSaved(3L,
+                4)));
+
+        robot.clickOn("Neue Regel …");
+
+        assertThat(statusInfo.getMessage().text()).contains("4 Umsätze geändert.");
+        assertThat(dataChanged).hasValue(1);
+    }
+
+    @Test
+    void spalteVerwendungszweckUndAktionenText() {
+        LedgerRuleView both = new LedgerRuleView(3L, 3, null, null, null, List.of(new de.bankdesk.domain.RuleCondition(
+                RuleField.PURPOSE, RuleOperator.CONTAINS, "Miete")), RuleDirection.ANY, "4210", true, "Miete Büro");
+        LedgerRuleView purposeOnly = new LedgerRuleView(4L, 4, null, null, null, both.conditions(), RuleDirection.ANY,
+                null, true, "Miete Büro");
+
+        assertThat(RulesController.actions(both)).isEqualTo("4210, Zweck „Miete Büro“");
+        assertThat(RulesController.actions(purposeOnly)).isEqualTo("Zweck „Miete Büro“");
     }
 
     @Test
     void filterAnwendenMeldetJeFilterUndLaedtUmsaetze(FxRobot robot) {
         Map<String, Integer> changed = new LinkedHashMap<>();
         changed.put("Verwendungszweck aufbereiten", 120);
-        changed.put("Sachkonten-Regeln", 1);
+        changed.put("Regeln", 1);
         when(importFilters.applyToExisting()).thenReturn(changed);
 
         robot.clickOn("Regel anwenden");
 
         assertThat(statusInfo.getMessage().text())
-                .contains("Verwendungszweck aufbereiten: 120 Umsätze · Sachkonten-Regeln: 1 Umsatz");
+                .contains("Verwendungszweck aufbereiten: 120 Umsätze · Regeln: 1 Umsatz");
         assertThat(dataChanged).hasValue(1);
     }
 
@@ -134,7 +159,7 @@ class RulesControllerTest {
         LedgerRuleView rule = new LedgerRuleView(3L, 3, null, null, null, List.of(
                 new de.bankdesk.domain.RuleCondition(RuleField.COUNTERPARTY, RuleOperator.CONTAINS, "Stadtwerke"),
                 new de.bankdesk.domain.RuleCondition(RuleField.COUNTERPARTY_IBAN, RuleOperator.EQUALS,
-                        "DE02120300000000202051")), RuleDirection.ANY, "4240", true);
+                        "DE02120300000000202051")), RuleDirection.ANY, "4240", true, null);
 
         assertThat(RulesController.condition(rule)).isEqualTo("Empfänger/Auftraggeber enthält „Stadtwerke“ und "
                 + "IBAN Empfänger/Auftraggeber ist gleich DE02120300000000202051");

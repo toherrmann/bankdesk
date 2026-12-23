@@ -72,7 +72,7 @@ class ImportFilterServiceTest {
         em.clear();
 
         assertThat(changed).containsExactly(Map.entry("Verwendungszweck aufbereiten", 4),
-                Map.entry("Sachkonten-Regeln", 2));
+                Map.entry("Regeln", 2));
         BookingEntry stored = em.find(BookingEntry.class, giroRent.getId());
         assertThat(stored.getLedgerAccountNumber()).isEqualTo("4220");
         assertThat(stored.getDisplayPurpose()).isEqualTo("Miete");
@@ -81,6 +81,29 @@ class ImportFilterServiceTest {
         assertThat(em.find(BookingEntry.class, power.getId()).getLedgerAccountNumber()).isNull();
 
         assertThat(service.applyToExisting()).containsExactly(Map.entry("Verwendungszweck aufbereiten", 0),
-                Map.entry("Sachkonten-Regeln", 0));
+                Map.entry("Regeln", 0));
+    }
+
+    @Test
+    void regelZweckBleibtBeimErneutenAufbereiten() {
+        rules.save(null, new de.bankdesk.service.LedgerRuleForm(null, null, java.util.List.of(
+                new de.bankdesk.domain.RuleCondition(de.bankdesk.domain.RuleField.PURPOSE,
+                        de.bankdesk.domain.RuleOperator.CONTAINS, "netflix")),
+                de.bankdesk.domain.RuleDirection.ANY, null, true, "Streaming-Abo"));
+        BookingEntry abo = booking(giro, "EREF+NOTPROVIDED SVWZ+NETFLIX.COM 4711", null);
+        em.flush();
+
+        assertThat(service.applyToExisting()).containsExactly(Map.entry("Verwendungszweck aufbereiten", 1),
+                Map.entry("Regeln", 1));
+        // zweiter Lauf: „Verwendungszweck aufbereiten“ lässt den von der Regel gesetzten Zweck stehen
+        assertThat(service.applyToExisting()).containsExactly(Map.entry("Verwendungszweck aufbereiten", 0),
+                Map.entry("Regeln", 0));
+        em.flush();
+        em.clear();
+
+        BookingEntry stored = em.find(BookingEntry.class, abo.getId());
+        assertThat(stored.getDisplayPurpose()).isEqualTo("Streaming-Abo");
+        assertThat(stored.isPurposeEdited()).isTrue();
+        assertThat(stored.getPurpose()).isEqualTo("EREF+NOTPROVIDED SVWZ+NETFLIX.COM 4711");
     }
 }

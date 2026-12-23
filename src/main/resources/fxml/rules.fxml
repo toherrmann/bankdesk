@@ -35,6 +35,7 @@
                 <TableColumn fx:id="conditionColumn" prefWidth="380.0" sortable="false" text="Bedingung" />
                 <TableColumn fx:id="directionColumn" prefWidth="150.0" sortable="false" text="Umsätze" />
                 <TableColumn fx:id="ledgerColumn" prefWidth="100.0" sortable="false" text="Sachkonto" />
+                <TableColumn fx:id="purposeColumn" prefWidth="220.0" sortable="false" text="Verwendungszweck" />
                 <TableColumn fx:id="enabledColumn" prefWidth="70.0" sortable="false" text="Aktiv" />
             </columns>
             <columnResizePolicy>

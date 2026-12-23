@@ -28,6 +28,7 @@ import java.util.Optional;
 import static de.bankdesk.TestData.IBAN_GIRO;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -41,13 +42,14 @@ class RuleDialogControllerTest {
 
     private final LedgerRuleService service = mock(LedgerRuleService.class);
     private final LedgerAccountService ledgerAccounts = mock(LedgerAccountService.class);
+    private final DialogService dialogs = mock(DialogService.class);
 
     private RuleDialogController open(FxRobot robot) {
         RuleDialogController[] result = new RuleDialogController[1];
         robot.interact(() -> {
             Stage stage = new Stage();
             result[0] = FxTestSupport.show(stage, "/fxml/rule-dialog.fxml",
-                    new RuleDialogController(service, ledgerAccounts));
+                    new RuleDialogController(service, ledgerAccounts, dialogs));
             // wie DialogService: Größe folgt dem Inhalt (mehr Bedingungen, breitere Zeilen)
             DialogSizing.fitHeightToContent(stage);
         });
@@ -76,14 +78,14 @@ class RuleDialogControllerTest {
             robot.lookup("#ledgerField").queryAs(TextField.class).setText("4210");
         });
         robot.clickOn("Speichern");
-        assertThat(controller.getResult()).contains(7L);
+        assertThat(controller.getResult()).contains(new RuleDialogController.RuleSaved(7L, null));
     }
 
     @Test
     @SuppressWarnings("unchecked")
     void bearbeitenUebernimmtWerteUndKonto(FxRobot robot) {
         RuleDialogController controller = open(robot);
-        LedgerRuleView existing = new LedgerRuleView(3L, 1, "Strom", 9L, "Giro · DE40", List.of(new RuleCondition(RuleField.COUNTERPARTY, RuleOperator.STARTS_WITH, "Stadtwerke")), RuleDirection.OUTGOING, "4240", false);
+        LedgerRuleView existing = new LedgerRuleView(3L, 1, "Strom", 9L, "Giro · DE40", List.of(new RuleCondition(RuleField.COUNTERPARTY, RuleOperator.STARTS_WITH, "Stadtwerke")), RuleDirection.OUTGOING, "4240", false, null);
         robot.interact(() -> controller.init(List.of(GIRO), existing));
         when(service.save(3L, existing.toForm())).thenReturn(3L);
 
@@ -93,7 +95,7 @@ class RuleDialogControllerTest {
         assertThat(robot.lookup("#titleLabel").queryAs(Label.class).getText()).isEqualTo("Regel bearbeiten");
 
         robot.clickOn("Speichern");
-        assertThat(controller.getResult()).contains(3L);
+        assertThat(controller.getResult()).contains(new RuleDialogController.RuleSaved(3L, null));
     }
 
     @Test
@@ -162,7 +164,7 @@ class RuleDialogControllerTest {
         org.mockito.ArgumentCaptor<LedgerRuleForm> saved = org.mockito.ArgumentCaptor.forClass(LedgerRuleForm.class);
         when(service.save(eq(null), saved.capture())).thenReturn(11L);
         robot.clickOn("Speichern");
-        assertThat(controller.getResult()).contains(11L);
+        assertThat(controller.getResult()).contains(new RuleDialogController.RuleSaved(11L, null));
         assertThat(saved.getValue()).extracting(LedgerRuleForm::accountId, LedgerRuleForm::conditions,
                         LedgerRuleForm::ledgerAccountNumber)
                 .containsExactly(9L, List.of(new RuleCondition(RuleField.COUNTERPARTY, RuleOperator.CONTAINS,
@@ -186,7 +188,7 @@ class RuleDialogControllerTest {
     void alteRegelMitOderZweckBehaeltIhrFeld(FxRobot robot) {
         when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
         RuleDialogController old = open(robot);
-        LedgerRuleView rule = new LedgerRuleView(4L, 1, "Alt", null, null, List.of(new RuleCondition(RuleField.ANY_TEXT, RuleOperator.CONTAINS, "miete")), RuleDirection.ANY, "4210", true);
+        LedgerRuleView rule = new LedgerRuleView(4L, 1, "Alt", null, null, List.of(new RuleCondition(RuleField.ANY_TEXT, RuleOperator.CONTAINS, "miete")), RuleDirection.ANY, "4210", true, null);
         robot.interact(() -> old.init(List.of(GIRO), rule));
         @SuppressWarnings("unchecked")
         ComboBox<RuleField> oldFields = robot.lookup(".condition-field").queryAs(ComboBox.class);
@@ -262,7 +264,7 @@ class RuleDialogControllerTest {
         LedgerRuleView rule = new LedgerRuleView(6L, 1, null, null, null, List.of(
                 new RuleCondition(RuleField.COUNTERPARTY, RuleOperator.STARTS_WITH, "Stadtwerke"),
                 new RuleCondition(RuleField.ANY_TEXT, RuleOperator.CONTAINS, "Strom")),
-                RuleDirection.OUTGOING, "4240", true);
+                RuleDirection.OUTGOING, "4240", true, null);
 
         robot.interact(() -> controller.init(List.of(GIRO), rule));
 
@@ -308,7 +310,7 @@ class RuleDialogControllerTest {
         LedgerRuleView rule = new LedgerRuleView(6L, 1, null, null, null, List.of(
                 new RuleCondition(RuleField.COUNTERPARTY_IBAN, RuleOperator.STARTS_WITH, "DE02"),
                 new RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, "Strom")),
-                RuleDirection.ANY, "4240", true);
+                RuleDirection.ANY, "4240", true, null);
         robot.interact(() -> controller.init(List.of(GIRO), rule));
         ScrollPane scroll = robot.lookup("#conditionsScroll").queryAs(ScrollPane.class);
         Stage stage = (Stage) scroll.getScene().getWindow();
@@ -339,5 +341,55 @@ class RuleDialogControllerTest {
             }
         }
         assertThat(robot.lookup("#conditionsHint").queryAs(Label.class).isVisible()).isTrue();
+    }
+
+    @Test
+    void zweckWirdGespeichertUndNachRueckfrageAngewendet(FxRobot robot) {
+        RuleDialogController controller = open(robot);
+        robot.interact(() -> {
+            controller.init(List.of(GIRO), null);
+            robot.lookup(".condition-pattern").queryAs(TextField.class).setText("Netflix");
+            robot.lookup("#purposeField").queryAs(TextField.class).setText("Streaming-Abo");
+        });
+        org.mockito.ArgumentCaptor<LedgerRuleForm> saved = org.mockito.ArgumentCaptor.forClass(LedgerRuleForm.class);
+        when(service.save(eq(null), saved.capture())).thenReturn(5L);
+        when(dialogs.ask(any(), any(), eq("Regel jetzt anwenden?"), any(), any(), any())).thenReturn(true);
+        when(service.apply(5L)).thenReturn(4);
+
+        robot.clickOn("Speichern");
+
+        assertThat(saved.getValue().purpose()).isEqualTo("Streaming-Abo");
+        assertThat(saved.getValue().ledgerAccountNumber()).isNullOrEmpty();
+        assertThat(controller.getResult()).contains(new RuleDialogController.RuleSaved(5L, 4));
+    }
+
+    @Test
+    void ohneAnwendenWirdNurGespeichert(FxRobot robot) {
+        RuleDialogController controller = open(robot);
+        LedgerRuleView existing = new LedgerRuleView(3L, 1, null, null, null, List.of(new RuleCondition(
+                RuleField.PURPOSE, RuleOperator.CONTAINS, "Netflix")), RuleDirection.ANY, null, true, "Streaming");
+        robot.interact(() -> controller.init(List.of(GIRO), existing));
+        assertThat(robot.lookup("#purposeField").queryAs(TextField.class).getText()).isEqualTo("Streaming");
+        when(service.save(eq(3L), any())).thenReturn(3L);
+
+        robot.clickOn("Speichern");
+
+        org.mockito.Mockito.verify(dialogs).ask(any(), any(), eq("Regel jetzt anwenden?"), any(), any(), any());
+        org.mockito.Mockito.verify(service, org.mockito.Mockito.never()).apply(anyLong());
+        assertThat(controller.getResult()).contains(new RuleDialogController.RuleSaved(3L, null));
+    }
+
+    @Test
+    void deaktivierteRegelOhneRueckfrage(FxRobot robot) {
+        RuleDialogController controller = open(robot);
+        LedgerRuleView existing = new LedgerRuleView(3L, 1, null, null, null, List.of(new RuleCondition(
+                RuleField.PURPOSE, RuleOperator.CONTAINS, "Netflix")), RuleDirection.ANY, "4900", false, null);
+        robot.interact(() -> controller.init(List.of(GIRO), existing));
+        when(service.save(eq(3L), any())).thenReturn(3L);
+
+        robot.clickOn("Speichern");
+
+        org.mockito.Mockito.verifyNoInteractions(dialogs);
+        assertThat(controller.getResult()).contains(new RuleDialogController.RuleSaved(3L, null));
     }
 }

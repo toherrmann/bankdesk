@@ -9,9 +9,9 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Sicht eines {@link ImportFilter} auf einen Umsatz: alle Felder lesbar, schreibbar nur die freigegebenen
- * (derzeit das Sachkonto). Die Felder des Fingerprints (Datum, Betrag, Gegenpartei, Zweck …) lassen sich nicht
- * ändern.
+ * Sicht eines {@link ImportFilter} auf einen Umsatz: alle Felder lesbar, schreibbar nur die freigegebenen (Sachkonto,
+ * aufbereiteter Verwendungszweck mit SEPA-Angaben). Die Felder des Fingerprints (Datum, Betrag, Gegenpartei, Zweck …)
+ * lassen sich nicht ändern.
  */
 public final class FilterableBooking {
 
@@ -88,6 +88,15 @@ public final class FilterableBooking {
         entry.setCreditorId(cut(details.creditorId(), 140));
         entry.setUltimateDebtor(cut(details.ultimateDebtor(), 140));
         entry.setUltimateCreditor(cut(details.ultimateCreditor(), 140));
+    }
+
+    /**
+     * Ersetzt den aufbereiteten Verwendungszweck wie eine Änderung von Hand (Regel des Import-Filters): danach gilt er
+     * als bearbeitet, „Verwendungszweck aufbereiten“ überschreibt ihn nicht mehr. SEPA-Angaben und Original bleiben.
+     */
+    public void setEditedPurpose(String text) {
+        entry.setDisplayPurpose(cut(text, 2000));
+        entry.setPurposeEdited(true);
     }
 
     private static String cut(String value, int max) {
