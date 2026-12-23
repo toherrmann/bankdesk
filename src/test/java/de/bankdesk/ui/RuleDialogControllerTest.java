@@ -193,17 +193,16 @@ class RuleDialogControllerTest {
         assertThat(oldFields.getValue()).isEqualTo(RuleField.ANY_TEXT);
     }
 
-    private static List<javafx.scene.layout.HBox> conditionRows(FxRobot robot) {
-        return robot.lookup(".rule-condition").queryAllAs(javafx.scene.layout.HBox.class).stream()
+    private static List<javafx.scene.layout.VBox> conditionRows(FxRobot robot) {
+        return robot.lookup(".rule-condition").queryAllAs(javafx.scene.layout.VBox.class).stream()
                 .sorted(java.util.Comparator.comparingDouble(r -> r.localToScene(0, 0).getY())).toList();
     }
 
-    private static <T extends javafx.scene.Node> T in(javafx.scene.layout.HBox row, String styleClass, Class<T> type) {
-        return type.cast(row.getChildren().stream().filter(n -> n.getStyleClass().contains(styleClass))
-                .findFirst().orElse(null));
+    private static <T extends javafx.scene.Node> T in(javafx.scene.layout.VBox row, String styleClass, Class<T> type) {
+        return type.cast(row.lookup("." + styleClass));
     }
 
-    private static String pattern(javafx.scene.layout.HBox row) {
+    private static String pattern(javafx.scene.layout.VBox row) {
         return in(row, "condition-pattern", TextField.class).getText();
     }
 
@@ -237,7 +236,7 @@ class RuleDialogControllerTest {
         RuleDialogController controller = open(robot);
         robot.interact(() -> controller.init(List.of(GIRO), null));
         robot.interact(() -> {
-            javafx.scene.layout.HBox first = conditionRows(robot).getFirst();
+            javafx.scene.layout.VBox first = conditionRows(robot).getFirst();
             in(first, "condition-field", ComboBox.class).setValue(RuleField.COUNTERPARTY);
             in(first, "condition-pattern", TextField.class).setText("Stadtwerke");
             in(first, "condition-add", javafx.scene.control.Button.class).fire();
@@ -267,7 +266,7 @@ class RuleDialogControllerTest {
 
         robot.interact(() -> controller.init(List.of(GIRO), rule));
 
-        List<javafx.scene.layout.HBox> rows = conditionRows(robot);
+        List<javafx.scene.layout.VBox> rows = conditionRows(robot);
         assertThat(rows).extracting(RuleDialogControllerTest::pattern).containsExactly("Stadtwerke", "Strom");
         assertThat(in(rows.getFirst(), "condition-operator", ComboBox.class).getValue())
                 .isEqualTo(RuleOperator.STARTS_WITH);
@@ -322,8 +321,15 @@ class RuleDialogControllerTest {
         org.testfx.util.WaitForAsyncUtils.waitForFxEvents();
 
         javafx.geometry.Bounds viewport = scroll.localToScene(scroll.getLayoutBounds());
-        for (javafx.scene.layout.HBox row : conditionRows(robot)) {
-            assertThat(in(row, "condition-field", ComboBox.class).getBoundsInParent().getMinX()).isZero();
+        for (javafx.scene.layout.VBox row : conditionRows(robot)) {
+            ComboBox<?> field = in(row, "condition-field", ComboBox.class);
+            assertThat(field.localToScene(field.getLayoutBounds()).getMinX())
+                    .isEqualTo(row.localToScene(row.getLayoutBounds()).getMinX());
+            // Suchtext unter Feld und Vergleich, über die ganze Breite
+            TextField text = in(row, "condition-pattern", TextField.class);
+            assertThat(text.localToScene(text.getLayoutBounds()).getMinY())
+                    .isGreaterThan(field.localToScene(field.getLayoutBounds()).getMaxY());
+            assertThat(text.getWidth()).isEqualTo(row.getWidth());
             for (String part : List.of("condition-add", "condition-remove")) {
                 javafx.scene.Node button = in(row, part, javafx.scene.Node.class);
                 if (button != null) {

@@ -53,7 +53,7 @@
                 <VBox spacing="6" GridPane.columnIndex="1" GridPane.rowIndex="2">
                     <ScrollPane fx:id="conditionsScroll" fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
                                 styleClass="conditions-scroll">
-                        <VBox fx:id="conditionsBox" spacing="8"/>
+                        <VBox fx:id="conditionsBox" spacing="14"/>
                     </ScrollPane>
                     <Label fx:id="conditionsHint" text="Alle Bedingungen müssen zutreffen." styleClass="muted"
                            visible="false" managed="false"/>

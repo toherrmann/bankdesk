@@ -384,7 +384,7 @@
 .search-field .search-clear .ikonli-font-icon { -fx-icon-color: -bd-text-muted; -fx-icon-size: 14; }
 .search-field .search-clear:hover .ikonli-font-icon { -fx-icon-color: -bd-text; }
 
-/* Bedingungen im Regel-Dialog: Liste ohne eigenen Rahmen, scrollt ab der 4. Zeile; „+“ und „x“ als kleine Buttons */
+/* Bedingungen im Regel-Dialog: Liste ohne eigenen Rahmen, scrollt ab der 4. Bedingung; „+“ und „−“ als Symbole */
 .conditions-scroll,
 .conditions-scroll > .viewport {
     -fx-background-color: transparent;
@@ -398,8 +398,8 @@
     -fx-cursor: hand;
 }
 .rule-condition .icon-button:hover { -fx-background-color: -bd-detail; }
-.rule-condition .icon-button .ikonli-font-icon { -fx-icon-color: -bd-text-muted; -fx-icon-size: 13; }
-.rule-condition .icon-button:hover .ikonli-font-icon { -fx-icon-color: -bd-text; }
+.rule-condition .icon-button .ikonli-font-icon { -fx-icon-color: -bd-orange; -fx-icon-size: 18; }
+.rule-condition .icon-button:hover .ikonli-font-icon { -fx-icon-color: -bd-orange-dark; }
 /* Breite nach dem längsten Eintrag („IBAN Empfänger/Auftraggeber“, „regulärer Ausdruck“); ohne Angabe schätzt
    JavaFX die Breite einer ComboBox aus ihrer ungestylten Liste (rund 260 px) und die Zeile wird zu breit */
 .rule-condition .condition-field { -fx-pref-width: 17em; }

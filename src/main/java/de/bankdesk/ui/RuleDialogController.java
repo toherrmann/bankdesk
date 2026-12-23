@@ -38,7 +38,7 @@ import java.util.function.Function;
 
 /**
  * Controller für {@code fxml/rule-dialog.fxml}: Sachkonten-Regel anlegen oder bearbeiten. Eine Regel hat eine oder
- * mehrere Bedingungen (alle müssen passen): „+“ fügt hinter einer Zeile eine weitere ein, „x“ entfernt eine weitere
+ * mehrere Bedingungen (alle müssen passen): „+“ fügt hinter einer Bedingung eine weitere ein, „−“ entfernt eine weitere
  * (die erste bleibt). Bis {@link #VISIBLE_CONDITIONS} Zeilen wächst der Dialog mit, danach scrollt die Liste.
  */
 @Component
@@ -202,7 +202,7 @@ public class RuleDialogController {
             conditionsScroll.setMinViewportHeight(height);
         }
         // Ein ScrollPane meldet die Mindestbreite seines Inhalts nicht weiter: ohne das würde der Dialog nicht
-        // breiter, und die Zeilen (mit „+“ und „x“) würden rechts abgeschnitten. Platz für den Scroll-Balken.
+        // breiter, und die Bedingungen (mit „+“ und „−“) würden rechts abgeschnitten. Platz für den Scroll-Balken.
         double width = rows.stream().mapToDouble(r -> r.minWidth(-1)).max().orElse(0);
         if (width > 0) {
             conditionsScroll.setMinWidth(Math.ceil(width + SCROLLBAR_ALLOWANCE));
@@ -261,18 +261,18 @@ public class RuleDialogController {
     }
 
     /**
-     * Zeile einer Bedingung: Feld, Vergleich, Suchtext, „+“ und (außer in der ersten Zeile) „x“. Die Elemente tragen Style-Klassen ({@code condition-field} …) statt IDs, weil es mehrere
-     * Zeilen gibt.
+     * Eine Bedingung in zwei Zeilen: oben Feld und Vergleich, rechts „+“ und (außer bei der ersten) „−“, darunter
+     * der Suchtext über die ganze Breite. Die Elemente tragen Style-Klassen ({@code condition-field} …) statt IDs,
+     * weil es mehrere Bedingungen gibt.
      */
-    private final class ConditionRow extends HBox {
+    private final class ConditionRow extends VBox {
 
         private final ComboBox<RuleField> fieldBox = new ComboBox<>();
         private final ComboBox<RuleOperator> operatorBox = new ComboBox<>();
         private final TextField patternField = new TextField();
 
         ConditionRow(RuleCondition condition, boolean first) {
-            super(8);
-            setAlignment(Pos.CENTER_LEFT);
+            super(6);
             getStyleClass().add("rule-condition");
             setUp(fieldBox, RuleField.selectable(), RuleField::label, RuleField.PURPOSE);
             setUp(operatorBox, RuleOperator.values(), RuleOperator::label, RuleOperator.CONTAINS);
@@ -282,22 +282,24 @@ public class RuleDialogController {
             operatorBox.getStyleClass().add("condition-operator");
             patternField.getStyleClass().add("condition-pattern");
             patternField.setPromptText("z. B. Miete");
-            patternField.setPrefColumnCount(12);
-            patternField.setMinWidth(120);
-            HBox.setHgrow(patternField, Priority.ALWAYS);
-            Button add = iconButton("fas-plus", "Bedingung hinzufügen", "condition-add");
+            patternField.setMaxWidth(Double.MAX_VALUE);
+            Region gap = new Region();
+            HBox.setHgrow(gap, Priority.ALWAYS);
+            Button add = iconButton("fas-plus-circle", "Bedingung hinzufügen", "condition-add");
             add.setOnAction(e -> addAfter(this));
-            getChildren().addAll(fieldBox, operatorBox, patternField, add);
+            HBox top = new HBox(8, fieldBox, operatorBox, gap, add);
+            top.setAlignment(Pos.CENTER_LEFT);
             if (!first) {
-                Button remove = iconButton("fas-times", "Bedingung entfernen", "condition-remove");
+                Button remove = iconButton("fas-minus-circle", "Bedingung entfernen", "condition-remove");
                 remove.setOnAction(e -> remove(this));
-                getChildren().add(remove);
+                top.getChildren().add(remove);
             } else {
-                // Platz des „x“ freihalten, damit die Suchtexte aller Zeilen gleich breit sind
+                // Platz des „−“ freihalten, damit „+“ bei allen Bedingungen an derselben Stelle steht
                 Region spacer = new Region();
                 spacer.minWidthProperty().bind(add.widthProperty());
-                getChildren().add(spacer);
+                top.getChildren().add(spacer);
             }
+            getChildren().addAll(top, patternField);
             if (condition != null) {
                 if (condition.field() != null && !fieldBox.getItems().contains(condition.field())) {
                     // ältere Bedingung mit nicht mehr angebotenem Feld: nur hier anzeigen, damit sie sich nicht
