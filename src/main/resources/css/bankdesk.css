@@ -372,3 +372,14 @@
 }
 .ledger-suggest .list-cell { -fx-padding: 4 10 4 10; -fx-text-fill: -bd-text; -fx-cursor: hand; }
 .ledger-suggest .list-cell:filled:selected { -fx-background-color: #CDE6EF; -fx-text-fill: -bd-text; }
+
+/* ---------- Suchfeld (SearchField): Lupe davor, „x“ rechts im Feld ---------- */
+.search-field .text-field { -fx-padding: 4 28 4 8; }
+.search-field .search-clear {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 2 8 2 8;
+    -fx-cursor: hand;
+}
+.search-field .search-clear .ikonli-font-icon { -fx-icon-color: -bd-text-muted; -fx-icon-size: 14; }
+.search-field .search-clear:hover .ikonli-font-icon { -fx-icon-color: -bd-text; }

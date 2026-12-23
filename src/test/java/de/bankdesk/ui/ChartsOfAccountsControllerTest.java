@@ -91,6 +91,79 @@ class ChartsOfAccountsControllerTest {
         assertThat(disabled(robot, "#deleteLedgerButton")).isFalse();
     }
 
+    private SearchField search(FxRobot robot) {
+        return robot.lookup("#ledgerSearch").queryAs(SearchField.class);
+    }
+
+    private String subtitle(FxRobot robot) {
+        return robot.lookup("#chartSubtitle").queryAs(Label.class).getText();
+    }
+
+    @Test
+    void suchfeldFiltertAbZweiZeichenUndXSetztZurueck(FxRobot robot) {
+        selectSkr03(robot);
+        SearchField search = search(robot);
+        assertThat(search.getClearButton().isVisible()).isFalse();
+
+        robot.interact(() -> search.setText("m"));
+        assertThat(ledgers(robot).getItems()).containsExactly(BANK, MIETE);
+        assertThat(search.getClearButton().isVisible()).isTrue();
+
+        robot.interact(() -> search.setText("mi"));
+        assertThat(ledgers(robot).getItems()).containsExactly(MIETE);
+        assertThat(subtitle(robot)).isEqualTo("1 von 2 Sachkonten");
+
+        robot.interact(() -> search.setText("12"));
+        assertThat(ledgers(robot).getItems()).containsExactly(BANK);
+
+        robot.interact(() -> search.setText("xyz"));
+        assertThat(ledgers(robot).getItems()).isEmpty();
+        assertThat(robot.lookup("#ledgerPlaceholder").queryAs(Label.class).getText())
+                .isEqualTo("Kein Sachkonto passt zu „xyz“.");
+
+        robot.clickOn(search.getClearButton());
+        assertThat(search.getText()).isEmpty();
+        assertThat(search.getClearButton().isVisible()).isFalse();
+        assertThat(ledgers(robot).getItems()).containsExactly(BANK, MIETE);
+        assertThat(subtitle(robot)).isEqualTo("2 Sachkonten");
+    }
+
+    @Test
+    void sucheGiltAuchNachWechselDesPlans(FxRobot robot) {
+        robot.interact(() -> search(robot).setText("bank"));
+        selectSkr03(robot);
+
+        assertThat(ledgers(robot).getItems()).containsExactly(BANK);
+        assertThat(subtitle(robot)).isEqualTo("1 von 2 Sachkonten");
+    }
+
+    @Test
+    void escapeImSuchfeldLoeschtDieEingabe(FxRobot robot) {
+        selectSkr03(robot);
+        SearchField search = search(robot);
+        robot.interact(() -> search.setText("miete"));
+
+        FxTestSupport.key(robot, search.getTextField(), javafx.scene.input.KeyCode.ESCAPE);
+
+        assertThat(search.getText()).isEmpty();
+        assertThat(ledgers(robot).getItems()).containsExactly(BANK, MIETE);
+    }
+
+    @Test
+    void neuesSachkontoAusserhalbDerSucheSetztSieZurueck(FxRobot robot) {
+        selectSkr03(robot);
+        robot.interact(() -> search(robot).setText("miete"));
+        LedgerAccountView kasse = new LedgerAccountView(52L, "1000", "Kasse");
+        when(dialogs.editLedgerAccount(any(), eq(SKR03), isNull())).thenReturn(Optional.of(52L));
+        when(service.charts()).thenReturn(List.of(PRIVAT, new ChartOfAccountsView(5L, "SKR03", 3)));
+        when(service.ledgerAccounts(5L)).thenReturn(List.of(kasse, BANK, MIETE));
+
+        robot.clickOn("#newLedgerButton");
+
+        assertThat(search(robot).getText()).isEmpty();
+        assertThat(ledgers(robot).getSelectionModel().getSelectedItem()).isEqualTo(kasse);
+    }
+
     @Test
     void neuerPlanWirdNachDemDialogAusgewaehlt(FxRobot robot) {
         ChartOfAccountsView skr04 = new ChartOfAccountsView(7L, "SKR04", 0);
