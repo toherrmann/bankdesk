@@ -3,6 +3,7 @@ package de.bankdesk.service;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.Ibans;
 import de.bankdesk.domain.LedgerRule;
+import de.bankdesk.domain.RuleCondition;
 import de.bankdesk.domain.RuleDirection;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.LedgerRuleRepository;
@@ -45,23 +46,13 @@ public class LedgerRuleService {
      */
     public long save(Long id, LedgerRuleForm form) {
         List<String> errors = new ArrayList<>();
-        if (form.field() == null) {
-            errors.add("Bitte ein Feld wählen.");
+        List<RuleCondition> conditions = new ArrayList<>();
+        if (form.conditions().isEmpty()) {
+            errors.add("Bitte mindestens eine Bedingung angeben.");
         }
-        if (form.operator() == null) {
-            errors.add("Bitte eine Bedingung wählen.");
-        }
-        String pattern = form.pattern() == null ? "" : form.pattern().strip();
-        if (pattern.isEmpty()) {
-            errors.add("Bitte einen Suchtext eingeben.");
-        } else if (pattern.length() > 500) {
-            errors.add("Der Suchtext ist zu lang (höchstens 500 Zeichen).");
-        } else if (form.field() != null && form.operator() != null) {
-            try {
-                new RuleMatcher(form.field(), form.operator(), pattern, form.direction());
-            } catch (PatternSyntaxException e) {
-                errors.add("Der reguläre Ausdruck ist ungültig: " + e.getDescription());
-            }
+        for (int i = 0; i < form.conditions().size(); i++) {
+            String prefix = form.conditions().size() > 1 ? "Bedingung " + (i + 1) + ": " : "";
+            conditions.add(checked(form.conditions().get(i), prefix, errors));
         }
         String number = null;
         try {
@@ -90,13 +81,35 @@ public class LedgerRuleService {
         String name = form.name() == null ? "" : form.name().strip();
         rule.setName(name.isEmpty() ? null : name);
         rule.setAccount(account);
-        rule.setField(form.field());
-        rule.setOperator(form.operator());
-        rule.setPattern(pattern);
+        rule.getConditions().clear();
+        rule.getConditions().addAll(conditions);
         rule.setDirection(form.direction() == null ? RuleDirection.ANY : form.direction());
         rule.setLedgerAccountNumber(number);
         rule.setEnabled(form.enabled());
         return rules.save(rule).getId();
+    }
+
+    /** Prüft eine Bedingung (Fehler mit {@code prefix}) und liefert sie mit bereinigtem Suchtext. */
+    private static RuleCondition checked(RuleCondition condition, String prefix, List<String> errors) {
+        if (condition.field() == null) {
+            errors.add(prefix + "Bitte ein Feld wählen.");
+        }
+        if (condition.operator() == null) {
+            errors.add(prefix + "Bitte einen Vergleich wählen.");
+        }
+        String pattern = condition.pattern() == null ? "" : condition.pattern().strip();
+        if (pattern.isEmpty()) {
+            errors.add(prefix + "Bitte einen Suchtext eingeben.");
+        } else if (pattern.length() > 500) {
+            errors.add(prefix + "Der Suchtext ist zu lang (höchstens 500 Zeichen).");
+        } else if (condition.field() != null && condition.operator() != null) {
+            try {
+                new RuleMatcher(condition.field(), condition.operator(), pattern, RuleDirection.ANY);
+            } catch (PatternSyntaxException e) {
+                errors.add(prefix + "Der reguläre Ausdruck ist ungültig: " + e.getDescription());
+            }
+        }
+        return new RuleCondition(condition.field(), condition.operator(), pattern);
     }
 
     public void delete(long id) {
@@ -136,7 +149,7 @@ public class LedgerRuleService {
         Account account = rule.getAccount();
         return new LedgerRuleView(rule.getId(), rule.getPosition(), rule.getName(),
                 account == null ? null : account.getId(), account == null ? null : label(account),
-                rule.getField(), rule.getOperator(), rule.getPattern(), rule.getDirection(),
+                List.copyOf(rule.getConditions()), rule.getDirection(),
                 rule.getLedgerAccountNumber(), rule.isEnabled());
     }
 

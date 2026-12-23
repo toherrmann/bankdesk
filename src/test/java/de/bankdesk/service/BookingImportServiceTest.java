@@ -114,9 +114,7 @@ class BookingImportServiceTest {
     void sachkontenRegelGreiftBeimImportOhneSachkontoAusDerDatei() {
         LedgerRule rule = new LedgerRule();
         rule.setPosition(1);
-        rule.setField(RuleField.PURPOSE);
-        rule.setOperator(RuleOperator.CONTAINS);
-        rule.setPattern("miete");
+        rule.getConditions().add(new de.bankdesk.domain.RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, "miete"));
         rule.setDirection(RuleDirection.OUTGOING);
         rule.setLedgerAccountNumber("4210");
         ruleRepository.save(rule);

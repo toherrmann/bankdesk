@@ -318,9 +318,9 @@ class DemoGifs {
         ui.awaitDialog("Neue Regel");
         rec.hold(700);
         ui.type(ui.inDialog("#nameField"), "Bewirtung");
-        ui.choose(ui.inDialog("#fieldBox"), de.bankdesk.domain.RuleField.COUNTERPARTY);
-        ui.choose(ui.inDialog("#operatorBox"), de.bankdesk.domain.RuleOperator.CONTAINS);
-        ui.type(ui.inDialog("#patternField"), "Café");
+        ui.choose(ui.inDialog(".condition-field"), de.bankdesk.domain.RuleField.COUNTERPARTY);
+        ui.choose(ui.inDialog(".condition-operator"), de.bankdesk.domain.RuleOperator.CONTAINS);
+        ui.type(ui.inDialog(".condition-pattern"), "Café");
         ui.choose(ui.inDialog("#directionBox"), de.bankdesk.domain.RuleDirection.OUTGOING);
         ui.type(ui.inDialog("#ledgerField"), "4650");
         rec.hold(1500);

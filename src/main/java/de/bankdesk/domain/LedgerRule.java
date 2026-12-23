@@ -1,21 +1,28 @@
 package de.bankdesk.domain;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OrderColumn;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Regel für die Sachkonten-Zuordnung: Passt das {@link #field} eines Umsatzes zum {@link #pattern}, bekommt er
- * das Sachkonto {@link #ledgerAccountNumber}. Ohne {@link #account} gilt die Regel für alle Bankkonten.
+ * Regel für die Sachkonten-Zuordnung: Passen alle {@link #conditions} und die {@link #direction} zu einem Umsatz,
+ * bekommt er das Sachkonto {@link #ledgerAccountNumber}. Ohne {@link #account} gilt die Regel für alle Bankkonten.
  */
 @Entity
 @Getter
@@ -40,16 +47,11 @@ public class LedgerRule {
     @ToString.Exclude
     private Account account;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private RuleField field;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private RuleOperator operator;
-
-    @Column(nullable = false, length = 500)
-    private String pattern;
+    /** Bedingungen in ihrer Reihenfolge (mindestens eine); alle müssen passen. */
+    @ElementCollection
+    @CollectionTable(name = "ledger_rule_condition", joinColumns = @JoinColumn(name = "rule_id"))
+    @OrderColumn(name = "position")
+    private List<RuleCondition> conditions = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)

@@ -424,9 +424,7 @@ class AccountSyncServiceTest {
     void sachkontenRegelOrdnetNeueUmsaetzeZuUndErneuterAbrufBleibtOhneDuplikate() {
         LedgerRule rule = new LedgerRule();
         rule.setPosition(1);
-        rule.setField(RuleField.COUNTERPARTY);
-        rule.setOperator(RuleOperator.STARTS_WITH);
-        rule.setPattern("hausverwaltung");
+        rule.getConditions().add(new de.bankdesk.domain.RuleCondition(RuleField.COUNTERPARTY, RuleOperator.STARTS_WITH, "hausverwaltung"));
         rule.setLedgerAccountNumber("4210");
         ruleRepository.save(rule);
         List<BookingData> bookings = List.of(

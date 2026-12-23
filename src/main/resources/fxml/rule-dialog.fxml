@@ -44,20 +44,26 @@
                 <Label text="Gilt für" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
                 <ComboBox fx:id="accountBox" maxWidth="Infinity" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
 
-                <Label text="Wenn" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="2"/>
-                <HBox spacing="8" GridPane.columnIndex="1" GridPane.rowIndex="2">
-                    <ComboBox fx:id="fieldBox" minWidth="-Infinity"/>
-                    <ComboBox fx:id="operatorBox" minWidth="-Infinity"/>
-                </HBox>
+                <!-- Bedingungen (alle müssen passen); die Zeilen legt der Controller an. Bis 3 Zeilen wächst der
+                     Dialog, danach scrollt die Liste. -->
+                <Label text="Wenn" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="2"
+                       GridPane.valignment="TOP">
+                    <padding><Insets top="5"/></padding>
+                </Label>
+                <VBox spacing="6" GridPane.columnIndex="1" GridPane.rowIndex="2">
+                    <ScrollPane fx:id="conditionsScroll" fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
+                                styleClass="conditions-scroll">
+                        <VBox fx:id="conditionsBox" spacing="14"/>
+                    </ScrollPane>
+                    <Label fx:id="conditionsHint" text="Alle Bedingungen müssen zutreffen." styleClass="muted"
+                           visible="false" managed="false"/>
+                </VBox>
 
-                <Label text="Text" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="3"/>
-                <TextField fx:id="patternField" promptText="z. B. Miete" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+                <Label text="Umsätze" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="3"/>
+                <ComboBox fx:id="directionBox" minWidth="-Infinity" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
 
-                <Label text="Umsätze" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="4"/>
-                <ComboBox fx:id="directionBox" minWidth="-Infinity" GridPane.columnIndex="1" GridPane.rowIndex="4"/>
-
-                <Label text="Sachkonto" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="5"/>
-                <HBox alignment="CENTER_LEFT" spacing="10" GridPane.columnIndex="1" GridPane.rowIndex="5">
+                <Label text="Sachkonto" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="4"/>
+                <HBox alignment="CENTER_LEFT" spacing="10" GridPane.columnIndex="1" GridPane.rowIndex="4">
                     <!-- Sachkonten sind meist vierstellig (SKR03/SKR04); länger geht trotzdem (bis 10 Ziffern) -->
                     <TextField fx:id="ledgerField" prefColumnCount="4" promptText="4210" minWidth="-Infinity" maxWidth="70"/>
                     <Label fx:id="ledgerNameLabel" styleClass="muted" wrapText="true" minHeight="-Infinity"
@@ -65,7 +71,7 @@
                 </HBox>
 
                 <CheckBox fx:id="enabledCheck" text="Regel aktiv" selected="true" minWidth="-Infinity"
-                          GridPane.columnIndex="1" GridPane.rowIndex="6"/>
+                          GridPane.columnIndex="1" GridPane.rowIndex="5"/>
             </GridPane>
 
             <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"

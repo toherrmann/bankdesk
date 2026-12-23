@@ -1,5 +1,6 @@
 package de.bankdesk.ui;
 
+import de.bankdesk.domain.RuleCondition;
 import de.bankdesk.domain.RuleField;
 import de.bankdesk.service.AccountService;
 import de.bankdesk.service.ImportFilterService;
@@ -107,10 +108,18 @@ public class RulesController {
                 .ifPresent(r -> ruleTable.getSelectionModel().select(r));
     }
 
-    /** Bedingung als Satz, z. B. {@code Verwendungszweck enthält „Miete“}. */
+    /**
+     * Bedingungen als Satz, mehrere mit „und“ verbunden, z. B. {@code Empfänger/Auftraggeber enthält „Stadtwerke“
+     * und Verwendungszweck enthält „Strom“}.
+     */
     static String condition(LedgerRuleView rule) {
-        String pattern = rule.field() == RuleField.COUNTERPARTY_IBAN ? rule.pattern() : "„" + rule.pattern() + "“";
-        return rule.field().label() + " " + rule.operator().label() + " " + pattern;
+        return rule.conditions().stream().map(RulesController::condition).collect(Collectors.joining(" und "));
+    }
+
+    private static String condition(RuleCondition condition) {
+        String pattern = condition.field() == RuleField.COUNTERPARTY_IBAN ? condition.pattern()
+                : "„" + condition.pattern() + "“";
+        return condition.field().label() + " " + condition.operator().label() + " " + pattern;
     }
 
     // ---- Aktionen -------------------------------------------------------------------------
