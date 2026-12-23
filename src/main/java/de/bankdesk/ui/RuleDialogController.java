@@ -68,7 +68,7 @@ public class RuleDialogController {
 
     @FXML
     private void initialize() {
-        setUp(fieldBox, RuleField.values(), RuleField::label, RuleField.PURPOSE);
+        setUp(fieldBox, RuleField.selectable(), RuleField::label, RuleField.PURPOSE);
         setUp(operatorBox, RuleOperator.values(), RuleOperator::label, RuleOperator.CONTAINS);
         setUp(directionBox, RuleDirection.values(), RuleDirection::label, RuleDirection.ANY);
         // Bezeichnung des Sachkontos schon während der Eingabe und nach Wechsel des Bankkontos (anderer Plan)
@@ -109,6 +109,10 @@ public class RuleDialogController {
         nameField.setText(existing.name());
         choices.stream().filter(c -> c.accountId() != null && c.accountId().equals(existing.accountId())).findFirst()
                 .ifPresent(c -> accountBox.getSelectionModel().select(c));
+        if (!fieldBox.getItems().contains(existing.field())) {
+            // ältere Regel mit nicht mehr angebotenem Feld: nur hier anzeigen, damit sie sich nicht unbemerkt ändert
+            fieldBox.getItems().add(existing.field());
+        }
         fieldBox.setValue(existing.field());
         operatorBox.setValue(existing.operator());
         patternField.setText(existing.pattern());

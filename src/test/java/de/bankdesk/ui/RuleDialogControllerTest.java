@@ -161,4 +161,24 @@ class RuleDialogControllerTest {
                         LedgerRuleForm::operator, LedgerRuleForm::pattern, LedgerRuleForm::ledgerAccountNumber)
                 .containsExactly(9L, RuleField.COUNTERPARTY, RuleOperator.CONTAINS, "Hausverwaltung Schmidt", "4210");
     }
+
+    @Test
+    void feldlisteOhneOderZweckAusserBeiAlterRegel(FxRobot robot) {
+        when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
+        RuleDialogController controller = open(robot);
+        robot.interact(() -> controller.init(List.of(GIRO), null));
+        @SuppressWarnings("unchecked")
+        ComboBox<RuleField> fields = robot.lookup("#fieldBox").queryAs(ComboBox.class);
+        assertThat(fields.getItems()).containsExactly(RuleField.COUNTERPARTY, RuleField.COUNTERPARTY_IBAN,
+                RuleField.PURPOSE);
+        assertThat(fields.getConverter().toString(RuleField.COUNTERPARTY)).isEqualTo("Empfänger/Auftraggeber");
+
+        RuleDialogController old = open(robot);
+        LedgerRuleView rule = new LedgerRuleView(4L, 1, "Alt", null, null, RuleField.ANY_TEXT, RuleOperator.CONTAINS,
+                "miete", RuleDirection.ANY, "4210", true);
+        robot.interact(() -> old.init(List.of(GIRO), rule));
+        @SuppressWarnings("unchecked")
+        ComboBox<RuleField> oldFields = robot.lookup("#fieldBox").nth(1).queryAs(ComboBox.class);
+        assertThat(oldFields.getValue()).isEqualTo(RuleField.ANY_TEXT);
+    }
 }
