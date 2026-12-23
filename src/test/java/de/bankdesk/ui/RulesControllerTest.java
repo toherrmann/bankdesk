@@ -35,10 +35,9 @@ import static org.mockito.Mockito.when;
 @ExtendWith(ApplicationExtension.class)
 class RulesControllerTest {
 
-    private static final LedgerRuleView MIETE = new LedgerRuleView(1L, 1, "Miete", null, null, RuleField.PURPOSE,
-            RuleOperator.CONTAINS, "Miete", RuleDirection.OUTGOING, "4210", true);
+    private static final LedgerRuleView MIETE = new LedgerRuleView(1L, 1, "Miete", null, null, List.of(new de.bankdesk.domain.RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, "Miete")), RuleDirection.OUTGOING, "4210", true);
     private static final LedgerRuleView STROM = new LedgerRuleView(2L, 2, null, 9L, "Giro · DE40 1234",
-            RuleField.COUNTERPARTY, RuleOperator.STARTS_WITH, "Stadtwerke", RuleDirection.ANY, "4240", false);
+            List.of(new de.bankdesk.domain.RuleCondition(RuleField.COUNTERPARTY, RuleOperator.STARTS_WITH, "Stadtwerke")), RuleDirection.ANY, "4240", false);
 
     private final LedgerRuleService service = mock(LedgerRuleService.class);
     private final ImportFilterService importFilters = mock(ImportFilterService.class);
@@ -128,5 +127,16 @@ class RulesControllerTest {
         assertThat(statusInfo.getMessage().text())
                 .contains("Verwendungszweck aufbereiten: 120 Umsätze · Sachkonten-Regeln: 1 Umsatz");
         assertThat(dataChanged).hasValue(1);
+    }
+
+    @Test
+    void mehrereBedingungenMitUndVerbunden() {
+        LedgerRuleView rule = new LedgerRuleView(3L, 3, null, null, null, List.of(
+                new de.bankdesk.domain.RuleCondition(RuleField.COUNTERPARTY, RuleOperator.CONTAINS, "Stadtwerke"),
+                new de.bankdesk.domain.RuleCondition(RuleField.COUNTERPARTY_IBAN, RuleOperator.EQUALS,
+                        "DE02120300000000202051")), RuleDirection.ANY, "4240", true);
+
+        assertThat(RulesController.condition(rule)).isEqualTo("Empfänger/Auftraggeber enthält „Stadtwerke“ und "
+                + "IBAN Empfänger/Auftraggeber ist gleich DE02120300000000202051");
     }
 }

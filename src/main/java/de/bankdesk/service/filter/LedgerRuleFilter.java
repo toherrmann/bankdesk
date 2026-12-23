@@ -1,6 +1,7 @@
 package de.bankdesk.service.filter;
 
 import de.bankdesk.domain.LedgerRule;
+import de.bankdesk.domain.RuleCondition;
 import de.bankdesk.repo.LedgerRuleRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.annotation.Order;
@@ -50,7 +51,7 @@ public class LedgerRuleFilter implements ImportFilter {
             if (booking.ledgerAccountNumber() != null) {
                 continue;
             }
-            Compiled rule = compiled.stream().filter(r -> r.matcher().matches(booking)).findFirst().orElse(null);
+            Compiled rule = compiled.stream().filter(r -> r.matches(booking)).findFirst().orElse(null);
             if (rule != null) {
                 booking.setLedgerAccountNumber(rule.ledgerAccountNumber());
                 assigned++;
@@ -63,8 +64,15 @@ public class LedgerRuleFilter implements ImportFilter {
         List<Compiled> compiled = new ArrayList<>();
         for (LedgerRule rule : rules) {
             try {
-                compiled.add(new Compiled(new RuleMatcher(rule.getField(), rule.getOperator(), rule.getPattern(),
-                        rule.getDirection()), rule.getLedgerAccountNumber()));
+                if (rule.getConditions().isEmpty()) {
+                    continue; // nie gespeichert (mindestens eine Bedingung), zur Sicherheit
+                }
+                List<RuleMatcher> matchers = new ArrayList<>();
+                for (RuleCondition condition : rule.getConditions()) {
+                    matchers.add(new RuleMatcher(condition.field(), condition.operator(), condition.pattern(),
+                            rule.getDirection()));
+                }
+                compiled.add(new Compiled(List.copyOf(matchers), rule.getLedgerAccountNumber()));
             } catch (PatternSyntaxException e) {
                 // Wird beim Speichern geprüft; hier nur zur Sicherheit überspringen.
                 log.warn("Sachkonten-Regel {} hat einen ungültigen regulären Ausdruck und wird übersprungen.",
@@ -74,6 +82,11 @@ public class LedgerRuleFilter implements ImportFilter {
         return compiled;
     }
 
-    private record Compiled(RuleMatcher matcher, String ledgerAccountNumber) {
+    /** Regel mit vorbereiteten Bedingungen: passt, wenn alle passen (jede prüft auch die Richtung). */
+    private record Compiled(List<RuleMatcher> matchers, String ledgerAccountNumber) {
+
+        boolean matches(FilterableBooking booking) {
+            return matchers.stream().allMatch(m -> m.matches(booking));
+        }
     }
 }

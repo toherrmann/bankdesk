@@ -1,5 +1,6 @@
 package de.bankdesk.ui;
 
+import de.bankdesk.domain.RuleCondition;
 import de.bankdesk.domain.RuleDirection;
 import de.bankdesk.domain.RuleField;
 import de.bankdesk.domain.RuleOperator;
@@ -9,13 +10,23 @@ import de.bankdesk.service.LedgerRuleForm;
 import de.bankdesk.service.LedgerRuleService;
 import de.bankdesk.service.LedgerRuleView;
 import de.bankdesk.service.ValidationException;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.util.StringConverter;
+import org.kordamp.ikonli.javafx.FontIcon;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -25,7 +36,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
-/** Controller für {@code fxml/rule-dialog.fxml}: Sachkonten-Regel anlegen oder bearbeiten. */
+/**
+ * Controller für {@code fxml/rule-dialog.fxml}: Sachkonten-Regel anlegen oder bearbeiten. Eine Regel hat eine oder
+ * mehrere Bedingungen (alle müssen passen): „+“ fügt hinter einer Zeile eine weitere ein, „x“ entfernt eine weitere
+ * (die erste bleibt). Bis {@link #VISIBLE_CONDITIONS} Zeilen wächst der Dialog mit, danach scrollt die Liste.
+ */
 @Component
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class RuleDialogController {
@@ -43,21 +58,25 @@ public class RuleDialogController {
         }
     }
 
+    /** So viele Bedingungen sind ohne Scrollen sichtbar; bis dahin wächst der Dialog. */
+    static final int VISIBLE_CONDITIONS = 3;
+
     private final LedgerRuleService service;
     private final LedgerAccountService ledgerAccounts;
 
     @FXML private Label titleLabel;
     @FXML private TextField nameField;
     @FXML private ComboBox<AccountChoice> accountBox;
-    @FXML private ComboBox<RuleField> fieldBox;
-    @FXML private ComboBox<RuleOperator> operatorBox;
-    @FXML private TextField patternField;
+    @FXML private ScrollPane conditionsScroll;
+    @FXML private VBox conditionsBox;
     @FXML private ComboBox<RuleDirection> directionBox;
     @FXML private TextField ledgerField;
     @FXML private Label ledgerNameLabel;
     @FXML private CheckBox enabledCheck;
     @FXML private Label errorLabel;
 
+    /** Größte gemessene Höhe einer Bedingungszeile (siehe {@link #updateViewport()}). */
+    private double rowHeight;
     private Long ruleId;
     private Long savedId;
 
@@ -68,8 +87,7 @@ public class RuleDialogController {
 
     @FXML
     private void initialize() {
-        setUp(fieldBox, RuleField.selectable(), RuleField::label, RuleField.PURPOSE);
-        setUp(operatorBox, RuleOperator.values(), RuleOperator::label, RuleOperator.CONTAINS);
+        conditionsBox.getChildren().setAll(new ConditionRow(null, true));
         setUp(directionBox, RuleDirection.values(), RuleDirection::label, RuleDirection.ANY);
         // Bezeichnung des Sachkontos schon während der Eingabe und nach Wechsel des Bankkontos (anderer Plan)
         ledgerField.textProperty().addListener((o, old, text) -> showLedgerAccountName());
@@ -109,13 +127,7 @@ public class RuleDialogController {
         nameField.setText(existing.name());
         choices.stream().filter(c -> c.accountId() != null && c.accountId().equals(existing.accountId())).findFirst()
                 .ifPresent(c -> accountBox.getSelectionModel().select(c));
-        if (!fieldBox.getItems().contains(existing.field())) {
-            // ältere Regel mit nicht mehr angebotenem Feld: nur hier anzeigen, damit sie sich nicht unbemerkt ändert
-            fieldBox.getItems().add(existing.field());
-        }
-        fieldBox.setValue(existing.field());
-        operatorBox.setValue(existing.operator());
-        patternField.setText(existing.pattern());
+        showConditions(existing.conditions());
         directionBox.setValue(existing.direction());
         ledgerField.setText(existing.ledgerAccountNumber());
         enabledCheck.setSelected(existing.enabled());
@@ -133,12 +145,74 @@ public class RuleDialogController {
         if (preset.name() != null) {
             nameField.setText(preset.name());
         }
-        fieldBox.setValue(preset.field());
-        operatorBox.setValue(preset.operator());
-        patternField.setText(preset.pattern());
+        showConditions(preset.conditions());
         directionBox.setValue(preset.direction());
         ledgerField.setText(preset.ledgerAccountNumber());
         enabledCheck.setSelected(preset.enabled());
+    }
+
+    /** Eine Zeile je Bedingung; ohne Bedingungen eine leere. */
+    private void showConditions(List<RuleCondition> conditions) {
+        List<ConditionRow> rows = new ArrayList<>();
+        for (RuleCondition condition : conditions) {
+            rows.add(new ConditionRow(condition, rows.isEmpty()));
+        }
+        if (rows.isEmpty()) {
+            rows.add(new ConditionRow(null, true));
+        }
+        conditionsBox.getChildren().setAll(rows);
+    }
+
+    private List<ConditionRow> rows() {
+        return conditionsBox.getChildren().stream().map(ConditionRow.class::cast).toList();
+    }
+
+    /** Neue, leere Bedingung direkt hinter {@code after}, mit Fokus und in den sichtbaren Bereich gescrollt. */
+    private void addAfter(ConditionRow after) {
+        ConditionRow row = new ConditionRow(null, false);
+        conditionsBox.getChildren().add(conditionsBox.getChildren().indexOf(after) + 1, row);
+        row.patternField.requestFocus();
+        Platform.runLater(() -> scrollTo(row));
+    }
+
+    private void remove(ConditionRow row) {
+        int index = conditionsBox.getChildren().indexOf(row);
+        conditionsBox.getChildren().remove(row);
+        updateViewport();
+        rows().get(Math.max(0, index - 1)).patternField.requestFocus();
+    }
+
+    /**
+     * Sichtbare Höhe: {@link #VISIBLE_CONDITIONS} Zeilen, mehr Zeilen scrollen. Gerechnet mit der größten bisher
+     * gemessenen Zeilenhöhe, weil die Zeile mit dem Fokus durch den Fokusrahmen etwas höher ist; sonst würde der
+     * Dialog beim Wechsel des Fokus zucken.
+     */
+    private void updateViewport() {
+        List<ConditionRow> rows = rows();
+        rows.forEach(r -> rowHeight = Math.max(rowHeight, r.getHeight()));
+        int visible = Math.min(rows.size(), VISIBLE_CONDITIONS);
+        double height = rowHeight * visible + conditionsBox.getSpacing() * (visible - 1);
+        if (rowHeight > 0) {
+            conditionsScroll.setPrefViewportHeight(height);
+            conditionsScroll.setMinViewportHeight(height);
+        }
+    }
+
+    private void scrollTo(ConditionRow row) {
+        conditionsScroll.layout();
+        double content = conditionsBox.getHeight();
+        double viewport = conditionsScroll.getViewportBounds().getHeight();
+        if (content <= viewport) {
+            return;
+        }
+        double top = row.getBoundsInParent().getMinY();
+        double bottom = row.getBoundsInParent().getMaxY();
+        double shownTop = conditionsScroll.getVvalue() * (content - viewport);
+        if (top < shownTop) {
+            conditionsScroll.setVvalue(top / (content - viewport));
+        } else if (bottom > shownTop + viewport) {
+            conditionsScroll.setVvalue(Math.min(1, (bottom - viewport) / (content - viewport)));
+        }
     }
 
     /** ID der gespeicherten Regel; leer = abgebrochen. */
@@ -150,7 +224,7 @@ public class RuleDialogController {
     private void onSave() {
         AccountChoice account = accountBox.getValue();
         LedgerRuleForm form = new LedgerRuleForm(nameField.getText(), account == null ? null : account.accountId(),
-                fieldBox.getValue(), operatorBox.getValue(), patternField.getText(), directionBox.getValue(),
+                rows().stream().map(ConditionRow::condition).toList(), directionBox.getValue(),
                 ledgerField.getText(), enabledCheck.isSelected());
         try {
             savedId = service.save(ruleId, form);
@@ -170,6 +244,76 @@ public class RuleDialogController {
 
     private void close() {
         ((Stage) nameField.getScene().getWindow()).close();
+    }
+
+    /**
+     * Zeile einer Bedingung: Feld, Vergleich, Suchtext, „+“ und (außer in der ersten Zeile) „x“. Weitere Zeilen
+     * beginnen mit „und“. Die Elemente tragen Style-Klassen ({@code condition-field} …) statt IDs, weil es mehrere
+     * Zeilen gibt.
+     */
+    private final class ConditionRow extends HBox {
+
+        private final ComboBox<RuleField> fieldBox = new ComboBox<>();
+        private final ComboBox<RuleOperator> operatorBox = new ComboBox<>();
+        private final TextField patternField = new TextField();
+
+        ConditionRow(RuleCondition condition, boolean first) {
+            super(8);
+            setAlignment(Pos.CENTER_LEFT);
+            getStyleClass().add("rule-condition");
+            Label and = new Label(first ? "" : "und");
+            and.getStyleClass().add("muted");
+            and.setMinWidth(Region.USE_PREF_SIZE);
+            and.setPrefWidth(28);
+            setUp(fieldBox, RuleField.selectable(), RuleField::label, RuleField.PURPOSE);
+            setUp(operatorBox, RuleOperator.values(), RuleOperator::label, RuleOperator.CONTAINS);
+            fieldBox.setMinWidth(Region.USE_PREF_SIZE);
+            operatorBox.setMinWidth(Region.USE_PREF_SIZE);
+            fieldBox.getStyleClass().add("condition-field");
+            operatorBox.getStyleClass().add("condition-operator");
+            patternField.getStyleClass().add("condition-pattern");
+            patternField.setPromptText("z. B. Miete");
+            patternField.setPrefColumnCount(12);
+            patternField.setMinWidth(120);
+            HBox.setHgrow(patternField, Priority.ALWAYS);
+            Button add = iconButton("fas-plus", "Bedingung hinzufügen", "condition-add");
+            add.setOnAction(e -> addAfter(this));
+            getChildren().addAll(and, fieldBox, operatorBox, patternField, add);
+            if (!first) {
+                Button remove = iconButton("fas-times", "Bedingung entfernen", "condition-remove");
+                remove.setOnAction(e -> remove(this));
+                getChildren().add(remove);
+            } else {
+                // Platz des „x“ freihalten, damit die Suchtexte aller Zeilen gleich breit sind
+                Region spacer = new Region();
+                spacer.minWidthProperty().bind(add.widthProperty());
+                getChildren().add(spacer);
+            }
+            if (condition != null) {
+                if (condition.field() != null && !fieldBox.getItems().contains(condition.field())) {
+                    // ältere Bedingung mit nicht mehr angebotenem Feld: nur hier anzeigen, damit sie sich nicht
+                    // unbemerkt ändert
+                    fieldBox.getItems().add(condition.field());
+                }
+                fieldBox.setValue(condition.field());
+                operatorBox.setValue(condition.operator());
+                patternField.setText(condition.pattern());
+            }
+            heightProperty().addListener((o, old, height) -> updateViewport());
+        }
+
+        RuleCondition condition() {
+            return new RuleCondition(fieldBox.getValue(), operatorBox.getValue(), patternField.getText());
+        }
+    }
+
+    private static Button iconButton(String icon, String tooltip, String styleClass) {
+        Button button = new Button(null, new FontIcon(icon));
+        button.setTooltip(new Tooltip(tooltip));
+        button.getStyleClass().addAll("icon-button", styleClass);
+        button.setMinWidth(Region.USE_PREF_SIZE);
+        button.setFocusTraversable(false);
+        return button;
     }
 
     private static <T> void setUp(ComboBox<T> box, T[] values, Function<T, String> label, T selected) {

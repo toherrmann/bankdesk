@@ -11,10 +11,11 @@ import java.util.List;
 public interface LedgerRuleRepository extends JpaRepository<LedgerRule, Long> {
 
     /** Alle Regeln in ihrer Reihenfolge, mit Bankkonto (für die Oberfläche). */
-    @EntityGraph(attributePaths = "account")
+    @EntityGraph(attributePaths = {"account", "conditions"})
     List<LedgerRule> findAllByOrderByPositionAscIdAsc();
 
     /** Aktive Regeln für das Konto: zuerst die nur für dieses Konto, dann die allgemeinen, je nach Position. */
+    @EntityGraph(attributePaths = "conditions")
     @Query("select r from LedgerRule r left join r.account a where r.enabled = true "
             + "and (a is null or a.id = :accountId) "
             + "order by case when a is null then 1 else 0 end, r.position, r.id")

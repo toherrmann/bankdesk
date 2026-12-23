@@ -3,6 +3,7 @@ package de.bankdesk.service;
 import de.bankdesk.TestData;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.BankAccess;
+import de.bankdesk.domain.RuleCondition;
 import de.bankdesk.domain.RuleDirection;
 import de.bankdesk.domain.RuleField;
 import de.bankdesk.domain.RuleOperator;
@@ -16,6 +17,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
+
+import java.util.List;
 
 import static de.bankdesk.TestData.IBAN_GIRO;
 import static de.bankdesk.TestData.IBAN_TAGESGELD;
@@ -57,7 +60,7 @@ class LedgerRuleServiceTest {
         assertThat(service.rules()).extracting(LedgerRuleView::id).containsExactly(first, second);
         LedgerRuleView view = service.rules().getFirst();
         assertThat(view.name()).isEqualTo("Miete");
-        assertThat(view.pattern()).isEqualTo("Miete");
+        assertThat(view.conditions().getFirst().pattern()).isEqualTo("Miete");
         assertThat(view.direction()).isEqualTo(RuleDirection.ANY);
         assertThat(view.ledgerAccountNumber()).isEqualTo("4210");
         assertThat(view.accountId()).isNull();
@@ -90,7 +93,7 @@ class LedgerRuleServiceTest {
         service.save(b, new LedgerRuleForm("Neu", null, RuleField.COUNTERPARTY, RuleOperator.EQUALS, "x",
                 RuleDirection.OUTGOING, "9", false));
         LedgerRuleView changed = service.rules().getLast();
-        assertThat(changed.field()).isEqualTo(RuleField.COUNTERPARTY);
+        assertThat(changed.conditions().getFirst().field()).isEqualTo(RuleField.COUNTERPARTY);
         assertThat(changed.enabled()).isFalse();
         assertThat(changed.position()).isEqualTo(3);
 
@@ -109,6 +112,70 @@ class LedgerRuleServiceTest {
         em.flush();
         em.clear();
 
-        assertThat(repository.findAll()).singleElement().satisfies(r -> assertThat(r.getPattern()).isEqualTo("a"));
+        assertThat(repository.findAll()).singleElement().satisfies(r -> assertThat(r.getConditions().getFirst().pattern()).isEqualTo("a"));
+    }
+
+    private static LedgerRuleForm form(String number, RuleCondition... conditions) {
+        return new LedgerRuleForm(null, null, List.of(conditions), RuleDirection.ANY, number, true);
+    }
+
+    @Test
+    void mehrereBedingungenInIhrerReihenfolgeSpeichernUndAendern() {
+        RuleCondition counterparty = new RuleCondition(RuleField.COUNTERPARTY, RuleOperator.CONTAINS, " Stadtwerke ");
+        RuleCondition purpose = new RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, "Strom");
+        long id = service.save(null, form("4240", counterparty, purpose));
+        em.flush();
+        em.clear();
+
+        assertThat(service.rules().getFirst().conditions()).containsExactly(
+                new RuleCondition(RuleField.COUNTERPARTY, RuleOperator.CONTAINS, "Stadtwerke"), purpose);
+
+        RuleCondition iban = new RuleCondition(RuleField.COUNTERPARTY_IBAN, RuleOperator.EQUALS, "DE02120300000000202051");
+        service.save(id, form("4240", purpose, iban));
+        em.flush();
+        em.clear();
+        assertThat(service.rules().getFirst().conditions()).containsExactly(purpose, iban);
+
+        service.save(id, form("4240", iban));
+        em.flush();
+        em.clear();
+        assertThat(service.rules().getFirst().conditions()).containsExactly(iban);
+    }
+
+    @Test
+    void fehlerNennenDieBedingung() {
+        RuleCondition ok = new RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, "Strom");
+
+        assertThatThrownBy(() -> service.save(null, form("4240", ok,
+                new RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, " "),
+                new RuleCondition(RuleField.PURPOSE, RuleOperator.REGEX, "("))))
+                .isInstanceOf(ValidationException.class)
+                .satisfies(e -> assertThat(((ValidationException) e).errors()).containsExactly(
+                        "Bedingung 2: Bitte einen Suchtext eingeben.",
+                        "Bedingung 3: Der reguläre Ausdruck ist ungültig: Unclosed group"));
+        assertThat(repository.count()).isZero();
+    }
+
+    @Test
+    void ohneBedingungIstEinFehler() {
+        assertThatThrownBy(() -> service.save(null, form("4240")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("mindestens eine Bedingung");
+    }
+
+    @Test
+    void loeschenEntferntAuchDieBedingungen() {
+        long id = service.save(null, form("4240",
+                new RuleCondition(RuleField.COUNTERPARTY, RuleOperator.CONTAINS, "Stadtwerke"),
+                new RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, "Strom")));
+        em.flush();
+        em.clear();
+
+        service.delete(id);
+        em.flush();
+
+        Number left = (Number) em.getEntityManager()
+                .createNativeQuery("select count(*) from ledger_rule_condition").getSingleResult();
+        assertThat(left.longValue()).isZero();
     }
 }

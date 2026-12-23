@@ -4,6 +4,7 @@ import de.bankdesk.domain.BookingEntry;
 import de.bankdesk.domain.LedgerRule;
 import de.bankdesk.domain.RuleDirection;
 import de.bankdesk.domain.RuleField;
+import de.bankdesk.domain.RuleCondition;
 import de.bankdesk.domain.RuleOperator;
 import de.bankdesk.repo.LedgerRuleRepository;
 import org.junit.jupiter.api.Test;
@@ -27,9 +28,7 @@ class LedgerRuleFilterTest {
 
     private static LedgerRule rule(RuleOperator operator, String pattern, String number) {
         LedgerRule rule = new LedgerRule();
-        rule.setField(RuleField.PURPOSE);
-        rule.setOperator(operator);
-        rule.setPattern(pattern);
+        rule.getConditions().add(new de.bankdesk.domain.RuleCondition(RuleField.PURPOSE, operator, pattern));
         rule.setDirection(RuleDirection.ANY);
         rule.setLedgerAccountNumber(number);
         return rule;
@@ -82,5 +81,65 @@ class LedgerRuleFilterTest {
         apply(entry("Miete", "4210"));
 
         verify(repository, never()).findApplicable(anyLong());
+    }
+
+    /** Regel mit mehreren Bedingungen (alle müssen passen). */
+    private static LedgerRule ruleOf(RuleDirection direction, String number, RuleCondition... conditions) {
+        LedgerRule rule = new LedgerRule();
+        rule.getConditions().addAll(List.of(conditions));
+        rule.setDirection(direction);
+        rule.setLedgerAccountNumber(number);
+        return rule;
+    }
+
+    private static BookingEntry entry(String counterparty, String purpose, String amount) {
+        BookingEntry entry = entry(purpose, null);
+        entry.setCounterparty(counterparty);
+        entry.setAmount(new BigDecimal(amount));
+        return entry;
+    }
+
+    @Test
+    void mehrereBedingungenMuessenAllePassen() {
+        when(repository.findApplicable(7L)).thenReturn(List.of(ruleOf(RuleDirection.ANY, "4240",
+                new RuleCondition(RuleField.COUNTERPARTY, RuleOperator.CONTAINS, "stadtwerke"),
+                new RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, "strom"))));
+        BookingEntry power = entry("Stadtwerke Musterstadt", "Abschlag Strom 12/2026", "-80.00");
+        BookingEntry water = entry("Stadtwerke Musterstadt", "Abschlag Wasser 12/2026", "-30.00");
+        BookingEntry other = entry("Ökostrom GmbH", "Abschlag Strom", "-70.00");
+
+        assertThat(apply(power, water, other)).isEqualTo(1);
+
+        assertThat(power.getLedgerAccountNumber()).isEqualTo("4240");
+        assertThat(water.getLedgerAccountNumber()).isNull();
+        assertThat(other.getLedgerAccountNumber()).isNull();
+    }
+
+    @Test
+    void richtungGiltZusaetzlichZuAllenBedingungen() {
+        when(repository.findApplicable(7L)).thenReturn(List.of(ruleOf(RuleDirection.INCOMING, "8400",
+                new RuleCondition(RuleField.COUNTERPARTY, RuleOperator.STARTS_WITH, "kunde"),
+                new RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, "rechnung"))));
+        BookingEntry income = entry("Kunde AG", "Rechnung 17", "500.00");
+        BookingEntry refund = entry("Kunde AG", "Rechnung 17 Gutschrift", "-50.00");
+
+        apply(income, refund);
+
+        assertThat(income.getLedgerAccountNumber()).isEqualTo("8400");
+        assertThat(refund.getLedgerAccountNumber()).isNull();
+    }
+
+    @Test
+    void ungueltigerAusdruckInZweiterBedingungLaesstDieRegelAus() {
+        when(repository.findApplicable(7L)).thenReturn(List.of(
+                ruleOf(RuleDirection.ANY, "1",
+                        new RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, "strom"),
+                        new RuleCondition(RuleField.PURPOSE, RuleOperator.REGEX, "(")),
+                rule(RuleOperator.CONTAINS, "strom", "4240")));
+        BookingEntry power = entry("Strom", null);
+
+        apply(power);
+
+        assertThat(power.getLedgerAccountNumber()).isEqualTo("4240");
     }
 }

@@ -1,5 +1,6 @@
 package de.bankdesk.ui;
 
+import de.bankdesk.domain.RuleCondition;
 import de.bankdesk.domain.RuleDirection;
 import de.bankdesk.domain.RuleField;
 import de.bankdesk.domain.RuleOperator;
@@ -12,6 +13,7 @@ import de.bankdesk.service.LedgerRuleView;
 import de.bankdesk.service.ValidationException;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
@@ -65,7 +67,7 @@ class RuleDialogControllerTest {
         assertThat(controller.getResult()).isEmpty();
 
         robot.interact(() -> {
-            robot.lookup("#patternField").queryAs(TextField.class).setText("Miete");
+            robot.lookup(".condition-pattern").queryAs(TextField.class).setText("Miete");
             robot.lookup("#ledgerField").queryAs(TextField.class).setText("4210");
         });
         robot.clickOn("Speichern");
@@ -76,8 +78,7 @@ class RuleDialogControllerTest {
     @SuppressWarnings("unchecked")
     void bearbeitenUebernimmtWerteUndKonto(FxRobot robot) {
         RuleDialogController controller = open(robot);
-        LedgerRuleView existing = new LedgerRuleView(3L, 1, "Strom", 9L, "Giro · DE40", RuleField.COUNTERPARTY,
-                RuleOperator.STARTS_WITH, "Stadtwerke", RuleDirection.OUTGOING, "4240", false);
+        LedgerRuleView existing = new LedgerRuleView(3L, 1, "Strom", 9L, "Giro · DE40", List.of(new RuleCondition(RuleField.COUNTERPARTY, RuleOperator.STARTS_WITH, "Stadtwerke")), RuleDirection.OUTGOING, "4240", false);
         robot.interact(() -> controller.init(List.of(GIRO), existing));
         when(service.save(3L, existing.toForm())).thenReturn(3L);
 
@@ -149,7 +150,7 @@ class RuleDialogControllerTest {
         @SuppressWarnings("unchecked")
         ComboBox<RuleDialogController.AccountChoice> accounts = robot.lookup("#accountBox").queryAs(ComboBox.class);
         assertThat(accounts.getValue().accountId()).isEqualTo(9L);
-        assertThat(robot.lookup("#patternField").queryAs(TextField.class).getText()).isEqualTo("Hausverwaltung Schmidt");
+        assertThat(robot.lookup(".condition-pattern").queryAs(TextField.class).getText()).isEqualTo("Hausverwaltung Schmidt");
         assertThat(robot.lookup("#ledgerField").queryAs(TextField.class).getText()).isEqualTo("4210");
         assertThat(robot.lookup("#titleLabel").queryAs(Label.class).getText()).isEqualTo("Neue Regel");
 
@@ -157,9 +158,10 @@ class RuleDialogControllerTest {
         when(service.save(eq(null), saved.capture())).thenReturn(11L);
         robot.clickOn("Speichern");
         assertThat(controller.getResult()).contains(11L);
-        assertThat(saved.getValue()).extracting(LedgerRuleForm::accountId, LedgerRuleForm::field,
-                        LedgerRuleForm::operator, LedgerRuleForm::pattern, LedgerRuleForm::ledgerAccountNumber)
-                .containsExactly(9L, RuleField.COUNTERPARTY, RuleOperator.CONTAINS, "Hausverwaltung Schmidt", "4210");
+        assertThat(saved.getValue()).extracting(LedgerRuleForm::accountId, LedgerRuleForm::conditions,
+                        LedgerRuleForm::ledgerAccountNumber)
+                .containsExactly(9L, List.of(new RuleCondition(RuleField.COUNTERPARTY, RuleOperator.CONTAINS,
+                        "Hausverwaltung Schmidt")), "4210");
     }
 
     @Test
@@ -168,7 +170,7 @@ class RuleDialogControllerTest {
         RuleDialogController controller = open(robot);
         robot.interact(() -> controller.init(List.of(GIRO), null));
         @SuppressWarnings("unchecked")
-        ComboBox<RuleField> fields = robot.lookup("#fieldBox").queryAs(ComboBox.class);
+        ComboBox<RuleField> fields = robot.lookup(".condition-field").queryAs(ComboBox.class);
         assertThat(fields.getItems()).containsExactly(RuleField.COUNTERPARTY, RuleField.COUNTERPARTY_IBAN,
                 RuleField.PURPOSE);
         assertThat(fields.getConverter().toString(RuleField.COUNTERPARTY)).isEqualTo("Empfänger/Auftraggeber");
@@ -179,11 +181,119 @@ class RuleDialogControllerTest {
     void alteRegelMitOderZweckBehaeltIhrFeld(FxRobot robot) {
         when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
         RuleDialogController old = open(robot);
-        LedgerRuleView rule = new LedgerRuleView(4L, 1, "Alt", null, null, RuleField.ANY_TEXT, RuleOperator.CONTAINS,
-                "miete", RuleDirection.ANY, "4210", true);
+        LedgerRuleView rule = new LedgerRuleView(4L, 1, "Alt", null, null, List.of(new RuleCondition(RuleField.ANY_TEXT, RuleOperator.CONTAINS, "miete")), RuleDirection.ANY, "4210", true);
         robot.interact(() -> old.init(List.of(GIRO), rule));
         @SuppressWarnings("unchecked")
-        ComboBox<RuleField> oldFields = robot.lookup("#fieldBox").queryAs(ComboBox.class);
+        ComboBox<RuleField> oldFields = robot.lookup(".condition-field").queryAs(ComboBox.class);
         assertThat(oldFields.getValue()).isEqualTo(RuleField.ANY_TEXT);
+    }
+
+    private static List<javafx.scene.layout.HBox> conditionRows(FxRobot robot) {
+        return robot.lookup(".rule-condition").queryAllAs(javafx.scene.layout.HBox.class).stream()
+                .sorted(java.util.Comparator.comparingDouble(r -> r.localToScene(0, 0).getY())).toList();
+    }
+
+    private static <T extends javafx.scene.Node> T in(javafx.scene.layout.HBox row, String styleClass, Class<T> type) {
+        return type.cast(row.getChildren().stream().filter(n -> n.getStyleClass().contains(styleClass))
+                .findFirst().orElse(null));
+    }
+
+    private static String pattern(javafx.scene.layout.HBox row) {
+        return in(row, "condition-pattern", TextField.class).getText();
+    }
+
+    @Test
+    void plusFuegtHinterDerZeileEinXEntferntDieErsteHatKeins(FxRobot robot) {
+        when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
+        RuleDialogController controller = open(robot);
+        robot.interact(() -> controller.init(List.of(GIRO), null));
+        assertThat(conditionRows(robot)).hasSize(1);
+        assertThat(in(conditionRows(robot).getFirst(), "condition-remove", javafx.scene.control.Button.class)).isNull();
+
+        robot.interact(() -> {
+            in(conditionRows(robot).getFirst(), "condition-pattern", TextField.class).setText("A");
+            in(conditionRows(robot).getFirst(), "condition-add", javafx.scene.control.Button.class).fire();
+        });
+        robot.interact(() -> in(conditionRows(robot).get(1), "condition-pattern", TextField.class).setText("C"));
+        // „+“ der ersten Zeile: neue Zeile zwischen A und C
+        robot.interact(() -> in(conditionRows(robot).getFirst(), "condition-add", javafx.scene.control.Button.class).fire());
+        robot.interact(() -> in(conditionRows(robot).get(1), "condition-pattern", TextField.class).setText("B"));
+        assertThat(conditionRows(robot)).extracting(RuleDialogControllerTest::pattern).containsExactly("A", "B", "C");
+        assertThat(in(conditionRows(robot).get(1), "condition-remove", javafx.scene.control.Button.class)).isNotNull();
+
+        robot.interact(() -> in(conditionRows(robot).get(1), "condition-remove", javafx.scene.control.Button.class).fire());
+
+        assertThat(conditionRows(robot)).extracting(RuleDialogControllerTest::pattern).containsExactly("A", "C");
+    }
+
+    @Test
+    void speichertAlleBedingungenInIhrerReihenfolge(FxRobot robot) {
+        when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
+        RuleDialogController controller = open(robot);
+        robot.interact(() -> controller.init(List.of(GIRO), null));
+        robot.interact(() -> {
+            javafx.scene.layout.HBox first = conditionRows(robot).getFirst();
+            in(first, "condition-field", ComboBox.class).setValue(RuleField.COUNTERPARTY);
+            in(first, "condition-pattern", TextField.class).setText("Stadtwerke");
+            in(first, "condition-add", javafx.scene.control.Button.class).fire();
+        });
+        robot.interact(() -> {
+            in(conditionRows(robot).get(1), "condition-pattern", TextField.class).setText("Strom");
+            robot.lookup("#ledgerField").queryAs(TextField.class).setText("4240");
+        });
+        org.mockito.ArgumentCaptor<LedgerRuleForm> saved = org.mockito.ArgumentCaptor.forClass(LedgerRuleForm.class);
+        when(service.save(eq(null), saved.capture())).thenReturn(5L);
+
+        robot.clickOn("Speichern");
+
+        assertThat(saved.getValue().conditions()).containsExactly(
+                new RuleCondition(RuleField.COUNTERPARTY, RuleOperator.CONTAINS, "Stadtwerke"),
+                new RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, "Strom"));
+    }
+
+    @Test
+    void bearbeitenZeigtAlleBedingungen(FxRobot robot) {
+        when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
+        RuleDialogController controller = open(robot);
+        LedgerRuleView rule = new LedgerRuleView(6L, 1, null, null, null, List.of(
+                new RuleCondition(RuleField.COUNTERPARTY, RuleOperator.STARTS_WITH, "Stadtwerke"),
+                new RuleCondition(RuleField.ANY_TEXT, RuleOperator.CONTAINS, "Strom")),
+                RuleDirection.OUTGOING, "4240", true);
+
+        robot.interact(() -> controller.init(List.of(GIRO), rule));
+
+        List<javafx.scene.layout.HBox> rows = conditionRows(robot);
+        assertThat(rows).extracting(RuleDialogControllerTest::pattern).containsExactly("Stadtwerke", "Strom");
+        assertThat(in(rows.getFirst(), "condition-operator", ComboBox.class).getValue())
+                .isEqualTo(RuleOperator.STARTS_WITH);
+        assertThat(in(rows.get(1), "condition-field", ComboBox.class).getValue()).isEqualTo(RuleField.ANY_TEXT);
+        assertThat(in(rows.getFirst(), "condition-field", ComboBox.class).getItems())
+                .doesNotContain(RuleField.ANY_TEXT);
+    }
+
+    @Test
+    void abDerViertenBedingungWaechstDieListeNichtMehr(FxRobot robot) {
+        when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
+        RuleDialogController controller = open(robot);
+        robot.interact(() -> controller.init(List.of(GIRO), null));
+        ScrollPane scroll = robot.lookup("#conditionsScroll").queryAs(ScrollPane.class);
+        double[] heights = new double[5];
+        for (int rows = 1; rows <= 4; rows++) {
+            org.testfx.util.WaitForAsyncUtils.waitForFxEvents();
+            heights[rows] = scroll.getPrefViewportHeight();
+            if (rows < 4) {
+                robot.interact(() -> in(conditionRows(robot).getLast(), "condition-add",
+                        javafx.scene.control.Button.class).fire());
+            }
+        }
+
+        assertThat(heights[1]).isPositive();
+        assertThat(heights[2]).isGreaterThan(heights[1]);
+        assertThat(heights[3]).isGreaterThan(heights[2]);
+        assertThat(heights[4]).isEqualTo(heights[3]);
+        robot.interact(() -> in(conditionRows(robot).getLast(), "condition-add", javafx.scene.control.Button.class).fire());
+        org.testfx.util.WaitForAsyncUtils.waitForFxEvents();
+        assertThat(conditionRows(robot)).hasSize(5);
+        assertThat(scroll.getPrefViewportHeight()).isEqualTo(heights[3]);
     }
 }

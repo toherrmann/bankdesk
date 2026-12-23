@@ -38,8 +38,8 @@ class LedgerRuleFormTest {
         LedgerRuleForm form = LedgerRuleForm.fromBooking(
                 booking(" ", null, "EREF+E2E-1 SVWZ+Beitrag Fitnessstudio", details, null), 7L);
 
-        assertThat(form.field()).isEqualTo(RuleField.PURPOSE);
-        assertThat(form.pattern()).isEqualTo("Beitrag Fitnessstudio");
+        assertThat(form.conditions().getFirst().field()).isEqualTo(RuleField.PURPOSE);
+        assertThat(form.conditions().getFirst().pattern()).isEqualTo("Beitrag Fitnessstudio");
         assertThat(form.ledgerAccountNumber()).isNull();
     }
 
@@ -47,16 +47,16 @@ class LedgerRuleFormTest {
     void ohneGegenparteiUndZweckDieIban() {
         LedgerRuleForm form = LedgerRuleForm.fromBooking(booking(null, "DE89370400440532013000", "", null, null), 7L);
 
-        assertThat(form.field()).isEqualTo(RuleField.COUNTERPARTY_IBAN);
-        assertThat(form.pattern()).isEqualTo("DE89370400440532013000");
+        assertThat(form.conditions().getFirst().field()).isEqualTo(RuleField.COUNTERPARTY_IBAN);
+        assertThat(form.conditions().getFirst().pattern()).isEqualTo("DE89370400440532013000");
     }
 
     @Test
     void ganzOhneTextLeeresSuchfeld() {
         LedgerRuleForm form = LedgerRuleForm.fromBooking(booking(null, null, null, null, null), 7L);
 
-        assertThat(form.field()).isEqualTo(RuleField.COUNTERPARTY);
-        assertThat(form.pattern()).isEmpty();
+        assertThat(form.conditions().getFirst().field()).isEqualTo(RuleField.COUNTERPARTY);
+        assertThat(form.conditions().getFirst().pattern()).isEmpty();
         assertThat(form.accountId()).isEqualTo(7L);
     }
 }
