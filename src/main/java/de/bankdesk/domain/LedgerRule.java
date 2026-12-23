@@ -21,8 +21,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Regel für die Sachkonten-Zuordnung: Passen alle {@link #conditions} und die {@link #direction} zu einem Umsatz,
- * bekommt er das Sachkonto {@link #ledgerAccountNumber}. Ohne {@link #account} gilt die Regel für alle Bankkonten.
+ * Regel des Import-Filters: Passen alle {@link #conditions} und die {@link #direction} zu einem Umsatz, bekommt er
+ * das Sachkonto {@link #ledgerAccountNumber} und/oder den Verwendungszweck {@link #purpose} (mindestens eins ist
+ * gesetzt). Ohne {@link #account} gilt die Regel für alle Bankkonten.
  */
 @Entity
 @Getter
@@ -57,8 +58,13 @@ public class LedgerRule {
     @Column(nullable = false, length = 10)
     private RuleDirection direction = RuleDirection.ANY;
 
-    @Column(nullable = false, length = 10)
+    /** Sachkonto; {@code null} = Regel setzt nur den Verwendungszweck. */
+    @Column(length = 10)
     private String ledgerAccountNumber;
+
+    /** Neuer Verwendungszweck (wie von Hand geändert); {@code null} = Zweck unverändert. */
+    @Column(length = 2000)
+    private String purpose;
 
     @Column(nullable = false)
     private boolean enabled = true;

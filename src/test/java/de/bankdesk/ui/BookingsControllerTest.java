@@ -289,7 +289,7 @@ class BookingsControllerTest {
     @Test
     void kontextmenueRegelAusUmsatzOeffnetDenDialogVorbelegt(FxRobot robot) {
         when(accountService.allAccounts()).thenReturn(List.of(GIRO));
-        when(dialogs.newRule(any(), any(), any())).thenReturn(Optional.of(3L));
+        when(dialogs.newRule(any(), any(), any())).thenReturn(Optional.of(new RuleDialogController.RuleSaved(3L, null)));
         TableView<BookingRow> table = table(robot);
         BookingRow miete = table.getItems().stream().filter(r -> r.id() == 2L).findFirst().orElseThrow();
         javafx.scene.control.TableRow<?> row = robot.lookup("#bookingTable .table-row-cell").queryAllAs(javafx.scene.control.TableRow.class)
@@ -304,6 +304,24 @@ class BookingsControllerTest {
                 de.bankdesk.domain.RuleField.COUNTERPARTY, de.bankdesk.domain.RuleOperator.CONTAINS,
                 "Hausverwaltung Schmidt", de.bankdesk.domain.RuleDirection.ANY, null, true)));
         assertThat(statusInfo.getMessage().text()).contains("Regel anwenden");
+    }
+
+    @Test
+    void regelAusUmsatzGleichAngewendetLaedtDieUmsaetzeNeu(FxRobot robot) {
+        when(accountService.allAccounts()).thenReturn(List.of(GIRO));
+        when(dialogs.newRule(any(), any(), any())).thenReturn(Optional.of(new RuleDialogController.RuleSaved(3L, 2)));
+        TableView<BookingRow> table = table(robot);
+        BookingRow miete = table.getItems().stream().filter(r -> r.id() == 2L).findFirst().orElseThrow();
+        javafx.scene.control.TableRow<?> row = robot.lookup("#bookingTable .table-row-cell")
+                .queryAllAs(javafx.scene.control.TableRow.class).stream().filter(r -> r.getItem() == miete)
+                .findFirst().orElseThrow();
+        robot.interact(() -> table.getSelectionModel().select(miete));
+        org.mockito.Mockito.clearInvocations(bookingQueryService);
+
+        robot.interact(() -> row.getContextMenu().getItems().getFirst().fire());
+
+        assertThat(statusInfo.getMessage().text()).contains("2 Umsätze geändert.");
+        verify(bookingQueryService).bookings(7L);
     }
 
     /** Zeigt Umsätze mit Sachkonten an (1 und 3 mit, 2 ohne) und liefert die Zeile des Umsatzes. */

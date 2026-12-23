@@ -11,10 +11,10 @@ import java.util.List;
  */
 public record LedgerRuleView(long id, int position, String name, Long accountId, String accountLabel,
                              List<RuleCondition> conditions, RuleDirection direction,
-                             String ledgerAccountNumber, boolean enabled) {
+                             String ledgerAccountNumber, boolean enabled, String purpose) {
 
     /** Formular-Daten dieser Regel (zum Bearbeiten). */
     public LedgerRuleForm toForm() {
-        return new LedgerRuleForm(name, accountId, conditions, direction, ledgerAccountNumber, enabled);
+        return new LedgerRuleForm(name, accountId, conditions, direction, ledgerAccountNumber, enabled, purpose);
     }
 }

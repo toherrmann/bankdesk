@@ -198,8 +198,11 @@ public class DialogService {
         return controller.getResult();
     }
 
-    /** Neue Sachkonten-Regel ({@code existing == null}) oder bearbeiten. Ergebnis ist die ID; leer = abgebrochen. */
-    public Optional<Long> editRule(Window owner, List<AccountView> accounts, LedgerRuleView existing) {
+    /**
+     * Neue Regel ({@code existing == null}) oder bearbeiten; nach dem Speichern fragt der Dialog, ob sie jetzt angewendet
+     * wird. Leer = abgebrochen.
+     */
+    public Optional<RuleDialogController.RuleSaved> editRule(Window owner, List<AccountView> accounts, LedgerRuleView existing) {
         FXMLLoader loader = loader("/fxml/rule-dialog.fxml");
         Parent root = load(loader);
         RuleDialogController controller = loader.getController();
@@ -209,8 +212,8 @@ public class DialogService {
         return controller.getResult();
     }
 
-    /** Neue Sachkonten-Regel mit Vorbelegung (z. B. aus einem Umsatz). Ergebnis ist die ID; leer = abgebrochen. */
-    public Optional<Long> newRule(Window owner, List<AccountView> accounts, LedgerRuleForm preset) {
+    /** Neue Regel mit Vorbelegung (z. B. aus einem Umsatz), sonst wie {@link #editRule}. Leer = abgebrochen. */
+    public Optional<RuleDialogController.RuleSaved> newRule(Window owner, List<AccountView> accounts, LedgerRuleForm preset) {
         FXMLLoader loader = loader("/fxml/rule-dialog.fxml");
         Parent root = load(loader);
         RuleDialogController controller = loader.getController();
@@ -313,6 +316,17 @@ public class DialogService {
         }
         showAndWait(owner, root, "Freigabe bei der Bank");
         return controller.isDone();
+    }
+
+    /** Ja/Nein-Frage mit eigenen Button-Texten. {@code true} = {@code yes} gewählt. */
+    public boolean ask(Window owner, String title, String header, String message, String yes, String no) {
+        ButtonType yesButton = new ButtonType(yes, ButtonBar.ButtonData.YES);
+        ButtonType noButton = new ButtonType(no, ButtonBar.ButtonData.NO);
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, message, yesButton, noButton);
+        alert.initOwner(owner);
+        alert.setTitle(title);
+        alert.setHeaderText(header);
+        return alert.showAndWait().filter(yesButton::equals).isPresent();
     }
 
     /** Sicherheitsabfrage. {@code true} = bestätigt. */

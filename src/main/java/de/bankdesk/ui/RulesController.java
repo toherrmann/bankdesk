@@ -19,6 +19,7 @@ import javafx.scene.control.TableView;
 import javafx.stage.Window;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -45,6 +46,7 @@ public class RulesController {
     @FXML private TableColumn<LedgerRuleView, String> conditionColumn;
     @FXML private TableColumn<LedgerRuleView, String> directionColumn;
     @FXML private TableColumn<LedgerRuleView, String> ledgerColumn;
+    @FXML private TableColumn<LedgerRuleView, String> purposeColumn;
     @FXML private TableColumn<LedgerRuleView, String> enabledColumn;
     @FXML private Label countLabel;
     @FXML private Button applyButton;
@@ -76,6 +78,7 @@ public class RulesController {
         conditionColumn.setCellValueFactory(c -> text(condition(c.getValue())));
         directionColumn.setCellValueFactory(c -> text(c.getValue().direction().label()));
         ledgerColumn.setCellValueFactory(c -> text(c.getValue().ledgerAccountNumber()));
+        purposeColumn.setCellValueFactory(c -> text(c.getValue().purpose()));
         enabledColumn.setCellValueFactory(c -> text(c.getValue().enabled() ? "ja" : "nein"));
         ruleTable.setItems(rules);
         ruleTable.setRowFactory(t -> {
@@ -126,14 +129,14 @@ public class RulesController {
 
     @FXML
     private void onNew() {
-        dialogs.editRule(window(), accountService.allAccounts(), null).ifPresent(this::reload);
+        dialogs.editRule(window(), accountService.allAccounts(), null).ifPresent(this::saved);
     }
 
     @FXML
     private void onEdit() {
         LedgerRuleView rule = selected();
         if (rule != null) {
-            dialogs.editRule(window(), accountService.allAccounts(), rule).ifPresent(this::reload);
+            dialogs.editRule(window(), accountService.allAccounts(), rule).ifPresent(this::saved);
         }
     }
 
@@ -154,8 +157,8 @@ public class RulesController {
             return;
         }
         boolean confirmed = dialogs.confirm(window(), "Regel löschen", "Regel löschen?",
-                "Die Regel „" + condition(rule) + " → " + rule.ledgerAccountNumber() + "“ wird gelöscht. "
-                        + "Bereits zugeordnete Sachkonten an den Umsätzen bleiben erhalten.");
+                "Die Regel „" + condition(rule) + " → " + actions(rule) + "“ wird gelöscht. "
+                        + "Bereits gesetzte Sachkonten und Verwendungszwecke an den Umsätzen bleiben erhalten.");
         if (confirmed) {
             service.delete(rule.id());
             ruleTable.getSelectionModel().clearSelection();
@@ -180,6 +183,37 @@ public class RulesController {
     }
 
     // ---- Hilfsmethoden --------------------------------------------------------------------
+
+    /** Was die Regel setzt, z. B. „4210“, „Zweck „Miete Büro““ oder beides. */
+    static String actions(LedgerRuleView rule) {
+        List<String> parts = new java.util.ArrayList<>();
+        if (rule.ledgerAccountNumber() != null) {
+            parts.add(rule.ledgerAccountNumber());
+        }
+        if (rule.purpose() != null) {
+            parts.add("Zweck „" + rule.purpose() + "“");
+        }
+        return String.join(", ", parts);
+    }
+
+    /** Nach dem Speichern: Liste neu laden, ggf. das Anwenden melden und die Umsätze neu laden. */
+    private void saved(RuleDialogController.RuleSaved result) {
+        reload(result.id());
+        if (result.applied() == null) {
+            statusInfo.show("Regel gespeichert", "Sie gilt für neue Umsätze.");
+            return;
+        }
+        statusInfo.show("Regel angewendet", appliedText(result.applied()));
+        if (result.applied() > 0) {
+            onDataChanged.run();
+        }
+    }
+
+    /** „N Umsätze geändert“ für die Statusleiste (auch für „Regel aus Umsatz erstellen“). */
+    static String appliedText(int applied) {
+        return applied == 0 ? "Keine Umsätze geändert." : applied == 1 ? "1 Umsatz geändert."
+                : applied + " Umsätze geändert.";
+    }
 
     private void move(int direction) {
         LedgerRuleView rule = selected();

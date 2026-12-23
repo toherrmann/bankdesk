@@ -64,8 +64,16 @@ public class RuleDialogController {
     /** Breite des vertikalen Scroll-Balkens (ab {@link #VISIBLE_CONDITIONS} + 1 Zeilen) samt Rand. */
     private static final double SCROLLBAR_ALLOWANCE = 18;
 
+    /**
+     * Ergebnis des Dialogs: die gespeicherte Regel und, wenn sie gleich angewendet wurde, die Anzahl geänderter Umsätze
+     * ({@code applied == null} = nicht angewendet).
+     */
+    record RuleSaved(long id, Integer applied) {
+    }
+
     private final LedgerRuleService service;
     private final LedgerAccountService ledgerAccounts;
+    private final DialogService dialogs;
 
     @FXML private Label titleLabel;
     @FXML private TextField nameField;
@@ -76,17 +84,20 @@ public class RuleDialogController {
     @FXML private ComboBox<RuleDirection> directionBox;
     @FXML private TextField ledgerField;
     @FXML private Label ledgerNameLabel;
+    @FXML private TextField purposeField;
     @FXML private CheckBox enabledCheck;
     @FXML private Label errorLabel;
 
     /** Größte gemessene Höhe einer Bedingungszeile (siehe {@link #updateViewport()}). */
     private double rowHeight;
     private Long ruleId;
-    private Long savedId;
+    private RuleSaved saved;
 
-    public RuleDialogController(LedgerRuleService service, LedgerAccountService ledgerAccounts) {
+    public RuleDialogController(LedgerRuleService service, LedgerAccountService ledgerAccounts,
+                                DialogService dialogs) {
         this.service = service;
         this.ledgerAccounts = ledgerAccounts;
+        this.dialogs = dialogs;
     }
 
     @FXML
@@ -134,6 +145,7 @@ public class RuleDialogController {
         showConditions(existing.conditions());
         directionBox.setValue(existing.direction());
         ledgerField.setText(existing.ledgerAccountNumber());
+        purposeField.setText(existing.purpose());
         enabledCheck.setSelected(existing.enabled());
     }
 
@@ -152,6 +164,7 @@ public class RuleDialogController {
         showConditions(preset.conditions());
         directionBox.setValue(preset.direction());
         ledgerField.setText(preset.ledgerAccountNumber());
+        purposeField.setText(preset.purpose());
         enabledCheck.setSelected(preset.enabled());
     }
 
@@ -229,9 +242,9 @@ public class RuleDialogController {
         }
     }
 
-    /** ID der gespeicherten Regel; leer = abgebrochen. */
-    Optional<Long> getResult() {
-        return Optional.ofNullable(savedId);
+    /** Gespeicherte Regel; leer = abgebrochen. */
+    Optional<RuleSaved> getResult() {
+        return Optional.ofNullable(saved);
     }
 
     @FXML
@@ -239,15 +252,25 @@ public class RuleDialogController {
         AccountChoice account = accountBox.getValue();
         LedgerRuleForm form = new LedgerRuleForm(nameField.getText(), account == null ? null : account.accountId(),
                 rows().stream().map(ConditionRow::condition).toList(), directionBox.getValue(),
-                ledgerField.getText(), enabledCheck.isSelected());
+                ledgerField.getText(), enabledCheck.isSelected(),
+                purposeField.getText() == null || purposeField.getText().isBlank() ? null : purposeField.getText());
+        long id;
         try {
-            savedId = service.save(ruleId, form);
+            id = service.save(ruleId, form);
         } catch (ValidationException e) {
             errorLabel.setText(String.join("\n", e.errors()));
             errorLabel.setVisible(true);
             errorLabel.setManaged(true);
             return;
         }
+        // Gespeichert ist die Regel in jedem Fall; nur deaktivierte nicht anbieten (sie würde nichts ändern)
+        Integer applied = null;
+        if (enabledCheck.isSelected() && dialogs.ask(nameField.getScene().getWindow(), "Regel anwenden",
+                "Regel jetzt anwenden?", "Die Regel auf die vorhandenen Umsätze anwenden? Vorhandene Sachkonten und "
+                        + "geänderte Verwendungszwecke bleiben.", "Jetzt anwenden", "Nicht jetzt")) {
+            applied = service.apply(id);
+        }
+        saved = new RuleSaved(id, applied);
         close();
     }
 

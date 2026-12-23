@@ -7,6 +7,10 @@ import de.bankdesk.domain.RuleCondition;
 import de.bankdesk.domain.RuleDirection;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.LedgerRuleRepository;
+import de.bankdesk.service.filter.LedgerRuleFilter;
+import de.bankdesk.service.filter.ImportFilterContext;
+import de.bankdesk.service.filter.FilterableBooking;
+import de.bankdesk.repo.BookingRepository;
 import de.bankdesk.service.filter.RuleMatcher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,12 +28,20 @@ import java.util.regex.PatternSyntaxException;
 @Transactional
 public class LedgerRuleService {
 
+    /** Spaltenlänge von {@code ledger_rule.purpose} (wie {@code display_purpose}). */
+    static final int MAX_PURPOSE = 2000;
+
     private final LedgerRuleRepository rules;
     private final AccountRepository accounts;
+    private final BookingRepository bookings;
+    private final LedgerRuleFilter filter;
 
-    public LedgerRuleService(LedgerRuleRepository rules, AccountRepository accounts) {
+    public LedgerRuleService(LedgerRuleRepository rules, AccountRepository accounts, BookingRepository bookings,
+                             LedgerRuleFilter filter) {
         this.rules = rules;
         this.accounts = accounts;
+        this.bookings = bookings;
+        this.filter = filter;
     }
 
     /** Alle Regeln in ihrer Reihenfolge. */
@@ -55,13 +67,19 @@ public class LedgerRuleService {
             conditions.add(checked(form.conditions().get(i), prefix, errors));
         }
         String number = null;
+        boolean invalidNumber = false;
         try {
             number = LedgerAccountService.normalizeNumber(form.ledgerAccountNumber());
-            if (number == null) {
-                errors.add("Bitte ein Sachkonto eingeben.");
-            }
         } catch (ValidationException e) {
             errors.addAll(e.errors());
+            invalidNumber = true;
+        }
+        String purpose = form.purpose() == null ? "" : form.purpose().strip();
+        if (purpose.length() > MAX_PURPOSE) {
+            errors.add("Der Verwendungszweck ist zu lang (höchstens " + MAX_PURPOSE + " Zeichen).");
+        }
+        if (number == null && !invalidNumber && purpose.isEmpty()) {
+            errors.add("Bitte ein Sachkonto oder einen Verwendungszweck angeben.");
         }
         Account account = form.accountId() == null ? null : accounts.findById(form.accountId()).orElse(null);
         if (form.accountId() != null && account == null) {
@@ -85,6 +103,7 @@ public class LedgerRuleService {
         rule.getConditions().addAll(conditions);
         rule.setDirection(form.direction() == null ? RuleDirection.ANY : form.direction());
         rule.setLedgerAccountNumber(number);
+        rule.setPurpose(purpose.isEmpty() ? null : purpose);
         rule.setEnabled(form.enabled());
         return rules.save(rule).getId();
     }
@@ -110,6 +129,30 @@ public class LedgerRuleService {
             }
         }
         return new RuleCondition(condition.field(), condition.operator(), pattern);
+    }
+
+    /**
+     * Wendet nur diese Regel auf die vorhandenen Umsätze ihres Kontos (bzw. aller Konten) an, wo sie die erste
+     * passende ist; vorhandene Sachkonten und schon geänderte Verwendungszwecke bleiben. Nur Datenbank.
+     *
+     * @return Anzahl geänderter Umsätze (0 für eine deaktivierte Regel)
+     */
+    public int apply(long id) {
+        LedgerRule rule = rule(id);
+        if (!rule.isEnabled()) {
+            return 0;
+        }
+        List<Account> targets = rule.getAccount() == null ? accounts.findAll() : List.of(rule.getAccount());
+        int changed = 0;
+        for (Account account : targets) {
+            List<FilterableBooking> entries = bookings.findByAccountIdOrderByBookingDateDescIdDesc(account.getId())
+                    .stream().map(FilterableBooking::new).toList();
+            if (!entries.isEmpty()) {
+                changed += filter.apply(entries, new ImportFilterContext(account.getId(),
+                        ImportFilterContext.Trigger.REAPPLY), id);
+            }
+        }
+        return changed;
     }
 
     public void delete(long id) {
@@ -150,7 +193,7 @@ public class LedgerRuleService {
         return new LedgerRuleView(rule.getId(), rule.getPosition(), rule.getName(),
                 account == null ? null : account.getId(), account == null ? null : label(account),
                 List.copyOf(rule.getConditions()), rule.getDirection(),
-                rule.getLedgerAccountNumber(), rule.isEnabled());
+                rule.getLedgerAccountNumber(), rule.isEnabled(), rule.getPurpose());
     }
 
     private static String label(Account account) {

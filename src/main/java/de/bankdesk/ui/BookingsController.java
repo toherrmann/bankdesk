@@ -197,8 +197,17 @@ public class BookingsController {
             return;
         }
         dialogs.newRule(window(), accountService.allAccounts(), LedgerRuleForm.fromBooking(booking, current.id()))
-                .ifPresent(id -> statusInfo.show("Regel angelegt", "Sie gilt für neue Umsätze; vorhandene ohne "
-                        + "Sachkonto ordnet „Regel anwenden“ im Bereich „Regeln“ zu."));
+                .ifPresent(saved -> {
+                    if (saved.applied() == null) {
+                        statusInfo.show("Regel angelegt", "Sie gilt für neue Umsätze; auf vorhandene wendet sie "
+                                + "„Regel anwenden“ im Bereich „Regeln“ an.");
+                    } else {
+                        statusInfo.show("Regel angewendet", RulesController.appliedText(saved.applied()));
+                        if (saved.applied() > 0 && current != null) {
+                            load(current.id()); // Sachkonten und Verwendungszwecke neu anzeigen
+                        }
+                    }
+                });
     }
 
     /** Ein Abruf oder eine Überweisung hat Daten geändert (andere Ansichten neu laden). */

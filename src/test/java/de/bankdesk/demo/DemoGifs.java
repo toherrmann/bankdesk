@@ -323,10 +323,16 @@ class DemoGifs {
         ui.type(ui.inDialog(".condition-pattern"), "Café");
         ui.choose(ui.inDialog("#directionBox"), de.bankdesk.domain.RuleDirection.OUTGOING);
         ui.type(ui.inDialog("#ledgerField"), "4650");
+        ui.type(ui.inDialog("#purposeField"), "Bewirtung Geschäftspartner");
         rec.hold(1500);
         ui.click(ui.button("Speichern"));
+        // Rückfrage nach dem Speichern: Regel gleich auf die vorhandenen Umsätze anwenden
+        ui.awaitDialog("Regel anwenden");
+        rec.hold(1500);
+        ui.click(ui.button("Jetzt anwenden"));
         ui.awaitNoDialog();
         rec.hold(1500);
+        // die übrigen, ohne Kamera angelegten Regeln (Sachkonten für den DATEV-Export)
         ui.click(ui.button("Regel anwenden"));
         rec.hold(3500);
         nav("bookingsNav");

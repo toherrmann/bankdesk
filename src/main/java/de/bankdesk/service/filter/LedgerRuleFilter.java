@@ -12,9 +12,11 @@ import java.util.List;
 import java.util.regex.PatternSyntaxException;
 
 /**
- * Import-Filter „Sachkonten-Regeln“: ordnet Umsätzen ohne Sachkonto das Sachkonto der ersten passenden Regel zu
- * (Regeln nur für dieses Bankkonto vor allgemeinen, sonst nach Position). Vorhandene Zuordnungen, ob von Hand
- * oder aus dem CSV-Import, bleiben unverändert.
+ * Import-Filter „Regeln“: setzt an Umsätzen Sachkonto und/oder Verwendungszweck nach der ersten passenden Regel
+ * (Regeln nur für dieses Bankkonto vor allgemeinen, sonst nach Position), getrennt je Aktion: Das Sachkonto kommt von
+ * der ersten passenden Regel mit Sachkonto, der Zweck von der ersten passenden mit Zweck. Vorhandene Sachkonten (von
+ * Hand oder aus dem CSV-Import) und schon geänderte Verwendungszwecke (von Hand oder von einer Regel) bleiben.
+ * Geprüft wird gegen den Stand vor dem Filter, ein neu gesetzter Zweck wirkt also nicht auf andere Regeln.
  */
 @Slf4j
 @Component
@@ -34,30 +36,60 @@ public class LedgerRuleFilter implements ImportFilter {
 
     @Override
     public String name() {
-        return "Sachkonten-Regeln";
+        return "Regeln";
     }
 
     @Override
     public int apply(List<FilterableBooking> bookings, ImportFilterContext context) {
-        if (bookings.stream().allMatch(b -> b.ledgerAccountNumber() != null)) {
+        return apply(bookings, context, null);
+    }
+
+    /**
+     * Wie {@link #apply(List, ImportFilterContext)}; mit {@code onlyRuleId} übernimmt der Filter nur, was diese Regel
+     * gewinnt (sie ist für Sachkonto bzw. Zweck die erste passende), damit die Reihenfolge der Regeln auch beim
+     * Anwenden einer einzelnen Regel gilt.
+     *
+     * @return Anzahl der Umsätze, bei denen sich Sachkonto oder Verwendungszweck geändert hat
+     */
+    public int apply(List<FilterableBooking> bookings, ImportFilterContext context, Long onlyRuleId) {
+        if (bookings.stream().allMatch(b -> b.ledgerAccountNumber() != null && b.purposeEdited())) {
             return 0;
         }
         List<Compiled> compiled = compile(rules.findApplicable(context.accountId()));
         if (compiled.isEmpty()) {
             return 0;
         }
-        int assigned = 0;
+        int changed = 0;
         for (FilterableBooking booking : bookings) {
-            if (booking.ledgerAccountNumber() != null) {
+            boolean needsLedger = booking.ledgerAccountNumber() == null;
+            boolean needsPurpose = !booking.purposeEdited();
+            if (!needsLedger && !needsPurpose) {
                 continue;
             }
-            Compiled rule = compiled.stream().filter(r -> r.matches(booking)).findFirst().orElse(null);
-            if (rule != null) {
-                booking.setLedgerAccountNumber(rule.ledgerAccountNumber());
-                assigned++;
+            Compiled ledgerRule = null;
+            Compiled purposeRule = null;
+            for (Compiled rule : compiled) {
+                boolean wantsLedger = needsLedger && ledgerRule == null && rule.ledgerAccountNumber() != null;
+                boolean wantsPurpose = needsPurpose && purposeRule == null && rule.purpose() != null;
+                if ((wantsLedger || wantsPurpose) && rule.matches(booking)) {
+                    ledgerRule = wantsLedger ? rule : ledgerRule;
+                    purposeRule = wantsPurpose ? rule : purposeRule;
+                }
+            }
+            boolean bookingChanged = false;
+            if (ledgerRule != null && ledgerRule.isOrAll(onlyRuleId)) {
+                booking.setLedgerAccountNumber(ledgerRule.ledgerAccountNumber());
+                bookingChanged = true;
+            }
+            if (purposeRule != null && purposeRule.isOrAll(onlyRuleId)) {
+                booking.setEditedPurpose(purposeRule.purpose());
+                bookingChanged = true;
+            }
+            if (bookingChanged) {
+                changed++;
             }
         }
-        return assigned;
+        return changed;
     }
 
     private static List<Compiled> compile(List<LedgerRule> rules) {
@@ -72,21 +104,26 @@ public class LedgerRuleFilter implements ImportFilter {
                     matchers.add(new RuleMatcher(condition.field(), condition.operator(), condition.pattern(),
                             rule.getDirection()));
                 }
-                compiled.add(new Compiled(List.copyOf(matchers), rule.getLedgerAccountNumber()));
+                String purpose = rule.getPurpose() == null || rule.getPurpose().isBlank() ? null : rule.getPurpose();
+                compiled.add(new Compiled(rule.getId(), List.copyOf(matchers), rule.getLedgerAccountNumber(), purpose));
             } catch (PatternSyntaxException e) {
                 // Wird beim Speichern geprüft; hier nur zur Sicherheit überspringen.
-                log.warn("Sachkonten-Regel {} hat einen ungültigen regulären Ausdruck und wird übersprungen.",
-                        rule.getId());
+                log.warn("Regel {} hat einen ungültigen regulären Ausdruck und wird übersprungen.", rule.getId());
             }
         }
         return compiled;
     }
 
     /** Regel mit vorbereiteten Bedingungen: passt, wenn alle passen (jede prüft auch die Richtung). */
-    private record Compiled(List<RuleMatcher> matchers, String ledgerAccountNumber) {
+    private record Compiled(Long id, List<RuleMatcher> matchers, String ledgerAccountNumber, String purpose) {
 
         boolean matches(FilterableBooking booking) {
             return matchers.stream().allMatch(m -> m.matches(booking));
+        }
+
+        /** Diese Regel ist gemeint ({@code onlyRuleId}) oder alle Regeln gelten ({@code null}). */
+        boolean isOrAll(Long onlyRuleId) {
+            return onlyRuleId == null || onlyRuleId.equals(id);
         }
     }
 }

@@ -8,14 +8,21 @@ import de.bankdesk.domain.RuleOperator;
 import java.util.List;
 
 /**
- * Eingaben für eine Sachkonten-Regel; {@code accountId == null} = für alle Konten. Alle Bedingungen müssen passen.
- * Geprüft in {@link LedgerRuleService}.
+ * Eingaben für eine Regel; {@code accountId == null} = für alle Konten. Alle Bedingungen müssen passen. Die Regel
+ * setzt das Sachkonto und/oder den Verwendungszweck ({@code purpose}, leer = unverändert). Geprüft in
+ * {@link LedgerRuleService}.
  */
 public record LedgerRuleForm(String name, Long accountId, List<RuleCondition> conditions, RuleDirection direction,
-                             String ledgerAccountNumber, boolean enabled) {
+                             String ledgerAccountNumber, boolean enabled, String purpose) {
 
     public LedgerRuleForm {
         conditions = conditions == null ? List.of() : List.copyOf(conditions);
+    }
+
+    /** Ohne Verwendungszweck (Regel setzt nur das Sachkonto). */
+    public LedgerRuleForm(String name, Long accountId, List<RuleCondition> conditions, RuleDirection direction,
+                          String ledgerAccountNumber, boolean enabled) {
+        this(name, accountId, conditions, direction, ledgerAccountNumber, enabled, null);
     }
 
     /** Mit genau einer Bedingung. */

@@ -20,7 +20,7 @@
             <FontIcon iconLiteral="fas-filter"/>
             <VBox spacing="2">
                 <Label fx:id="titleLabel" text="Neue Regel" styleClass="dialog-title"/>
-                <Label text="Ordnet Umsätzen ohne Sachkonto beim Abruf und Import ein Sachkonto zu" styleClass="muted-small"/>
+                <Label text="Setzt beim Abruf und Import Sachkonto und/oder Verwendungszweck" styleClass="muted-small"/>
             </VBox>
         </HBox>
     </top>
@@ -33,7 +33,7 @@
 
             <GridPane hgap="12" vgap="10">
                 <columnConstraints>
-                    <ColumnConstraints minWidth="110" prefWidth="120"/>
+                    <ColumnConstraints minWidth="-Infinity" prefWidth="-1"/>
                     <ColumnConstraints hgrow="ALWAYS"/>
                 </columnConstraints>
 
@@ -70,8 +70,19 @@
                            maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
                 </HBox>
 
+                <!-- Neuer Verwendungszweck: wie eine Änderung von Hand im Detaildialog -->
+                <Label text="Verwendungszweck" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="5"
+                       GridPane.valignment="TOP">
+                    <padding><Insets top="5"/></padding>
+                </Label>
+                <VBox spacing="4" GridPane.columnIndex="1" GridPane.rowIndex="5">
+                    <TextField fx:id="purposeField" promptText="leer = unverändert" maxWidth="Infinity"/>
+                    <Label text="Ersetzt den Verwendungszweck wie eine Änderung von Hand; schon geänderte bleiben."
+                           styleClass="muted" wrapText="true" minHeight="-Infinity"/>
+                </VBox>
+
                 <CheckBox fx:id="enabledCheck" text="Regel aktiv" selected="true" minWidth="-Infinity"
-                          GridPane.columnIndex="1" GridPane.rowIndex="5"/>
+                          GridPane.columnIndex="1" GridPane.rowIndex="6"/>
             </GridPane>
 
             <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"
