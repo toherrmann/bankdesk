@@ -163,7 +163,7 @@ class RuleDialogControllerTest {
     }
 
     @Test
-    void feldlisteOhneOderZweckAusserBeiAlterRegel(FxRobot robot) {
+    void feldlisteOhneOderZweck(FxRobot robot) {
         when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
         RuleDialogController controller = open(robot);
         robot.interact(() -> controller.init(List.of(GIRO), null));
@@ -172,13 +172,18 @@ class RuleDialogControllerTest {
         assertThat(fields.getItems()).containsExactly(RuleField.COUNTERPARTY, RuleField.COUNTERPARTY_IBAN,
                 RuleField.PURPOSE);
         assertThat(fields.getConverter().toString(RuleField.COUNTERPARTY)).isEqualTo("Empfänger/Auftraggeber");
+    }
 
+    /** Ein Dialog je Test: Die Suche über mehrere Fenster hat keine feste Reihenfolge. */
+    @Test
+    void alteRegelMitOderZweckBehaeltIhrFeld(FxRobot robot) {
+        when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
         RuleDialogController old = open(robot);
         LedgerRuleView rule = new LedgerRuleView(4L, 1, "Alt", null, null, RuleField.ANY_TEXT, RuleOperator.CONTAINS,
                 "miete", RuleDirection.ANY, "4210", true);
         robot.interact(() -> old.init(List.of(GIRO), rule));
         @SuppressWarnings("unchecked")
-        ComboBox<RuleField> oldFields = robot.lookup("#fieldBox").nth(1).queryAs(ComboBox.class);
+        ComboBox<RuleField> oldFields = robot.lookup("#fieldBox").queryAs(ComboBox.class);
         assertThat(oldFields.getValue()).isEqualTo(RuleField.ANY_TEXT);
     }
 }
