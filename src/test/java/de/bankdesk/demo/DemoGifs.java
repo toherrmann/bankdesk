@@ -251,7 +251,7 @@ class DemoGifs {
         save("07-kontoauszuege");
     }
 
-    // ---- 8: Kontenplan importieren, Regeln, Filter anwenden -------------------------------------
+    // ---- 8: Kontenplan importieren, Regeln, Regel anwenden -------------------------------------
 
     private void kontenplanUndRegeln() {
         Path csv = OUT.resolve("SKR03.csv");
@@ -325,7 +325,7 @@ class DemoGifs {
         ui.click(ui.button("Speichern"));
         ui.awaitNoDialog();
         rec.hold(1500);
-        ui.click(ui.button("Filter anwenden"));
+        ui.click(ui.button("Regel anwenden"));
         rec.hold(3500);
         nav("bookingsNav");
         rec.hold(4500);

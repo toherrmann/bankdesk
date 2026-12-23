@@ -18,7 +18,9 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
+import javafx.scene.input.MouseButton;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
 import org.springframework.stereotype.Component;
@@ -136,11 +138,17 @@ public class StandingOrdersController {
                 standingTable.getSelectionModel().clearSelection();
             }
         });
-        standingTable.setOnMouseClicked(e -> {
-            if (e.getClickCount() == 2 && standingTable.getSelectionModel().getSelectedItem() != null
-                    && !editButton.isDisabled()) {
-                onEdit();
-            }
+        // Doppelklick auf einen Dauerauftrag öffnet „Ändern“; nur auf Zeilen, nicht auf den Spaltenköpfen (dort passt
+        // der Doppelklick auf die Spaltengrenze die Breite an)
+        standingTable.setRowFactory(t -> {
+            TableRow<StandingOrderRow> row = new TableRow<>();
+            row.setOnMouseClicked(e -> {
+                if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && !row.isEmpty()
+                        && !editButton.isDisabled()) {
+                    onEdit();
+                }
+            });
+            return row;
         });
 
         bindButtons();
