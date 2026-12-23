@@ -15,6 +15,7 @@ import de.bankdesk.service.BookingQueryService;
 import de.bankdesk.service.BookingRow;
 import de.bankdesk.service.BookingTotals;
 import de.bankdesk.service.LedgerAccountService;
+import de.bankdesk.service.LedgerRuleForm;
 import de.bankdesk.service.ValidationException;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
@@ -40,6 +41,9 @@ import javafx.scene.control.SplitPane;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
+import org.kordamp.ikonli.javafx.FontIcon;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
@@ -138,6 +142,23 @@ public class BookingsController {
         this.dialogs = dialogs;
         this.importService = importService;
         this.statusInfo = statusInfo;
+    }
+
+    /** Kontextmenü eines gebuchten Umsatzes. */
+    private ContextMenu bookingMenu(TableRow<BookingRow> row) {
+        MenuItem createRule = new MenuItem("Regel aus Umsatz erstellen …", new FontIcon("fas-magic"));
+        createRule.setOnAction(e -> createRuleFrom(row.getItem()));
+        return new ContextMenu(createRule);
+    }
+
+    /** „Regel aus Umsatz erstellen“: Regel-Dialog mit Bankkonto und Suchwert des Umsatzes vorbelegt. */
+    void createRuleFrom(BookingRow booking) {
+        if (booking == null || booking.pending() || current == null) {
+            return;
+        }
+        dialogs.newRule(window(), accountService.allAccounts(), LedgerRuleForm.fromBooking(booking, current.id()))
+                .ifPresent(id -> statusInfo.show("Regel angelegt", "Sie gilt für neue Umsätze; vorhandene ohne "
+                        + "Sachkonto ordnet „Regel anwenden“ im Bereich „Regeln“ zu."));
     }
 
     /** Ein Abruf oder eine Überweisung hat Daten geändert (andere Ansichten neu laden). */
@@ -242,6 +263,8 @@ public class BookingsController {
         // Doppelklick auf einen Umsatz zeigt die Details; in der Sachkonto-Spalte startet er die Eingabe.
         bookingTable.setRowFactory(t -> {
             TableRow<BookingRow> row = new TableRow<>() {
+                private final ContextMenu menu = bookingMenu(this);
+
                 @Override
                 protected void updateItem(BookingRow item, boolean empty) {
                     super.updateItem(item, empty);
@@ -251,6 +274,8 @@ public class BookingsController {
                         getStyleClass().add("booking-pending");
                     }
                     setTooltip(!empty && item != null && item.pending() ? pendingTooltip : null);
+                    // Vormerkungen sind nicht gespeichert: keine Regel daraus
+                    setContextMenu(!empty && item != null && !item.pending() ? menu : null);
                 }
             };
             row.setOnMouseClicked(e -> {

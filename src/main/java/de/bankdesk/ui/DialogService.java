@@ -16,6 +16,7 @@ import de.bankdesk.service.datev.DatevExportResult;
 import de.bankdesk.service.ChartOfAccountsCsv;
 import de.bankdesk.service.ChartOfAccountsView;
 import de.bankdesk.service.LedgerAccountView;
+import de.bankdesk.service.LedgerRuleForm;
 import de.bankdesk.service.LedgerRuleView;
 import de.bankdesk.service.PinEntry;
 import de.bankdesk.service.TransferPreview;
@@ -204,6 +205,17 @@ public class DialogService {
         controller.init(accounts, existing);
 
         showAndWait(owner, root, existing == null ? "Neue Regel" : "Regel bearbeiten");
+        return controller.getResult();
+    }
+
+    /** Neue Sachkonten-Regel mit Vorbelegung (z. B. aus einem Umsatz). Ergebnis ist die ID; leer = abgebrochen. */
+    public Optional<Long> newRule(Window owner, List<AccountView> accounts, LedgerRuleForm preset) {
+        FXMLLoader loader = loader("/fxml/rule-dialog.fxml");
+        Parent root = load(loader);
+        RuleDialogController controller = loader.getController();
+        controller.initNew(accounts, preset);
+
+        showAndWait(owner, root, "Neue Regel");
         return controller.getResult();
     }
 
