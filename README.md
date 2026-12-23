@@ -14,7 +14,7 @@ Windows und macOS und ist Open Source.
 
 - **Alle Banken auf einen Blick** – Girokonten, Kreditkarten und Depots verschiedener Banken in einer Anwendung.
 - **Ein Klick für alles** – der Kontenrundruf holt Salden und Umsätze aller Zugänge und fasst das Ergebnis je Konto zusammen.
-- **Deine Daten bleiben bei dir** – alles liegt in einer lokalen, mit Masterpasswort geschützten Datenbank. Kein Konto bei einem Anbieter, kein Abo.
+- **Deine Daten bleiben bei dir** – alles liegt in einer lokalen Datenbank auf deinem Rechner. Kein Konto bei einem Anbieter, kein Abo.
 - **Mehr als Kontostand** – Überweisungen, Echtzeitüberweisungen, Daueraufträge, Kontoauszüge, Depot.
 - **Buchhaltung inklusive** – Umsätze per Regel Sachkonten zuordnen und als DATEV-Buchungsstapel an den Steuerberater geben.
 - **Mit echten Banken erprobt** – DKB, Deutsche Bank, Commerzbank und flatex, Freigabe per pushTAN, photoTAN und BestSign.
@@ -93,7 +93,10 @@ Für Selbstständige, Vereine und alle, die ihre Finanzen sauber verbuchen wolle
 - **Direkt zur Bank:** BankDesk spricht per FinTS direkt mit deiner Bank. Kein Server eines Dritten sieht deine Daten.
 - **PIN im Schlüsselbund:** Gespeichert wird die PIN nur im Schlüsselbund des Systems (Linux Secret Service, macOS
   Keychain, Windows Credential Manager) – nie in der Datenbank. TANs werden nie gespeichert, PIN und TAN nie geloggt.
-- **Masterpasswort:** Die lokale Datenbank ist mit einem Masterpasswort geschützt, das beim ersten Start festgelegt wird.
+- **Masterpasswort:** Die lokale Datenbank öffnet BankDesk nur mit dem Masterpasswort, das beim ersten Start
+  festgelegt wird. **Die Datenbankdatei selbst ist (noch) nicht verschlüsselt**, ebenso wenig die archivierten
+  Kontoauszüge (PDF): Wer Zugriff auf deine Dateien hat, kann sie lesen. Schütze den Ordner `data/` deshalb wie andere
+  vertrauliche Unterlagen, z. B. mit einer verschlüsselten Festplatte.
 - **Nichts geht ohne dich:** Jede Überweisung zeigt vorher alle Daten und braucht deine TAN; weicht der Empfängername
   ab, entscheidest du.
 
@@ -113,12 +116,23 @@ Mit deinen echten Bankkonten (eigene Datenbank, getrennt von den Testdaten):
 
 Voraussetzung ist ein installiertes JDK 27; alles Weitere holt Gradle beim ersten Start.
 
+**FinTS-Produktregistrierung:** Programme, die per FinTS mit Banken sprechen, brauchen eine Registrierungsnummer der
+[Deutschen Kreditwirtschaft](https://www.hbci-zka.de/register/prod_register.htm). Sie ist an den Antragsteller
+gebunden und deshalb nicht im Repository: Beantrage eine eigene (kostenlos) und trage sie in
+`application-local.properties` im Projektordner ein (`bankdesk.fints.product-id=…`) oder setze die Umgebungsvariable
+`BANKDESK_FINTS_PRODUCT_ID`. Ohne Nummer nutzt hbci4j eine Test-Registrierung, die viele Banken ablehnen.
+
+**Banken ohne FinTS (PSD2):** Konten, die nur über PSD2 erreichbar sind, ruft BankDesk über
+[Enable Banking](https://enablebanking.com) ab (nur Salden und Umsätze). Dafür brauchst du dort eine eigene
+Application; deren ID und den privaten Schlüssel (`.pem`) gibst du beim Anlegen des Zugangs ein, der Schlüssel landet
+im Schlüsselbund des Systems.
+
 ## Stand
 
 BankDesk ist jung und wird aktiv entwickelt. Konten, Salden, Umsätze, Depot, Kreditkarten und die TAN-Freigabe sind
-mit echten Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex). Überweisungen, Daueraufträge, Kontoauszüge und
-der DATEV-Import beim Steuerberater sind umgesetzt, aber noch nicht mit echten Banken erprobt – bitte zuerst mit
-kleinen Beträgen testen.
+mit echten Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex), ebenso der Abruf elektronischer Kontoauszüge
+(Commerzbank, DKB). Überweisungen, Daueraufträge und der DATEV-Import beim Steuerberater sind umgesetzt, aber noch
+nicht mit echten Banken erprobt – bitte zuerst mit kleinen Beträgen testen.
 
 Als Nächstes geplant: Auswertungen und Diagramme je Sachkonto und Monat, Verschlüsselung der Datenbankdatei.
 
@@ -132,7 +146,7 @@ an Olaf Willuhn und die hbci4j-Community. Entwickelt mit Unterstützung von Clau
 ./gradlew demoGifs    # die Demo-GIFs neu aufnehmen (build/demo)
 ```
 
-Architektur und Konventionen: `.claude/rules/architektur-0.md`.
+Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
 
 ## Lizenz
 
@@ -144,3 +158,9 @@ Ausnahme sind die Erweiterungen von [hbci4j](https://github.com/hbci4j/hbci4j) (
 [LGPL 2.1 oder später](LICENSES/LGPL-2.1.txt). hbci4j selbst wird unverändert als eigene Bibliothek mitgeliefert und
 lässt sich austauschen. Die Lizenzen aller weiteren Bibliotheken stehen in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## Haftungsausschluss
+
+BankDesk ist ein privates Open-Source-Projekt ohne Gewähr (siehe [Lizenz](LICENSE)). Prüfe Aufträge vor der Freigabe
+mit der TAN selbst; für Schäden durch Fehler der Software wird nicht gehaftet. BankDesk steht in keiner Verbindung zu
+den genannten Banken, zu StarMoney, DATEV oder Enable Banking; genannte Namen sind Marken ihrer Inhaber.
