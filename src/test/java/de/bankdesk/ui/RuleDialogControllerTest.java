@@ -44,8 +44,13 @@ class RuleDialogControllerTest {
 
     private RuleDialogController open(FxRobot robot) {
         RuleDialogController[] result = new RuleDialogController[1];
-        robot.interact(() -> result[0] = FxTestSupport.show(new Stage(), "/fxml/rule-dialog.fxml",
-                new RuleDialogController(service, ledgerAccounts)));
+        robot.interact(() -> {
+            Stage stage = new Stage();
+            result[0] = FxTestSupport.show(stage, "/fxml/rule-dialog.fxml",
+                    new RuleDialogController(service, ledgerAccounts));
+            // wie DialogService: Größe folgt dem Inhalt (mehr Bedingungen, breitere Zeilen)
+            DialogSizing.fitHeightToContent(stage);
+        });
         return result[0];
     }
 
@@ -295,5 +300,38 @@ class RuleDialogControllerTest {
         org.testfx.util.WaitForAsyncUtils.waitForFxEvents();
         assertThat(conditionRows(robot)).hasSize(5);
         assertThat(scroll.getPrefViewportHeight()).isEqualTo(heights[3]);
+    }
+
+    @Test
+    void zeilenNichtEingerueckUndNichtAbgeschnitten(FxRobot robot) {
+        when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
+        RuleDialogController controller = open(robot);
+        LedgerRuleView rule = new LedgerRuleView(6L, 1, null, null, null, List.of(
+                new RuleCondition(RuleField.COUNTERPARTY_IBAN, RuleOperator.STARTS_WITH, "DE02"),
+                new RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS, "Strom")),
+                RuleDirection.ANY, "4240", true);
+        robot.interact(() -> controller.init(List.of(GIRO), rule));
+        ScrollPane scroll = robot.lookup("#conditionsScroll").queryAs(ScrollPane.class);
+        Stage stage = (Stage) scroll.getScene().getWindow();
+        // wie der echte Dialog (DialogService): Breite aus dem FXML, Größe nach dem Inhalt
+        robot.interact(() -> stage.setWidth(600));
+        for (int i = 0; i < 3; i++) {
+            org.testfx.util.WaitForAsyncUtils.waitForFxEvents();
+            robot.interact(() -> DialogSizing.adjust(stage));
+        }
+        org.testfx.util.WaitForAsyncUtils.waitForFxEvents();
+
+        javafx.geometry.Bounds viewport = scroll.localToScene(scroll.getLayoutBounds());
+        for (javafx.scene.layout.HBox row : conditionRows(robot)) {
+            assertThat(in(row, "condition-field", ComboBox.class).getBoundsInParent().getMinX()).isZero();
+            for (String part : List.of("condition-add", "condition-remove")) {
+                javafx.scene.Node button = in(row, part, javafx.scene.Node.class);
+                if (button != null) {
+                    assertThat(button.localToScene(button.getLayoutBounds()).getMaxX())
+                            .as(part).isLessThanOrEqualTo(viewport.getMaxX());
+                }
+            }
+        }
+        assertThat(robot.lookup("#conditionsHint").queryAs(Label.class).isVisible()).isTrue();
     }
 }

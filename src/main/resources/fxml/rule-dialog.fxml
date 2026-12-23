@@ -50,10 +50,14 @@
                        GridPane.valignment="TOP">
                     <padding><Insets top="5"/></padding>
                 </Label>
-                <ScrollPane fx:id="conditionsScroll" fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
-                            styleClass="conditions-scroll" GridPane.columnIndex="1" GridPane.rowIndex="2">
-                    <VBox fx:id="conditionsBox" spacing="8"/>
-                </ScrollPane>
+                <VBox spacing="6" GridPane.columnIndex="1" GridPane.rowIndex="2">
+                    <ScrollPane fx:id="conditionsScroll" fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
+                                styleClass="conditions-scroll">
+                        <VBox fx:id="conditionsBox" spacing="8"/>
+                    </ScrollPane>
+                    <Label fx:id="conditionsHint" text="Alle Bedingungen müssen zutreffen." styleClass="muted"
+                           visible="false" managed="false"/>
+                </VBox>
 
                 <Label text="Umsätze" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="3"/>
                 <ComboBox fx:id="directionBox" minWidth="-Infinity" GridPane.columnIndex="1" GridPane.rowIndex="3"/>

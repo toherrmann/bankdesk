@@ -61,6 +61,9 @@ public class RuleDialogController {
     /** So viele Bedingungen sind ohne Scrollen sichtbar; bis dahin wächst der Dialog. */
     static final int VISIBLE_CONDITIONS = 3;
 
+    /** Breite des vertikalen Scroll-Balkens (ab {@link #VISIBLE_CONDITIONS} + 1 Zeilen) samt Rand. */
+    private static final double SCROLLBAR_ALLOWANCE = 18;
+
     private final LedgerRuleService service;
     private final LedgerAccountService ledgerAccounts;
 
@@ -69,6 +72,7 @@ public class RuleDialogController {
     @FXML private ComboBox<AccountChoice> accountBox;
     @FXML private ScrollPane conditionsScroll;
     @FXML private VBox conditionsBox;
+    @FXML private Label conditionsHint;
     @FXML private ComboBox<RuleDirection> directionBox;
     @FXML private TextField ledgerField;
     @FXML private Label ledgerNameLabel;
@@ -171,6 +175,7 @@ public class RuleDialogController {
     private void addAfter(ConditionRow after) {
         ConditionRow row = new ConditionRow(null, false);
         conditionsBox.getChildren().add(conditionsBox.getChildren().indexOf(after) + 1, row);
+        updateViewport();
         row.patternField.requestFocus();
         Platform.runLater(() -> scrollTo(row));
     }
@@ -196,6 +201,15 @@ public class RuleDialogController {
             conditionsScroll.setPrefViewportHeight(height);
             conditionsScroll.setMinViewportHeight(height);
         }
+        // Ein ScrollPane meldet die Mindestbreite seines Inhalts nicht weiter: ohne das würde der Dialog nicht
+        // breiter, und die Zeilen (mit „+“ und „x“) würden rechts abgeschnitten. Platz für den Scroll-Balken.
+        double width = rows.stream().mapToDouble(r -> r.minWidth(-1)).max().orElse(0);
+        if (width > 0) {
+            conditionsScroll.setMinWidth(Math.ceil(width + SCROLLBAR_ALLOWANCE));
+        }
+        boolean several = rows.size() > 1;
+        conditionsHint.setVisible(several);
+        conditionsHint.setManaged(several);
     }
 
     private void scrollTo(ConditionRow row) {
@@ -247,8 +261,7 @@ public class RuleDialogController {
     }
 
     /**
-     * Zeile einer Bedingung: Feld, Vergleich, Suchtext, „+“ und (außer in der ersten Zeile) „x“. Weitere Zeilen
-     * beginnen mit „und“. Die Elemente tragen Style-Klassen ({@code condition-field} …) statt IDs, weil es mehrere
+     * Zeile einer Bedingung: Feld, Vergleich, Suchtext, „+“ und (außer in der ersten Zeile) „x“. Die Elemente tragen Style-Klassen ({@code condition-field} …) statt IDs, weil es mehrere
      * Zeilen gibt.
      */
     private final class ConditionRow extends HBox {
@@ -261,10 +274,6 @@ public class RuleDialogController {
             super(8);
             setAlignment(Pos.CENTER_LEFT);
             getStyleClass().add("rule-condition");
-            Label and = new Label(first ? "" : "und");
-            and.getStyleClass().add("muted");
-            and.setMinWidth(Region.USE_PREF_SIZE);
-            and.setPrefWidth(28);
             setUp(fieldBox, RuleField.selectable(), RuleField::label, RuleField.PURPOSE);
             setUp(operatorBox, RuleOperator.values(), RuleOperator::label, RuleOperator.CONTAINS);
             fieldBox.setMinWidth(Region.USE_PREF_SIZE);
@@ -278,7 +287,7 @@ public class RuleDialogController {
             HBox.setHgrow(patternField, Priority.ALWAYS);
             Button add = iconButton("fas-plus", "Bedingung hinzufügen", "condition-add");
             add.setOnAction(e -> addAfter(this));
-            getChildren().addAll(and, fieldBox, operatorBox, patternField, add);
+            getChildren().addAll(fieldBox, operatorBox, patternField, add);
             if (!first) {
                 Button remove = iconButton("fas-times", "Bedingung entfernen", "condition-remove");
                 remove.setOnAction(e -> remove(this));
@@ -300,6 +309,7 @@ public class RuleDialogController {
                 patternField.setText(condition.pattern());
             }
             heightProperty().addListener((o, old, height) -> updateViewport());
+            widthProperty().addListener((o, old, width) -> updateViewport());
         }
 
         RuleCondition condition() {

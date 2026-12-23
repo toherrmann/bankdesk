@@ -400,3 +400,7 @@
 .rule-condition .icon-button:hover { -fx-background-color: -bd-detail; }
 .rule-condition .icon-button .ikonli-font-icon { -fx-icon-color: -bd-text-muted; -fx-icon-size: 13; }
 .rule-condition .icon-button:hover .ikonli-font-icon { -fx-icon-color: -bd-text; }
+/* Breite nach dem längsten Eintrag („IBAN Empfänger/Auftraggeber“, „regulärer Ausdruck“); ohne Angabe schätzt
+   JavaFX die Breite einer ComboBox aus ihrer ungestylten Liste (rund 260 px) und die Zeile wird zu breit */
+.rule-condition .condition-field { -fx-pref-width: 17em; }
+.rule-condition .condition-operator { -fx-pref-width: 11.5em; }
