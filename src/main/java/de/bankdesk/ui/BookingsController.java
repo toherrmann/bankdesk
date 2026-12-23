@@ -48,9 +48,6 @@ import javafx.scene.control.ContextMenu;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
-import javafx.scene.control.TreeCell;
-import javafx.scene.control.TreeItem;
-import javafx.scene.control.TreeView;
 import javafx.scene.control.cell.TextFieldTableCell;
 import javafx.scene.input.TransferMode;
 import javafx.stage.FileChooser;
@@ -64,6 +61,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -108,7 +106,9 @@ public class BookingsController {
     @FXML private Button transferButton;
     @FXML private Button importButton;
     @FXML private Button datevButton;
-    @FXML private TreeView<Object> accountTree;
+    @FXML private TableView<AccountListEntry> accountList;
+    @FXML private TableColumn<AccountListEntry, String> accountNameColumn;
+    @FXML private TableColumn<AccountListEntry, BigDecimal> accountBalanceColumn;
 
     @FXML private Label accountTitle;
     @FXML private Label accountDetails;
@@ -221,27 +221,14 @@ public class BookingsController {
         });
 
         pendingTooltip = new Tooltip("Vorgemerkt: von der Bank noch nicht gebucht, wird nicht gespeichert.");
-        accountTree.setShowRoot(false);
-        accountTree.setCellFactory(t -> new TreeCell<>() {
-            @Override
-            protected void updateItem(Object item, boolean empty) {
-                super.updateItem(item, empty);
-                getStyleClass().remove("tree-access");
-                if (empty || item == null) {
-                    setText(null);
-                } else if (item instanceof BankAccess access) {
-                    setText(access.getName());
-                    getStyleClass().add("tree-access");
-                } else if (item instanceof AccountView account) {
-                    setText(account.displayName() + (account.balance() == null ? ""
-                            : "   " + Amounts.format(account.balance(), account.currency())));
-                }
-            }
-        });
-        accountTree.getSelectionModel().selectedItemProperty().addListener((obs, old, item) -> {
-            if (item != null && item.getValue() instanceof AccountView account
-                    && (current == null || current.id() != account.id())) {
-                load(account.id());
+        // Kontenliste: Bank-Zugang als Gruppenkopf über beiden Spalten (AccountListRow), darunter seine Konten
+        accountList.setRowFactory(t -> new AccountListRow());
+        accountNameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().label()));
+        accountBalanceColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().balance()));
+        accountBalanceColumn.setCellFactory(c -> new AmountCell<>(AccountListEntry::currency));
+        accountList.getSelectionModel().selectedItemProperty().addListener((obs, old, item) -> {
+            if (item != null && !item.isAccess() && (current == null || current.id() != item.account().id())) {
+                load(item.account().id());
             }
         });
 
@@ -366,32 +353,30 @@ public class BookingsController {
 
     // ---- Öffentliche Steuerung (MainController) -------------------------------------------
 
-    /** Zeigt die Umsätze eines Kontos und wählt es im Baum aus. */
+    /** Zeigt die Umsätze eines Kontos und wählt es in der Kontenliste aus. */
     void showAccount(long accountId) {
         reloadTree();
         load(accountId);
-        selectInTree(accountId);
+        selectInList(accountId);
     }
 
-    /** Lädt Zugänge und Konten im Baum neu und behält das gewählte Konto bei. */
+    /** Lädt Zugänge und Konten der Kontenliste neu und behält das gewählte Konto bei. */
     void reloadTree() {
-        TreeItem<Object> root = new TreeItem<>();
+        List<AccountListEntry> entries = new ArrayList<>();
         for (BankAccess access : accessService.findAll()) {
-            TreeItem<Object> accessItem = new TreeItem<>(access);
-            accessItem.setExpanded(true);
+            entries.add(AccountListEntry.of(access));
             for (AccountView account : accountService.accounts(access.getId())) {
                 if (account.isDepot()) {
                     continue; // Depots haben keine Geldumsätze, sie stehen im Bereich "Depot"
                 }
-                accessItem.getChildren().add(new TreeItem<>(account));
+                entries.add(AccountListEntry.of(access, account));
             }
-            root.getChildren().add(accessItem);
         }
-        accountTree.setRoot(root);
+        accountList.getItems().setAll(entries);
         if (current != null) {
             if (accountService.account(current.id()).isPresent()) {
                 load(current.id());
-                selectInTree(current.id());
+                selectInList(current.id());
             } else {
                 showEmpty();
             }
@@ -583,29 +568,17 @@ public class BookingsController {
         applyFilter();
     }
 
-    private void selectInTree(long accountId) {
-        if (accountTree.getRoot() == null) {
-            return;
-        }
-        for (TreeItem<Object> accessItem : accountTree.getRoot().getChildren()) {
-            for (TreeItem<Object> accountItem : accessItem.getChildren()) {
-                if (accountItem.getValue() instanceof AccountView a && a.id() == accountId) {
-                    accountTree.getSelectionModel().select(accountItem);
-                    return;
-                }
-            }
-        }
+    private void selectInList(long accountId) {
+        accountList.getItems().stream().filter(e -> !e.isAccess() && e.account().id() == accountId).findFirst()
+                .ifPresent(e -> {
+                    accountList.getSelectionModel().select(e);
+                    accountList.scrollTo(e);
+                });
     }
 
     private Long selectedAccessId() {
-        TreeItem<Object> item = accountTree.getSelectionModel().getSelectedItem();
-        if (item == null) {
-            return null;
-        }
-        if (item.getValue() instanceof BankAccess access) {
-            return access.getId();
-        }
-        return item.getValue() instanceof AccountView account ? account.accessId() : null;
+        AccountListEntry item = accountList.getSelectionModel().getSelectedItem();
+        return item == null ? null : item.accessId();
     }
 
     private void applyFilter() {
