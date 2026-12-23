@@ -68,6 +68,11 @@ public final class FilterableBooking {
         return entry.getDisplayPurpose();
     }
 
+    /** Verwendungszweck von Hand bearbeitet: Filter lassen den aufbereiteten Text unverändert. */
+    public boolean purposeEdited() {
+        return entry.isPurposeEdited();
+    }
+
     /** Aufbereiteter Verwendungszweck und SEPA-Angaben, wie zuletzt gesetzt. */
     public SepaPurpose purposeDetails() {
         return new SepaPurpose(entry.getDisplayPurpose(), entry.getEndToEndRef(), entry.getCustomerRef(),

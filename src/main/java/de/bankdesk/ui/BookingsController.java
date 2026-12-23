@@ -281,7 +281,8 @@ public class BookingsController {
             row.setOnMouseClicked(e -> {
                 if (e.getClickCount() == 2 && !row.isEmpty()
                         && !inColumn(e.getPickResult().getIntersectedNode(), ledgerNumberColumn)) {
-                    dialogs.showBooking(window(), current, row.getItem());
+                    BookingRow shown = row.getItem();
+                    dialogs.showBooking(window(), current, shown).ifPresent(updated -> replace(shown, updated));
                 }
             });
             return row;
@@ -475,11 +476,7 @@ public class BookingsController {
     /** Speichert das eingegebene Sachkonto und ersetzt die Zeile; ungültige Eingaben werden gemeldet. */
     private void assignLedgerAccount(BookingRow row, String input) {
         try {
-            BookingRow updated = ledgerAccountService.assign(row.id(), input);
-            int index = bookings.indexOf(row);
-            if (index >= 0) {
-                bookings.set(index, updated);
-            }
+            replace(row, ledgerAccountService.assign(row.id(), input).withBalance(row.balance()));
         } catch (ValidationException e) {
             bookingTable.refresh();
             Alert alert = new Alert(Alert.AlertType.ERROR, e.getMessage(), ButtonType.OK);
@@ -487,6 +484,14 @@ public class BookingsController {
             alert.setTitle("BankDesk");
             alert.setHeaderText("Ungültige Kontonummer");
             alert.show();
+        }
+    }
+
+    /** Ersetzt eine Zeile nach dem Speichern (Saldo bleibt, er hängt nicht an Zweck oder Sachkonto). */
+    private void replace(BookingRow row, BookingRow updated) {
+        int index = bookings.indexOf(row);
+        if (index >= 0) {
+            bookings.set(index, updated);
         }
     }
 

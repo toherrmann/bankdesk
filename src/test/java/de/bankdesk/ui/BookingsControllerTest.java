@@ -345,6 +345,23 @@ class BookingsControllerTest {
     }
 
     @Test
+    void gespeicherteDetailsErsetzenDieZeileMitSaldo(FxRobot robot) {
+        BookingRow miete = row(2, "2026-11-03", "-950.00", "Hausverwaltung Schmidt", "Miete");
+        BookingRow saved = new BookingRow(2, miete.bookingDate(), miete.valueDate(), miete.amount(), "EUR",
+                miete.counterparty(), null, "Miete", null, null, "4210", "Miete", null, false,
+                new de.bankdesk.service.filter.SepaPurpose("Miete Wohnung 3", null, null, null, null, null, null));
+        when(dialogs.showBooking(any(), any(), any())).thenAnswer(inv -> Optional.of(saved.withBalance(
+                ((BookingRow) inv.getArgument(2)).balance())));
+
+        robot.doubleClickOn("Hausverwaltung Schmidt");
+
+        BookingRow shown = table(robot).getItems().stream().filter(r -> r.id() == 2L).findFirst().orElseThrow();
+        assertThat(shown.displayPurpose()).isEqualTo("Miete Wohnung 3");
+        assertThat(shown.ledgerAccountNumber()).isEqualTo("4210");
+        assertThat(shown.balance().amount()).isEqualByComparingTo("1750.00");
+    }
+
+    @Test
     void doppelklickInDerKontoSpalteStartetDieEingabeStattDerDetails(FxRobot robot) {
         TableView<BookingRow> table = table(robot);
         javafx.scene.Node cell = robot.lookup(".table-row-cell .table-cell").queryAll().stream()

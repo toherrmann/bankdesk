@@ -2,7 +2,11 @@ package de.bankdesk.ui;
 
 import de.bankdesk.domain.BookingSource;
 import de.bankdesk.service.AccountView;
+import de.bankdesk.service.BookingEditService;
 import de.bankdesk.service.BookingRow;
+import de.bankdesk.service.LedgerAccountService;
+import de.bankdesk.service.ValidationException;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
@@ -17,8 +21,15 @@ import org.testfx.framework.junit5.Start;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /** Testdaten sind erfunden. */
 @ExtendWith(ApplicationExtension.class)
@@ -27,12 +38,20 @@ class BookingDetailsDialogControllerTest {
     private static final AccountView GIRO = new AccountView(7L, 1L, "Testbank", "Girokonto", "Girokonto",
             "DE40123456780000123456", null, "EUR", null, new BigDecimal("2246.50"), null, null, null, null);
 
+    private final BookingEditService editService = mock(BookingEditService.class);
+    private final LedgerAccountService ledgerAccounts = mock(LedgerAccountService.class);
     private BookingDetailsDialogController controller;
 
     @Start
     void start(Stage stage) {
-        controller = FxTestSupport.show(stage, "/fxml/booking-details-dialog.fxml", new BookingDetailsDialogController());
+        when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
+        when(ledgerAccounts.ledgerAccountName(1L, "4210")).thenReturn(Optional.of("Miete"));
+        controller = FxTestSupport.show(stage, "/fxml/booking-details-dialog.fxml",
+                new BookingDetailsDialogController(editService, ledgerAccounts));
     }
+
+    private static final AccountView GIRO_SKR03 = new AccountView(7L, 1L, "Testbank", "Girokonto", "Girokonto",
+            "DE40123456780000123456", null, "EUR", null, new BigDecimal("2246.50"), null, null, 1L, "SKR03", null);
 
     private String text(FxRobot robot, String id) {
         return robot.lookup(id).queryAs(TextField.class).getText();
@@ -59,7 +78,7 @@ class BookingDetailsDialogControllerTest {
                 .isEqualTo("Miete 12/2026\nWohnung 3. OG");
         assertThat(text(robot, "#categoryField")).isEqualTo("Wohnen");
         assertThat(text(robot, "#bankReferenceField")).isEqualTo("REF-4711");
-        assertThat(text(robot, "#ledgerAccountField")).isEqualTo("4210 – Miete");
+        assertThat(text(robot, "#ledgerAccountField")).isEqualTo("4210");
         assertThat(text(robot, "#sourceField")).isEqualTo("Bankabruf");
     }
 
@@ -74,7 +93,7 @@ class BookingDetailsDialogControllerTest {
         assertThat(text(robot, "#valueDateField")).isEqualTo("–");
         assertThat(text(robot, "#counterpartyField")).isEqualTo("–");
         assertThat(text(robot, "#counterpartyIbanField")).isEqualTo("–");
-        assertThat(robot.lookup("#purposeArea").queryAs(TextArea.class).getText()).isEqualTo("–");
+        assertThat(robot.lookup("#purposeArea").queryAs(TextArea.class).getText()).isBlank();
         assertThat(text(robot, "#bankReferenceField")).isEqualTo("–");
         assertThat(text(robot, "#ledgerAccountField")).isEqualTo("9999");
         assertThat(text(robot, "#sourceField")).isEqualTo("CSV-Import");
@@ -88,6 +107,48 @@ class BookingDetailsDialogControllerTest {
         robot.interact(() -> controller.init(null, row));
 
         assertThat(text(robot, "#sourceField")).isEqualTo("Bankabruf, vorgemerkt (nicht gespeichert)");
+        assertThat(robot.lookup("#purposeArea").queryAs(TextArea.class).isEditable()).isFalse();
+        assertThat(robot.lookup("#ledgerAccountField").queryAs(TextField.class).isEditable()).isFalse();
+        assertThat(robot.lookup("#saveButton").queryAs(Button.class).isVisible()).isFalse();
+        assertThat(robot.lookup("#closeButton").queryAs(Button.class).getText()).isEqualTo("Schließen");
+    }
+
+    @Test
+    void zweckUndSachkontoBearbeitenUndSpeichern(FxRobot robot) {
+        BookingRow row = new BookingRow(2L, LocalDate.of(2026, 12, 3), null, new BigDecimal("-950.00"), "EUR",
+                "Hausverwaltung Schmidt", null, "Miete 12/2026", null, null, null, null, BookingSource.BANK);
+        BookingRow updated = new BookingRow(2L, LocalDate.of(2026, 12, 3), null, new BigDecimal("-950.00"), "EUR",
+                "Hausverwaltung Schmidt", null, "Miete 12/2026", null, null, "4210", "Miete", BookingSource.BANK);
+        when(editService.update(2L, "Miete Dezember", "4210")).thenReturn(updated);
+        robot.interact(() -> controller.init(GIRO_SKR03, row));
+        assertThat(robot.lookup("#closeButton").queryAs(Button.class).getText()).isEqualTo("Abbrechen");
+
+        robot.interact(() -> {
+            robot.lookup("#purposeArea").queryAs(TextArea.class).setText("Miete Dezember");
+            robot.lookup("#ledgerAccountField").queryAs(TextField.class).setText("4210");
+        });
+        assertThat(robot.lookup("#ledgerNameLabel").queryAs(Label.class).getText()).isEqualTo("Miete");
+        robot.clickOn("#saveButton");
+
+        verify(editService).update(2L, "Miete Dezember", "4210");
+        assertThat(controller.getResult()).contains(updated);
+    }
+
+    @Test
+    void ungueltigesSachkontoZeigtFehlerUndBleibtOffen(FxRobot robot) {
+        BookingRow row = new BookingRow(2L, LocalDate.of(2026, 12, 3), null, new BigDecimal("-950.00"), "EUR",
+                "X", null, "Miete", null, null, null, null, BookingSource.BANK);
+        when(editService.update(eq(2L), any(), eq("42x"))).thenThrow(
+                new ValidationException(List.of("Ungültige Kontonummer „42x“.")));
+        robot.interact(() -> controller.init(GIRO_SKR03, row));
+
+        robot.interact(() -> robot.lookup("#ledgerAccountField").queryAs(TextField.class).setText("42x"));
+        robot.clickOn("#saveButton");
+
+        Label error = robot.lookup("#errorLabel").queryAs(Label.class);
+        assertThat(error.isVisible()).isTrue();
+        assertThat(error.getText()).contains("42x");
+        assertThat(controller.getResult()).isEmpty();
     }
 
     @Test

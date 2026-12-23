@@ -14,6 +14,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Nimmt die Demo-GIFs für Marketing auf: {@code ./gradlew demoGifs}, Ausgabe unter {@code build/demo}.
@@ -102,14 +103,15 @@ class DemoGifs {
         String[] tans = {"482915", "731046", "150372"};
         int tanIndex = 0;
         while (true) {
-            ui.await("Rückfrage", () -> List.of("PIN-Abfrage", "TAN-Abfrage", "Kontenrundruf")
-                    .contains(String.valueOf(ui.dialogTitle())));
+            // Titel mit Zugang, z. B. „TAN-Abfrage – Direktbank“ (TanTarget)
+            ui.await("Rückfrage", () -> Stream.of("PIN-Abfrage", "TAN-Abfrage", "Kontenrundruf")
+                    .anyMatch(String.valueOf(ui.dialogTitle())::startsWith));
             String title = ui.dialogTitle();
-            if (title.equals("Kontenrundruf")) {
+            if (title.startsWith("Kontenrundruf")) {
                 break;
             }
             rec.hold(1000);
-            if (title.equals("PIN-Abfrage")) {
+            if (title.startsWith("PIN-Abfrage")) {
                 ui.type(ui.inDialog("#pinField"), "123456");
                 rec.hold(500);
                 ui.click(ui.button("Verbinden"));
@@ -149,7 +151,7 @@ class DemoGifs {
                 && b.counterparty().startsWith("Hausverwaltung")));
         ui.awaitDialog("Umsatz");
         rec.hold(3500);
-        ui.click(ui.button("Schließen"));
+        ui.click(ui.button("Abbrechen"));
         ui.awaitNoDialog();
         rec.hold(1500);
         save("03-umsaetze");

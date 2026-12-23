@@ -6,7 +6,8 @@
 <?import javafx.scene.layout.*?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<!-- Details eines Umsatzes (nur Anzeige), geöffnet per Doppelklick in der Umsatztabelle. -->
+<!-- Details eines Umsatzes, geöffnet per Doppelklick in der Umsatztabelle; Verwendungszweck und Sachkonto
+     bearbeitbar (außer bei Vormerkungen). -->
 <BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
             fx:controller="de.bankdesk.ui.BookingDetailsDialogController"
             prefWidth="620">
@@ -55,7 +56,7 @@
                 <TextField fx:id="counterpartyIbanField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="4"/>
 
                 <Label text="Verwendungszweck" styleClass="field-label" GridPane.rowIndex="5" GridPane.valignment="TOP"/>
-                <TextArea fx:id="purposeArea" editable="false" wrapText="true" prefRowCount="3" styleClass="readonly"
+                <TextArea fx:id="purposeArea" wrapText="true" prefRowCount="3"
                           GridPane.columnIndex="1" GridPane.rowIndex="5"/>
             </GridPane>
 
@@ -81,18 +82,29 @@
                 <TextField fx:id="bankReferenceField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
 
                 <Label text="Sachkonto" styleClass="field-label" GridPane.rowIndex="2"/>
-                <TextField fx:id="ledgerAccountField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+                <HBox spacing="10" alignment="CENTER_LEFT" GridPane.columnIndex="1" GridPane.rowIndex="2">
+                    <!-- Sachkonten sind meist vierstellig (SKR03/SKR04); länger geht trotzdem (bis 10 Ziffern) -->
+                    <TextField fx:id="ledgerAccountField" prefColumnCount="4" promptText="4210" minWidth="-Infinity"/>
+                    <Label fx:id="ledgerNameLabel" styleClass="muted" wrapText="true" minHeight="-Infinity"
+                           maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+                </HBox>
 
                 <Label text="Quelle" styleClass="field-label" GridPane.rowIndex="3"/>
                 <TextField fx:id="sourceField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
             </GridPane>
+
+            <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"
+                   visible="false" managed="false"/>
         </VBox>
     </center>
 
     <bottom>
         <HBox styleClass="dialog-buttons">
-            <Button fx:id="closeButton" text="Schließen" defaultButton="true" cancelButton="true" styleClass="primary" onAction="#onClose">
-                <graphic><FontIcon iconLiteral="fas-check"/></graphic>
+            <Button fx:id="saveButton" text="Speichern" styleClass="primary" minWidth="-Infinity" onAction="#onSave">
+                <graphic><FontIcon iconLiteral="fas-save"/></graphic>
+            </Button>
+            <Button fx:id="closeButton" text="Schließen" cancelButton="true" minWidth="-Infinity" onAction="#onClose">
+                <graphic><FontIcon iconLiteral="fas-times"/></graphic>
             </Button>
         </HBox>
     </bottom>
