@@ -128,12 +128,14 @@ class LedgerAccountServiceTest {
     }
 
     @Test
-    void suchtextNurAusBuchstabenMitMindestensDrei() {
+    void suchtextNurAusBuchstabenMitMindestensZwei() {
         assertThat(LedgerAccountService.isSearchText("mie")).isTrue();
         assertThat(LedgerAccountService.isSearchText(" Kfz-Ver ")).isTrue();
         assertThat(LedgerAccountService.isSearchText("Büro Miete")).isTrue();
-        assertThat(LedgerAccountService.isSearchText("mi")).isFalse();
-        assertThat(LedgerAccountService.isSearchText("m i e")).isTrue();
+        assertThat(LedgerAccountService.isSearchText("mi")).isTrue();
+        assertThat(LedgerAccountService.isSearchText("m")).isFalse();
+        assertThat(LedgerAccountService.isSearchText("m -")).isFalse();
+        assertThat(LedgerAccountService.isSearchText("m i")).isTrue();
         assertThat(LedgerAccountService.isSearchText("4mie")).isFalse();
         assertThat(LedgerAccountService.isSearchText("4210")).isFalse();
         assertThat(LedgerAccountService.isSearchText("mie%")).isFalse();
@@ -146,7 +148,8 @@ class LedgerAccountServiceTest {
 
         assertThat(service.search(skr03, "MIE"))
                 .containsExactly(new LedgerAccountSuggestion("4210", "Miete", null));
-        assertThat(service.search(skr03, "mi")).isEmpty();
+        assertThat(service.search(skr03, "mi")).extracting(LedgerAccountSuggestion::number).containsExactly("4210");
+        assertThat(service.search(skr03, "m")).isEmpty();
         assertThat(service.search(skr03, "42mie")).isEmpty();
         assertThat(service.search(skr03, "Grundstück")).isEmpty();
     }

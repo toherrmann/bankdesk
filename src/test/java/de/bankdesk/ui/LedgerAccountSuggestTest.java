@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Vorschlagsliste für Sachkonten: erscheint nur bei Buchstaben (mindestens drei) und Treffern. */
+/** Vorschlagsliste für Sachkonten: erscheint nur bei Buchstaben (mindestens zwei) und Treffern. */
 @ExtendWith(ApplicationExtension.class)
 class LedgerAccountSuggestTest {
 
@@ -61,17 +61,19 @@ class LedgerAccountSuggestTest {
     }
 
     @Test
-    void erscheintErstAbDreiBuchstabenOhneZiffern(FxRobot robot) {
-        type(robot, "mi");
+    void erscheintErstAbZweiBuchstabenOhneZiffern(FxRobot robot) {
+        type(robot, "m");
         assertThat(LedgerAccountSuggest.isShowing(field)).isFalse();
         type(robot, "4mie");
         assertThat(LedgerAccountSuggest.isShowing(field)).isFalse();
         assertThat(searched).isEmpty();
 
+        type(robot, "mi");
+        assertThat(searched).containsExactly("mi");
         type(robot, "mie");
         assertThat(LedgerAccountSuggest.isShowing(field)).isTrue();
         assertThat(LedgerAccountSuggest.listOf(field).getItems()).isEqualTo(MIETE);
-        assertThat(searched).containsExactly("mie");
+        assertThat(searched).containsExactly("mi", "mie");
 
         type(robot, "mie1");
         assertThat(LedgerAccountSuggest.isShowing(field)).isFalse();

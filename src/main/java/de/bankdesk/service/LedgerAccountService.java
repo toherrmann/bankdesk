@@ -24,7 +24,7 @@ public class LedgerAccountService {
     /** Suchtext: Buchstaben, dazu Leerzeichen, Bindestrich, Punkt und Schrägstrich, keine Ziffern. */
     private static final Pattern SEARCH_TEXT = Pattern.compile("[\\p{L} .\\-/]+");
     private static final Pattern WORDS = Pattern.compile("\\s+");
-    private static final int MIN_SEARCH_LETTERS = 3;
+    private static final int MIN_SEARCH_LETTERS = 2;
     /** Höchstzahl der Treffer in der Vorschlagsliste. */
     public static final int MAX_SUGGESTIONS = 15;
 
@@ -93,7 +93,7 @@ public class LedgerAccountService {
 
     /**
      * Ob die Eingabe ein Suchtext für die Suche nach Bezeichnung ist: keine Ziffern, nur Buchstaben (dazu
-     * Leerzeichen, Bindestrich, Punkt, Schrägstrich) und mindestens drei Buchstaben.
+     * Leerzeichen, Bindestrich, Punkt, Schrägstrich) und mindestens zwei Buchstaben.
      */
     public static boolean isSearchText(String input) {
         if (input == null || !SEARCH_TEXT.matcher(input).matches()) {

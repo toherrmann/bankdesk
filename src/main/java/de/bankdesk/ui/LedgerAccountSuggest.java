@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * Vorschlagsliste für die Eingabe eines Sachkontos: Tippt der Benutzer statt einer Nummer mindestens drei
+ * Vorschlagsliste für die Eingabe eines Sachkontos: Tippt der Benutzer statt einer Nummer mindestens zwei
  * Buchstaben ({@link LedgerAccountService#isSearchText}), erscheint unter dem Feld eine Liste der Sachkonten,
  * deren Bezeichnung passt (ohne Treffer keine). Pfeil ab/auf wählt, Enter oder Klick setzt die Nummer ins Feld, Escape schließt die
  * Liste. Solange sie offen ist, gehen diese Tasten nicht an das Feld weiter: Enter committet keine Tabellenzelle
