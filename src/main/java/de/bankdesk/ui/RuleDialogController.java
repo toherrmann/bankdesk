@@ -74,6 +74,11 @@ public class RuleDialogController {
         // Bezeichnung des Sachkontos schon während der Eingabe und nach Wechsel des Bankkontos (anderer Plan)
         ledgerField.textProperty().addListener((o, old, text) -> showLedgerAccountName());
         accountBox.valueProperty().addListener((o, old, choice) -> showLedgerAccountName());
+        // Buchstaben statt Nummer: Vorschlagsliste, ohne Bankkonto aus allen Plänen
+        LedgerAccountSuggest.attach(ledgerField, text -> {
+            AccountChoice choice = accountBox.getValue();
+            return ledgerAccounts.search(choice == null ? null : choice.chartId(), text);
+        });
     }
 
     private void showLedgerAccountName() {

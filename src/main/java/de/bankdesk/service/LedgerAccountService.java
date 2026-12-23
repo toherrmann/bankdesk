@@ -8,7 +8,9 @@ import de.bankdesk.repo.LedgerAccountRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -19,6 +21,12 @@ import java.util.stream.Collectors;
 public class LedgerAccountService {
 
     private static final Pattern NUMBER = Pattern.compile("\\d{1,10}");
+    /** Suchtext: Buchstaben, dazu Leerzeichen, Bindestrich, Punkt und Schrägstrich, keine Ziffern. */
+    private static final Pattern SEARCH_TEXT = Pattern.compile("[\\p{L} .\\-/]+");
+    private static final Pattern WORDS = Pattern.compile("\\s+");
+    private static final int MIN_SEARCH_LETTERS = 3;
+    /** Höchstzahl der Treffer in der Vorschlagsliste. */
+    public static final int MAX_SUGGESTIONS = 15;
 
     private final BookingRepository bookings;
     private final LedgerAccountRepository ledgerAccounts;
@@ -81,5 +89,47 @@ public class LedgerAccountService {
                 .map(l -> l.getName() + " (" + l.getChartOfAccounts().getName() + ")")
                 .collect(Collectors.joining(" · "));
         return names.isEmpty() ? Optional.empty() : Optional.of(names);
+    }
+
+    /**
+     * Ob die Eingabe ein Suchtext für die Suche nach Bezeichnung ist: keine Ziffern, nur Buchstaben (dazu
+     * Leerzeichen, Bindestrich, Punkt, Schrägstrich) und mindestens drei Buchstaben.
+     */
+    public static boolean isSearchText(String input) {
+        if (input == null || !SEARCH_TEXT.matcher(input).matches()) {
+            return false;
+        }
+        return input.codePoints().filter(Character::isLetter).count() >= MIN_SEARCH_LETTERS;
+    }
+
+    /**
+     * Sachkonten, deren Bezeichnung alle Wörter der Eingabe enthält (ohne Groß-/Kleinschreibung), für die
+     * Vorschlagsliste bei der Eingabe. Mit Kontenplan nur aus diesem Plan, ohne aus allen Plänen (dann mit dem
+     * Namen des Plans). Bezeichnungen,
+     * die mit dem ersten Wort beginnen, kommen zuerst, sonst nach Nummer; höchstens {@link #MAX_SUGGESTIONS}.
+     *
+     * @return leer, wenn die Eingabe kein {@linkplain #isSearchText Suchtext} ist
+     */
+    @Transactional(readOnly = true)
+    public List<LedgerAccountSuggestion> search(Long chartId, String input) {
+        if (!isSearchText(input)) {
+            return List.of();
+        }
+        List<String> words = WORDS.splitAsStream(lower(input.strip())).filter(w -> !w.isEmpty()).toList();
+        List<LedgerAccount> candidates = chartId != null
+                ? ledgerAccounts.findByChartOfAccountsIdOrderByNumberAsc(chartId)
+                : ledgerAccounts.findAllByOrderByNumberAscChartOfAccountsNameAsc();
+        String first = words.getFirst();
+        return candidates.stream()
+                .filter(l -> words.stream().allMatch(lower(l.getName())::contains))
+                .sorted(Comparator.comparing((LedgerAccount l) -> !lower(l.getName()).startsWith(first)))
+                .limit(MAX_SUGGESTIONS)
+                .map(l -> new LedgerAccountSuggestion(l.getNumber(), l.getName(),
+                        chartId == null ? l.getChartOfAccounts().getName() : null))
+                .toList();
+    }
+
+    private static String lower(String text) {
+        return text.toLowerCase(Locale.GERMAN);
     }
 }

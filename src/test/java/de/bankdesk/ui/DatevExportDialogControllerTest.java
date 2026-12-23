@@ -4,6 +4,7 @@ import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BookingFilter;
 import de.bankdesk.service.BookingFilter.Direction;
 import de.bankdesk.service.LedgerAccountService;
+import de.bankdesk.service.LedgerAccountSuggestion;
 import de.bankdesk.service.datev.DatevExportDefaults;
 import de.bankdesk.service.datev.DatevExportForm;
 import de.bankdesk.service.datev.DatevExportPreview;
@@ -12,6 +13,7 @@ import de.bankdesk.service.datev.DatevExportService;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -131,5 +133,19 @@ class DatevExportDialogControllerTest {
 
         verify(service, never()).export(any());
         assertThat(controller.getResult()).isEmpty();
+    }
+
+    @Test
+    void sachkontoDesBankkontosPerBezeichnung(FxRobot robot) {
+        when(ledgerAccounts.search(5L, "Bank")).thenReturn(List.of(new LedgerAccountSuggestion("1800", "Bank", null)));
+        TextField ledger = robot.lookup("#ledgerField").queryAs(TextField.class);
+        robot.interact(ledger::requestFocus);
+
+        robot.interact(() -> ledger.setText("Bank"));
+        assertThat(LedgerAccountSuggest.isShowing(ledger)).isTrue();
+        FxTestSupport.key(robot, ledger, KeyCode.ENTER);
+
+        assertThat(ledger.getText()).isEqualTo("1800");
+        assertThat(label(robot, "#ledgerLabel").getText()).isEqualTo("Sachkonto des Bankkontos: Bank");
     }
 }

@@ -6,6 +6,8 @@ import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BankAccessService;
 import de.bankdesk.service.ChartOfAccountsService;
 import de.bankdesk.service.ChartOfAccountsView;
+import de.bankdesk.service.LedgerAccountService;
+import de.bankdesk.service.LedgerAccountSuggestion;
 import de.bankdesk.ui.AccountsController.ChartChoice;
 import de.bankdesk.ui.AccountsController.AccessChoice;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
@@ -15,7 +17,9 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TablePosition;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
 import javafx.scene.input.Clipboard;
+import javafx.scene.input.KeyCode;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
@@ -53,6 +57,7 @@ class AccountsControllerTest {
     private final BankAccessService accessService = mock(BankAccessService.class);
     private final AccountService accountService = mock(AccountService.class);
     private final ChartOfAccountsService chartService = mock(ChartOfAccountsService.class);
+    private final LedgerAccountService ledgerAccountService = mock(LedgerAccountService.class);
     private final BankActions actions = mock(BankActions.class);
     private final StatusInfo statusInfo = new StatusInfo();
     private final ReadOnlyBooleanWrapper running = new ReadOnlyBooleanWrapper(false);
@@ -91,7 +96,8 @@ class AccountsControllerTest {
         when(chartService.charts()).thenReturn(List.of(new ChartOfAccountsView(5L, "SKR03", 2)));
 
         controller = FxTestSupport.show(stage, "/fxml/accounts.fxml",
-                new AccountsController(accessService, accountService, chartService, actions, statusInfo));
+                new AccountsController(accessService, accountService, chartService, ledgerAccountService, actions,
+                        statusInfo));
         controller.setOnOpenAccount(openedAccounts::add);
         controller.setOnDataChanged(dataChanged::incrementAndGet);
     }
@@ -374,6 +380,33 @@ class AccountsControllerTest {
         robot.interact(() -> column.getOnEditCommit().handle(new TableColumn.CellEditEvent<>(table(robot),
                 new TablePosition<>(table(robot), 0, column), TableColumn.editCommitEvent(), "1810")));
         verify(chartService).assignLedgerAccount(7L, "1810");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void sachkontoPerBezeichnungSuchenEscapeLaesstDieEingabeOffen(FxRobot robot) {
+        when(ledgerAccountService.search(null, "Bank")).thenReturn(
+                List.of(new LedgerAccountSuggestion("1800", "Bank", null)));
+        TableColumn<AccountView, String> column = (TableColumn<AccountView, String>) table(robot).getColumns()
+                .stream().filter(c -> "Sachkonto".equals(c.getText())).findFirst().orElseThrow();
+        robot.interact(() -> table(robot).edit(0, column));
+        WaitForAsyncUtils.waitForFxEvents();
+        TextField editor = robot.lookup(".table-cell .text-field").queryAs(TextField.class);
+
+        robot.interact(() -> editor.setText("Bank"));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(LedgerAccountSuggest.isShowing(editor)).isTrue();
+        FxTestSupport.key(robot, editor, KeyCode.ESCAPE);
+        assertThat(LedgerAccountSuggest.isShowing(editor)).isFalse();
+        assertThat(table(robot).getEditingCell()).isNotNull();
+
+        robot.interact(() -> editor.setText("Ban"));
+        robot.interact(() -> editor.setText("Bank"));
+        WaitForAsyncUtils.waitForFxEvents();
+        FxTestSupport.key(robot, editor, KeyCode.ENTER);
+        assertThat(editor.getText()).isEqualTo("1800");
+        FxTestSupport.key(robot, editor, KeyCode.ENTER);
+        verify(chartService).assignLedgerAccount(7L, "1800");
     }
 
     @Test

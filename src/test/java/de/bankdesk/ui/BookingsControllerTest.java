@@ -254,6 +254,39 @@ class BookingsControllerTest {
     }
 
     @Test
+    void buchstabenZeigenVorschlaegeEnterWaehltDannSpeichert(FxRobot robot) {
+        when(ledgerAccountService.ledgerAccountName(org.mockito.ArgumentMatchers.anyLong(), anyString()))
+                .thenReturn(Optional.empty());
+        when(ledgerAccountService.search(5L, "Miete")).thenReturn(
+                List.of(new de.bankdesk.service.LedgerAccountSuggestion("4210", "Miete", null)));
+        TableView<BookingRow> table = table(robot);
+        @SuppressWarnings("unchecked")
+        TableColumn<BookingRow, String> number = (TableColumn<BookingRow, String>) table.getColumns().get(5);
+        BookingRow row = table.getItems().get(1);
+        long id = row.id();
+        when(ledgerAccountService.assign(id, "4210")).thenReturn(row);
+        robot.interact(() -> table.edit(1, number));
+        WaitForAsyncUtils.waitForFxEvents();
+        TextField editor = robot.lookup(".table-cell .text-field").queryAs(TextField.class);
+
+        robot.interact(() -> editor.setText("Miete"));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(LedgerAccountSuggest.isShowing(editor)).isTrue();
+
+        enter(robot, editor);
+        assertThat(editor.getText()).isEqualTo("4210");
+        assertThat(table.getEditingCell()).isNotNull();
+        verify(ledgerAccountService, org.mockito.Mockito.never()).assign(anyLong(), anyString());
+
+        enter(robot, editor);
+        verify(ledgerAccountService).assign(id, "4210");
+    }
+
+    private static void enter(FxRobot robot, TextField editor) {
+        FxTestSupport.key(robot, editor, javafx.scene.input.KeyCode.ENTER);
+    }
+
+    @Test
     void zeigtDenSaldoJeUmsatzMitHerkunftUndLuecke(FxRobot robot) {
         TableView<BookingRow> table = table(robot);
         TableColumn<BookingRow, ?> column = table.getColumns().get(4);

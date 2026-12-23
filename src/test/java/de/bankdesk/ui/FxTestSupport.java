@@ -1,10 +1,16 @@
 package de.bankdesk.ui;
 
+import javafx.event.Event;
 import javafx.fxml.FXMLLoader;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
 import lombok.experimental.UtilityClass;
+import org.testfx.api.FxRobot;
+import org.testfx.util.WaitForAsyncUtils;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -26,5 +32,14 @@ class FxTestSupport {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** Drückt eine Taste auf einem Knoten (Drücken und Loslassen, durch Filter und Handler des Knotens). */
+    static void key(FxRobot robot, Node target, KeyCode code) {
+        robot.interact(() -> {
+            Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
+            Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_RELEASED, "", "", code, false, false, false, false));
+        });
+        WaitForAsyncUtils.waitForFxEvents();
     }
 }
