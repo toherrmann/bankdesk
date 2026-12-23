@@ -14,6 +14,7 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import static de.bankdesk.TestData.IBAN_GIRO;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -187,5 +188,24 @@ class LedgerAccountServiceTest {
 
         assertThat(service.search(plan.getId(), "aufwand")).hasSize(LedgerAccountService.MAX_SUGGESTIONS)
                 .first().extracting(LedgerAccountSuggestion::number).isEqualTo("1010");
+    }
+
+    @Test
+    void sachkontenLoeschenEntferntNurDieZuordnung() {
+        service.assign(booking.getId(), "4210");
+        BookingEntry ohne = em.persist(TestData.booking(em.find(Account.class, giro.getId()),
+                LocalDate.of(2026, 11, 4), "-5.00", "b"));
+        em.flush();
+        em.clear();
+
+        int cleared = service.clearLedgerAccounts(List.of(booking.getId(), ohne.getId(), 0L));
+
+        assertThat(cleared).isEqualTo(1);
+        em.flush();
+        em.clear();
+        BookingEntry saved = em.find(BookingEntry.class, booking.getId());
+        assertThat(saved.getLedgerAccountNumber()).isNull();
+        assertThat(saved.getFingerprint()).isEqualTo("a");
+        assertThat(saved.getPurpose()).isEqualTo("Testkauf");
     }
 }

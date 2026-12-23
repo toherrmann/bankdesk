@@ -40,6 +40,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TableRow;
 import org.kordamp.ikonli.javafx.FontIcon;
 import javafx.scene.control.MenuItem;
@@ -144,11 +145,50 @@ public class BookingsController {
         this.statusInfo = statusInfo;
     }
 
-    /** Kontextmenü eines gebuchten Umsatzes. */
+    /**
+     * Kontextmenü eines gebuchten Umsatzes. Es gilt für die markierten Umsätze (Rechtsklick auf eine nicht markierte
+     * Zeile markiert nur diese): „Regel aus Umsatz erstellen“ nur bei genau einem, „Sachkonten löschen“ für alle
+     * markierten mit Sachkonto.
+     */
     private ContextMenu bookingMenu(TableRow<BookingRow> row) {
         MenuItem createRule = new MenuItem("Regel aus Umsatz erstellen …", new FontIcon("fas-magic"));
         createRule.setOnAction(e -> createRuleFrom(row.getItem()));
-        return new ContextMenu(createRule);
+        MenuItem clearLedger = new MenuItem("Sachkonten löschen", new FontIcon("fas-eraser"));
+        clearLedger.setOnAction(e -> clearLedgerAccounts(selectedBookings()));
+        ContextMenu menu = new ContextMenu(createRule, clearLedger);
+        menu.setOnShowing(e -> {
+            List<BookingRow> selected = selectedBookings();
+            createRule.setDisable(selected.size() != 1);
+            long withLedger = selected.stream().filter(b -> b.ledgerAccountNumber() != null).count();
+            clearLedger.setText(withLedger > 1 ? "Sachkonten löschen (" + withLedger + " Umsätze)"
+                    : "Sachkonto löschen");
+            clearLedger.setDisable(withLedger == 0);
+        });
+        return menu;
+    }
+
+    /** Markierte, gespeicherte Umsätze (ohne Vormerkungen). */
+    private List<BookingRow> selectedBookings() {
+        return bookingTable.getSelectionModel().getSelectedItems().stream()
+                .filter(b -> b != null && !b.pending()).toList();
+    }
+
+    /** „Sachkonten löschen“: entfernt nach Rückfrage die Sachkonten der Umsätze (nur die Zuordnung). */
+    void clearLedgerAccounts(List<BookingRow> selected) {
+        List<BookingRow> withLedger = selected.stream()
+                .filter(b -> !b.pending() && b.ledgerAccountNumber() != null).toList();
+        if (withLedger.isEmpty()) {
+            return;
+        }
+        String what = withLedger.size() == 1 ? "1 Umsatz" : withLedger.size() + " Umsätzen";
+        if (!dialogs.confirm(window(), "Sachkonten löschen", "Sachkonten entfernen?",
+                "Die Zuordnung zum Sachkonto wird bei " + what + " entfernt. Die Umsätze selbst bleiben.")) {
+            return;
+        }
+        int cleared = ledgerAccountService.clearLedgerAccounts(withLedger.stream().map(BookingRow::id).toList());
+        withLedger.forEach(b -> replace(b, b.withoutLedgerAccount()));
+        statusInfo.show("Sachkonten gelöscht", cleared == 1 ? "1 Umsatz hat kein Sachkonto mehr."
+                : cleared + " Umsätze haben kein Sachkonto mehr.");
     }
 
     /** „Regel aus Umsatz erstellen“: Regel-Dialog mit Bankkonto und Suchwert des Umsatzes vorbelegt. */
@@ -287,6 +327,9 @@ public class BookingsController {
             });
             return row;
         });
+
+        // Mehrere Umsätze markierbar (Strg/Umschalt), z. B. für „Sachkonten löschen“ im Kontextmenü.
+        bookingTable.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
 
         // Nur die Sachkonto-Spalte ist editierbar.
         bookingTable.setEditable(true);

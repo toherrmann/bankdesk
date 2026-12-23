@@ -58,6 +58,12 @@ public record BookingRow(long id, LocalDate bookingDate, LocalDate valueDate, Bi
                 bankReference, ledgerAccountNumber, ledgerAccountName, source, false, null);
     }
 
+    /** Ohne Sachkonto (nach „Sachkonten löschen“). */
+    public BookingRow withoutLedgerAccount() {
+        return new BookingRow(id, bookingDate, valueDate, amount, currency, counterparty, counterpartyIban, purpose,
+                category, bankReference, null, null, source, pending, purposeDetails, balance);
+    }
+
     /** Verwendungszweck für die Anzeige: aufbereitet, sonst das Original. */
     public String displayPurpose() {
         return purposeDetails == null ? purpose : purposeDetails.text();

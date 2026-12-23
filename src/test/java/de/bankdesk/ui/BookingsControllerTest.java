@@ -295,14 +295,81 @@ class BookingsControllerTest {
         javafx.scene.control.TableRow<?> row = robot.lookup(".table-row-cell").queryAllAs(javafx.scene.control.TableRow.class)
                 .stream().filter(r -> r.getItem() == miete).findFirst().orElseThrow();
 
+        robot.interact(() -> table.getSelectionModel().select(miete));
         assertThat(row.getContextMenu().getItems()).extracting(javafx.scene.control.MenuItem::getText)
-                .containsExactly("Regel aus Umsatz erstellen …");
+                .containsExactly("Regel aus Umsatz erstellen …", "Sachkonten löschen");
         robot.interact(() -> row.getContextMenu().getItems().getFirst().fire());
 
         verify(dialogs).newRule(any(), eq(List.of(GIRO)), eq(new de.bankdesk.service.LedgerRuleForm(null, 7L,
                 de.bankdesk.domain.RuleField.COUNTERPARTY, de.bankdesk.domain.RuleOperator.CONTAINS,
                 "Hausverwaltung Schmidt", de.bankdesk.domain.RuleDirection.ANY, null, true)));
         assertThat(statusInfo.getMessage().text()).contains("Regel anwenden");
+    }
+
+    /** Zeigt Umsätze mit Sachkonten an (1 und 3 mit, 2 ohne) und liefert die Zeile des Umsatzes. */
+    private javafx.scene.control.TableRow<?> withLedgerAccounts(FxRobot robot, long rowId) {
+        when(bookingQueryService.bookings(7L)).thenReturn(List.of(
+                ledger(row(3, "2026-11-10", "-3.50", "Café Bohne", "Kartenzahlung"), "4650"),
+                row(2, "2026-11-03", "-950.00", "Hausverwaltung Schmidt", "Miete"),
+                ledger(row(1, "2026-11-01", "3200.00", "Arbeitgeber GmbH", "Gehalt"), "8400")));
+        robot.interact(() -> controller.showAccount(7L));
+        return robot.lookup(".table-row-cell").queryAllAs(javafx.scene.control.TableRow.class).stream()
+                .filter(r -> r.getItem() != null && ((BookingRow) r.getItem()).id() == rowId).findFirst().orElseThrow();
+    }
+
+    private static BookingRow ledger(BookingRow row, String number) {
+        return new BookingRow(row.id(), row.bookingDate(), row.valueDate(), row.amount(), row.currency(),
+                row.counterparty(), null, row.purpose(), null, null, number, "Konto " + number, null);
+    }
+
+    private static void showing(javafx.scene.control.ContextMenu menu) {
+        menu.getOnShowing().handle(null);
+    }
+
+    @Test
+    void mehrereMarkiertSachkontenLoeschenNachRueckfrage(FxRobot robot) {
+        javafx.scene.control.TableRow<?> row = withLedgerAccounts(robot, 3L);
+        TableView<BookingRow> table = table(robot);
+        assertThat(table.getSelectionModel().getSelectionMode()).isEqualTo(javafx.scene.control.SelectionMode.MULTIPLE);
+        robot.interact(() -> table.getSelectionModel().selectAll());
+        when(dialogs.confirm(any(), any(), any(), any())).thenReturn(true);
+        when(ledgerAccountService.clearLedgerAccounts(any())).thenReturn(2);
+
+        javafx.scene.control.ContextMenu menu = row.getContextMenu();
+        robot.interact(() -> showing(menu));
+        assertThat(menu.getItems().get(0).isDisable()).as("Regel nur bei einem Umsatz").isTrue();
+        assertThat(menu.getItems().get(1).getText()).isEqualTo("Sachkonten löschen (2 Umsätze)");
+        assertThat(menu.getItems().get(1).isDisable()).isFalse();
+        robot.interact(() -> menu.getItems().get(1).fire());
+
+        verify(dialogs).confirm(any(), eq("Sachkonten löschen"), any(), org.mockito.ArgumentMatchers.contains("2 Umsätzen"));
+        verify(ledgerAccountService).clearLedgerAccounts(List.of(3L, 1L));
+        assertThat(table.getItems()).allMatch(b -> b.ledgerAccountNumber() == null);
+        assertThat(statusInfo.getMessage().text()).contains("2 Umsätze");
+    }
+
+    @Test
+    void sachkontenLoeschenAbgebrochenAendertNichts(FxRobot robot) {
+        withLedgerAccounts(robot, 3L);
+        TableView<BookingRow> table = table(robot);
+        when(dialogs.confirm(any(), any(), any(), any())).thenReturn(false);
+
+        robot.interact(() -> controller.clearLedgerAccounts(table.getItems()));
+
+        verify(ledgerAccountService, never()).clearLedgerAccounts(any());
+        assertThat(table.getItems()).filteredOn(b -> b.ledgerAccountNumber() != null).hasSize(2);
+    }
+
+    @Test
+    void ohneSachkontoInDerAuswahlIstLoeschenGesperrt(FxRobot robot) {
+        javafx.scene.control.TableRow<?> row = withLedgerAccounts(robot, 2L);
+        TableView<BookingRow> table = table(robot);
+        robot.interact(() -> table.getSelectionModel().clearAndSelect(table.getItems().indexOf(row.getItem())));
+
+        robot.interact(() -> showing(row.getContextMenu()));
+
+        assertThat(row.getContextMenu().getItems().get(0).isDisable()).isFalse();
+        assertThat(row.getContextMenu().getItems().get(1).isDisable()).isTrue();
     }
 
     @Test
