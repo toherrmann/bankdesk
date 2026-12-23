@@ -62,6 +62,12 @@ public class BookingEntry {
      */
     @Column(length = 2000)
     private String displayPurpose;
+    /**
+     * {@link #displayPurpose} wurde von Hand bearbeitet (Detaildialog); der Import-Filter „Verwendungszweck
+     * aufbereiten“ lässt ihn und die SEPA-Angaben dann unverändert.
+     */
+    @Column(nullable = false)
+    private boolean purposeEdited;
     /** Ende-zu-Ende-Referenz ({@code EREF+}). */
     @Column(length = 140)
     private String endToEndRef;

@@ -105,14 +105,15 @@ public class DialogService {
         return controller.getTan();
     }
 
-    /** Zeigt die Details eines Umsatzes an (nur Anzeige). */
-    public void showBooking(Window owner, AccountView account, BookingRow booking) {
+    /** Details eines Umsatzes; Verwendungszweck und Sachkonto bearbeitbar. Ergebnis ist der gespeicherte Umsatz, leer = nichts gespeichert. */
+    public Optional<BookingRow> showBooking(Window owner, AccountView account, BookingRow booking) {
         FXMLLoader loader = loader("/fxml/booking-details-dialog.fxml");
         Parent root = load(loader);
         BookingDetailsDialogController controller = loader.getController();
         controller.init(account, booking);
 
         showAndWait(owner, root, "Umsatz");
+        return controller.getResult();
     }
 
     /** Zusammenfassung mit Fehlern (z. B. „Alle abrufen“) als Hinweisdialog; lange Texte werden nicht gekürzt. */

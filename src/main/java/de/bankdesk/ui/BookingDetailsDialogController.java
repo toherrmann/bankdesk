@@ -3,11 +3,15 @@ package de.bankdesk.ui;
 import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountView;
+import de.bankdesk.service.BookingEditService;
 import de.bankdesk.service.BookingRow;
+import de.bankdesk.service.LedgerAccountService;
+import de.bankdesk.service.ValidationException;
 import de.bankdesk.service.RunningBalance;
 import de.bankdesk.service.filter.SepaPurpose;
 import javafx.fxml.FXML;
 import javafx.geometry.VPos;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
@@ -19,8 +23,12 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.Optional;
 
-/** Controller für {@code fxml/booking-details-dialog.fxml}: zeigt alle Daten eines Umsatzes an. */
+/**
+ * Controller für {@code fxml/booking-details-dialog.fxml}: zeigt alle Daten eines Umsatzes an; Verwendungszweck
+ * (aufbereitet) und Sachkonto lassen sich bearbeiten und speichern (nicht bei Vormerkungen, die sind nicht gespeichert).
+ */
 @Component
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class BookingDetailsDialogController {
@@ -41,9 +49,27 @@ public class BookingDetailsDialogController {
     @FXML private TextField sourceField;
     @FXML private TextField balanceField;
     @FXML private TextField ledgerAccountField;
+    @FXML private Label ledgerNameLabel;
+    @FXML private Label errorLabel;
+    @FXML private Button saveButton;
+    @FXML private Button closeButton;
+
+    private final BookingEditService editService;
+    private final LedgerAccountService ledgerAccountService;
+
+    private BookingRow booking;
+    private Long chartId;
+    private BookingRow saved;
+
+    public BookingDetailsDialogController(BookingEditService editService, LedgerAccountService ledgerAccountService) {
+        this.editService = editService;
+        this.ledgerAccountService = ledgerAccountService;
+    }
 
     /** @param account Bankkonto des Umsatzes oder {@code null}, falls nicht mehr vorhanden */
     void init(AccountView account, BookingRow booking) {
+        this.booking = booking;
+        this.chartId = account == null ? null : account.chartOfAccountsId();
         accountLabel.setText(account == null ? "" : account.toString());
         amountLabel.setText(booking.amount() == null ? EMPTY : Amounts.format(booking.amount(), booking.currency()));
         amountLabel.getStyleClass().removeAll("negative", "positive");
@@ -56,13 +82,64 @@ public class BookingDetailsDialogController {
         set(counterpartyField, booking.counterparty());
         set(counterpartyIbanField, booking.counterpartyIban() == null || booking.counterpartyIban().isBlank()
                 ? null : Ibans.format(booking.counterpartyIban()));
-        set(purposeArea, booking.displayPurpose());
+        boolean editable = !booking.pending();
+        if (editable) {
+            purposeArea.setText(booking.displayPurpose() == null ? "" : booking.displayPurpose());
+        } else {
+            set(purposeArea, booking.displayPurpose());
+        }
         showSepaDetails(booking);
         set(categoryField, booking.category());
         set(bankReferenceField, booking.bankReference());
         set(sourceField, booking.pending() ? PENDING_SOURCE
                 : booking.source() == null ? null : booking.source().label());
-        set(ledgerAccountField, ledgerAccount(booking));
+        if (editable) {
+            ledgerAccountField.setText(booking.ledgerAccountNumber());
+            ledgerAccountField.textProperty().addListener((o, old, text) -> showLedgerAccountName());
+            LedgerAccountSuggest.attach(ledgerAccountField, text -> ledgerAccountService.search(chartId, text));
+            showLedgerAccountName();
+        } else {
+            set(ledgerAccountField, ledgerAccount(booking));
+        }
+        setEditable(purposeArea, editable);
+        setEditable(ledgerAccountField, editable);
+        saveButton.setVisible(editable);
+        saveButton.setManaged(editable);
+        saveButton.setDefaultButton(editable);
+        closeButton.setDefaultButton(!editable);
+        closeButton.setText(editable ? "Abbrechen" : "Schließen");
+    }
+
+    /** Gespeicherter Umsatz mit den neuen Werten; leer = nicht gespeichert. */
+    Optional<BookingRow> getResult() {
+        return Optional.ofNullable(saved);
+    }
+
+    private static void setEditable(TextInputControl field, boolean editable) {
+        field.setEditable(editable);
+        field.getStyleClass().remove("readonly");
+        if (!editable) {
+            field.getStyleClass().add("readonly");
+        }
+    }
+
+    /** Bezeichnung zur eingegebenen Nummer aus dem Kontenplan des Bankkontos (ohne Plan keine, wie in der Tabelle). */
+    private void showLedgerAccountName() {
+        ledgerNameLabel.setText(chartId == null ? ""
+                : ledgerAccountService.ledgerAccountName(chartId, ledgerAccountField.getText()).orElse(""));
+    }
+
+    @FXML
+    private void onSave() {
+        try {
+            saved = editService.update(booking.id(), purposeArea.getText(), ledgerAccountField.getText())
+                    .withBalance(booking.balance());
+            onClose();
+        } catch (ValidationException e) {
+            errorLabel.setText(String.join("\n", e.errors()));
+            errorLabel.setVisible(true);
+            errorLabel.setManaged(true);
+        }
     }
 
     /**

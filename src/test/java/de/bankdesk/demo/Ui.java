@@ -246,7 +246,9 @@ final class Ui {
     void awaitDialog(String title) {
         await("Dialog „" + title + "“", () -> {
             Stage dialog = topDialogOrNull();
-            return dialog != null && title.equals(dialog.getTitle());
+            // auch mit Zugang dahinter, z. B. „TAN-Abfrage – Direktbank“ (TanTarget)
+            return dialog != null && (title.equals(dialog.getTitle())
+                    || String.valueOf(dialog.getTitle()).startsWith(title + " – "));
         });
         Fx.sleep(150);
         Fx.settle();
