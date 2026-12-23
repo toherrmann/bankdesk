@@ -80,7 +80,7 @@ Für Selbstständige, Vereine und alle, die ihre Finanzen sauber verbuchen wolle
    ![Kontenplan importieren](docs/demo/08-kontenplan-importieren.gif)
 
 2. **Regeln anlegen** – „Gegenpartei enthält Café, Ausgang → 4650 Bewirtung“. Neue Umsätze bekommen ihr Sachkonto
-   beim Abruf automatisch, vorhandene mit einem Klick auf „Filter anwenden“.
+   beim Abruf automatisch, vorhandene mit einem Klick auf „Regel anwenden“.
 
    ![Regeln](docs/demo/09-regeln.gif)
 

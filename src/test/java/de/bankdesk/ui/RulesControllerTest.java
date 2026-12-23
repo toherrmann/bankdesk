@@ -123,7 +123,7 @@ class RulesControllerTest {
         changed.put("Sachkonten-Regeln", 1);
         when(importFilters.applyToExisting()).thenReturn(changed);
 
-        robot.clickOn("Filter anwenden");
+        robot.clickOn("Regel anwenden");
 
         assertThat(statusInfo.getMessage().text())
                 .contains("Verwendungszweck aufbereiten: 120 Umsätze · Sachkonten-Regeln: 1 Umsatz");

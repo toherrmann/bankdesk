@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -90,6 +91,21 @@ class StatementsControllerTest {
         robot.lookup("Kontoauszug_DE40123456780000123456_2026-011.pdf").queryLabeled();
         robot.lookup("47 KB").queryLabeled();
         robot.lookup("812 B").queryLabeled();
+    }
+
+    @Test
+    void doppelklickAufDenSpaltenkopfOeffnetNichtsAufDieZeileSchon(FxRobot robot) {
+        Path file = Path.of("/tmp/auszug.pdf");
+        when(service.file(2L)).thenReturn(file);
+        robot.interact(() -> table(robot).getSelectionModel().select(NOVEMBER));
+
+        // Spaltenkopf (dort liegt auch die Spaltengrenze, deren Doppelklick die Breite anpasst)
+        robot.doubleClickOn(robot.lookup("#table .column-header").nth(1).queryAs(javafx.scene.Node.class));
+        verify(opener, never()).open(any());
+
+        robot.doubleClickOn(robot.lookup("#table .table-row-cell").nth(table(robot).getItems().indexOf(NOVEMBER))
+                .queryAs(javafx.scene.Node.class));
+        verify(opener).open(file.toUri());
     }
 
     @Test

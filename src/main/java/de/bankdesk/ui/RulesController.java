@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 
 /**
  * Controller für {@code fxml/rules.fxml} (Bereich "Regeln"): Sachkonten-Regeln des Import-Filters pflegen und
- * ordnen; „Filter anwenden“ wendet alle Import-Filter nachträglich auf die vorhandenen Umsätze an. Enthält keine Fachlogik.
+ * ordnen; „Regel anwenden“ wendet alle Import-Filter nachträglich auf die vorhandenen Umsätze an. Enthält keine Fachlogik.
  */
 @Component
 public class RulesController {
