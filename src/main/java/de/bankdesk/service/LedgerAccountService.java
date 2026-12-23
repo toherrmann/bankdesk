@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -67,6 +68,24 @@ public class LedgerAccountService {
                 : ledgerAccounts.findByChartOfAccountsIdAndNumber(chart.getId(), number)
                         .map(LedgerAccount::getName).orElse(null);
         return BookingRow.of(entry, name);
+    }
+
+    /**
+     * Entfernt die Sachkonten der Umsätze („Sachkonten löschen“ in der Umsatztabelle). Unbekannte IDs (z. B.
+     * Vormerkungen mit ID 0) werden übergangen.
+     *
+     * @return Anzahl der Umsätze, die ein Sachkonto hatten
+     */
+    @Transactional
+    public int clearLedgerAccounts(Collection<Long> bookingIds) {
+        int cleared = 0;
+        for (BookingEntry entry : bookings.findAllById(bookingIds)) {
+            if (entry.getLedgerAccountNumber() != null) {
+                entry.setLedgerAccountNumber(null);
+                cleared++;
+            }
+        }
+        return cleared;
     }
 
     /**
