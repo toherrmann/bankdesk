@@ -417,4 +417,24 @@ class EnableBankingConnectorTest {
         assertThat(EnableBankingConnector.currency("XXX", null)).isNull();
         assertThat(EnableBankingConnector.currency("USD", balance)).isEqualTo("USD");
     }
+
+    @Test
+    void diagnoseNenntNurFeldnamenUndAnzahl() {
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        var first = mapper.readTree("""
+                {"transaction_amount": {"amount": "24.90", "currency": "EUR"},
+                 "creditor": {"name": "Musterversand"}, "remittance_information": ["Bestellung 4711"],
+                 "note": "Geheime Notiz", "debtor": null, "entry_reference": ""}""");
+        var second = mapper.readTree("""
+                {"transaction_amount": {"amount": "12.50", "currency": "USD"},
+                 "debtor": {"name": "Erika Beispiel"}, "remittance_information": []}""");
+
+        Map<String, Integer> counts = EnableBankingConnector.fieldCounts(List.of(first, second));
+
+        assertThat(counts).containsExactly(
+                Map.entry("creditor.name", 1), Map.entry("debtor.name", 1), Map.entry("note", 1),
+                Map.entry("remittance_information[]", 1), Map.entry("transaction_amount.amount", 2),
+                Map.entry("transaction_amount.currency", 2));
+        assertThat(counts.toString()).doesNotContain("Musterversand", "Geheime", "4711", "24.90", "Erika");
+    }
 }

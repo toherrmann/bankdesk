@@ -218,6 +218,11 @@ public class EnableBankingConnector implements Psd2Connector {
         if (request.bookings()) {
             try {
                 List<JsonNode> transactions = transactions(credentials, path, request.sinceFor(key));
+                if (!transactions.isEmpty()) {
+                    // Diagnose: welche Felder die Bank befüllt (nur Feldnamen und Anzahl, nie Inhalte).
+                    log.info("PSD2-Felder der Umsätze ({}, {} Umsätze): {}", masked(key), transactions.size(),
+                            fieldCounts(transactions));
+                }
                 booked = new ArrayList<>();
                 pending = new ArrayList<>();
                 int unreadable = 0;
@@ -374,6 +379,35 @@ public class EnableBankingConnector implements Psd2Connector {
                 transaction.path("entry_reference").asString(null),
                 lines.isEmpty() ? null : lines,
                 balanceAfter(transaction));
+    }
+
+    /**
+     * Diagnose: Pfade aller befüllten Felder mit der Zahl der Umsätze, die sie enthalten, z. B.
+     * {@code {creditor.name=12, remittance_information[]=12, note=3}}. Nur Feldnamen aus dem Aufbau der API, nie
+     * Werte; Arrays als {@code []}, leere Texte und {@code null} zählen nicht. Damit lässt sich ohne Kontodaten im
+     * Log sehen, welche Angaben eine Bank (z. B. PayPal) außer den übernommenen noch liefert.
+     */
+    static Map<String, Integer> fieldCounts(List<JsonNode> transactions) {
+        Map<String, Integer> counts = new java.util.TreeMap<>();
+        for (JsonNode transaction : transactions) {
+            Set<String> paths = new java.util.TreeSet<>();
+            collectPaths(transaction, "", paths);
+            paths.forEach(fieldPath -> counts.merge(fieldPath, 1, Integer::sum));
+        }
+        return counts;
+    }
+
+    private static void collectPaths(JsonNode node, String prefix, Set<String> paths) {
+        if (node.isObject()) {
+            for (Map.Entry<String, JsonNode> field : node.properties()) {
+                collectPaths(field.getValue(), prefix.isEmpty() ? field.getKey() : prefix + "." + field.getKey(),
+                        paths);
+            }
+        } else if (node.isArray()) {
+            node.forEach(element -> collectPaths(element, prefix + "[]", paths));
+        } else if (!node.isNull() && !node.isMissingNode() && !node.asString("").isBlank()) {
+            paths.add(prefix);
+        }
     }
 
     /**
