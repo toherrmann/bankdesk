@@ -234,4 +234,86 @@ class LedgerRuleFilterTest {
         assertThat(flat.getLedgerAccountNumber()).isEqualTo("4210");
         assertThat(flat.getDisplayPurpose()).isEqualTo("Miete");
     }
+
+    /** Regel mit Suchen und Ersetzen im Verwendungszweck. */
+    private static LedgerRule replaceRule(long id, String condition, String search, String replacement) {
+        LedgerRule rule = purposeRule(id, condition, null, replacement);
+        rule.setPurposePattern(search);
+        return rule;
+    }
+
+    @Test
+    void suchenUndErsetzenSetztDenZweckWieVonHand() {
+        when(repository.findApplicable(7L)).thenReturn(List.of(
+                replaceRule(1, "festnetz", ".*RG (\\d+).*", "Mobilfunk ReNr $1")));
+        BookingEntry bill = entry("Festnetz Vertragskonto 4725747165 RG 7395190172/09.12.2026", null);
+
+        assertThat(apply(bill)).isEqualTo(1);
+
+        assertThat(bill.getDisplayPurpose()).isEqualTo("Mobilfunk ReNr 7395190172");
+        assertThat(bill.isPurposeEdited()).isTrue();
+        assertThat(bill.getPurpose()).startsWith("Festnetz");
+    }
+
+    @Test
+    void suchenUndErsetzenArbeitetAufDemAufbereitetenZweck() {
+        when(repository.findApplicable(7L)).thenReturn(List.of(replaceRule(1, "rg", "RG (\\d+)", "ReNr $1")));
+        BookingEntry bill = entry("SVWZ+RG 4711 EREF+X", null);
+        bill.setDisplayPurpose("RG 4711");
+
+        apply(bill);
+
+        assertThat(bill.getDisplayPurpose()).isEqualTo("ReNr 4711");
+    }
+
+    @Test
+    void ohneTrefferKommtDieNaechsteRegelMitZweck() {
+        when(repository.findApplicable(7L)).thenReturn(List.of(
+                replaceRule(1, "festnetz", "Kundennr (\\d+)", "Kunde $1"),
+                purposeRule(2, "festnetz", "4920", "Telefon")));
+        BookingEntry bill = entry("Festnetz RG 123", null);
+
+        assertThat(apply(bill)).isEqualTo(1);
+
+        assertThat(bill.getDisplayPurpose()).isEqualTo("Telefon");
+        assertThat(bill.getLedgerAccountNumber()).isEqualTo("4920");
+    }
+
+    @Test
+    void suchenUndErsetzenLaesstGeaendertenZweck() {
+        when(repository.findApplicable(7L)).thenReturn(List.of(replaceRule(1, "festnetz", "RG", "ReNr")));
+        BookingEntry edited = entry("Festnetz RG 123", null);
+        edited.setDisplayPurpose("Festnetz RG 123 (geprüft)");
+        edited.setPurposeEdited(true);
+
+        assertThat(apply(edited)).isZero();
+
+        assertThat(edited.getDisplayPurpose()).isEqualTo("Festnetz RG 123 (geprüft)");
+    }
+
+    @Test
+    void suchenUndErsetzenNurFuerDieAngewendeteRegel() {
+        when(repository.findApplicable(7L)).thenReturn(List.of(
+                replaceRule(1, "festnetz", "RG (\\d+)", "ReNr $1"),
+                purposeRule(2, "festnetz", null, "Telefon")));
+        BookingEntry bill = entry("Festnetz RG 123", null);
+
+        int changed = filter.apply(List.of(new FilterableBooking(bill)), CONTEXT, 2L);
+
+        // Regel 1 trifft und gewinnt den Zweck, Regel 2 ändert deshalb nichts
+        assertThat(changed).isZero();
+        assertThat(bill.getDisplayPurpose()).isNull();
+    }
+
+    @Test
+    void ungueltigeErsetzungLaesstDieRegelAus() {
+        when(repository.findApplicable(7L)).thenReturn(List.of(
+                replaceRule(1, "festnetz", "RG", "$3"),
+                purposeRule(2, "festnetz", null, "Telefon")));
+        BookingEntry bill = entry("Festnetz RG 123", null);
+
+        apply(bill);
+
+        assertThat(bill.getDisplayPurpose()).isEqualTo("Telefon");
+    }
 }

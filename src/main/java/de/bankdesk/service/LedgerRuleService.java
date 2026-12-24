@@ -11,8 +11,10 @@ import de.bankdesk.service.filter.LedgerRuleFilter;
 import de.bankdesk.service.filter.ImportFilterContext;
 import de.bankdesk.service.filter.FilterableBooking;
 import de.bankdesk.repo.BookingRepository;
+import de.bankdesk.service.filter.PurposeReplacement;
 import de.bankdesk.service.filter.RuleMatcher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
@@ -30,6 +32,16 @@ public class LedgerRuleService {
 
     /** Spaltenlänge von {@code ledger_rule.purpose} (wie {@code display_purpose}). */
     static final int MAX_PURPOSE = 2000;
+
+    /** Spaltenlänge von {@code ledger_rule.purpose_pattern}. */
+    static final int MAX_PURPOSE_PATTERN = 500;
+
+    /**
+     * Vorschau für Suchen und Ersetzen im Regel-Dialog: {@code result} = neuer Zweck, {@code null} ohne Treffer
+     * bzw. ohne Änderung; {@code error} = Fehler in Muster oder Ersetzung.
+     */
+    public record PurposePreview(String result, String error) {
+    }
 
     private final LedgerRuleRepository rules;
     private final AccountRepository accounts;
@@ -74,11 +86,24 @@ public class LedgerRuleService {
             errors.addAll(e.errors());
             invalidNumber = true;
         }
+        String purposePattern = form.purposePattern() == null ? "" : form.purposePattern().strip();
+        boolean replace = !purposePattern.isEmpty();
+        // Die Ersetzung behält Leerzeichen am Rand nicht (das Ergebnis wird ohnehin bereinigt)
         String purpose = form.purpose() == null ? "" : form.purpose().strip();
         if (purpose.length() > MAX_PURPOSE) {
-            errors.add("Der Verwendungszweck ist zu lang (höchstens " + MAX_PURPOSE + " Zeichen).");
+            errors.add((replace ? "Die Ersetzung" : "Der Verwendungszweck") + " ist zu lang (höchstens "
+                    + MAX_PURPOSE + " Zeichen).");
         }
-        if (number == null && !invalidNumber && purpose.isEmpty()) {
+        if (purposePattern.length() > MAX_PURPOSE_PATTERN) {
+            errors.add("Das Suchmuster für den Verwendungszweck ist zu lang (höchstens " + MAX_PURPOSE_PATTERN
+                    + " Zeichen).");
+        } else if (replace) {
+            String error = replacementError(purposePattern, purpose);
+            if (error != null) {
+                errors.add(error);
+            }
+        }
+        if (number == null && !invalidNumber && purpose.isEmpty() && !replace) {
             errors.add("Bitte ein Sachkonto oder einen Verwendungszweck angeben.");
         }
         Account account = form.accountId() == null ? null : accounts.findById(form.accountId()).orElse(null);
@@ -103,9 +128,43 @@ public class LedgerRuleService {
         rule.getConditions().addAll(conditions);
         rule.setDirection(form.direction() == null ? RuleDirection.ANY : form.direction());
         rule.setLedgerAccountNumber(number);
-        rule.setPurpose(purpose.isEmpty() ? null : purpose);
+        rule.setPurposePattern(replace ? purposePattern : null);
+        rule.setPurpose(replace ? purpose : purpose.isEmpty() ? null : purpose);
         rule.setEnabled(form.enabled());
         return rules.save(rule).getId();
+    }
+
+    /**
+     * Vorschau für Suchen und Ersetzen: wendet Muster und Ersetzung auf {@code sample} an. Ohne Muster oder Beispiel
+     * ein leeres Ergebnis ohne Fehler.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public PurposePreview previewPurpose(String pattern, String replacement, String sample) {
+        String trimmed = pattern == null ? "" : pattern.strip();
+        if (trimmed.isEmpty()) {
+            return new PurposePreview(null, null);
+        }
+        String error = replacementError(trimmed, replacement == null ? "" : replacement.strip());
+        if (error != null) {
+            return new PurposePreview(null, error);
+        }
+        if (sample == null || sample.isBlank()) {
+            return new PurposePreview(null, null);
+        }
+        return new PurposePreview(PurposeReplacement.compile(trimmed, replacement == null ? "" : replacement.strip())
+                .apply(sample), null);
+    }
+
+    /** Fehlertext zu Suchmuster und Ersetzung, {@code null} = in Ordnung. */
+    private static String replacementError(String pattern, String replacement) {
+        try {
+            PurposeReplacement.compile(pattern, replacement);
+            return null;
+        } catch (PatternSyntaxException e) {
+            return "Ungültiger regulärer Ausdruck im Verwendungszweck: " + e.getDescription();
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
+        }
     }
 
     /** Prüft eine Bedingung (Fehler mit {@code prefix}) und liefert sie mit bereinigtem Suchtext. */
@@ -193,7 +252,8 @@ public class LedgerRuleService {
         return new LedgerRuleView(rule.getId(), rule.getPosition(), rule.getName(),
                 account == null ? null : account.getId(), account == null ? null : label(account),
                 List.copyOf(rule.getConditions()), rule.getDirection(),
-                rule.getLedgerAccountNumber(), rule.isEnabled(), rule.getPurpose());
+                rule.getLedgerAccountNumber(), rule.isEnabled(), rule.getPurpose(),
+                rule.getPurposePattern());
     }
 
     private static String label(Account account) {

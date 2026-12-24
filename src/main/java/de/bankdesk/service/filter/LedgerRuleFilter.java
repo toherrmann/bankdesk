@@ -9,14 +9,15 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.PatternSyntaxException;
 
 /**
  * Import-Filter „Regeln“: setzt an Umsätzen Sachkonto und/oder Verwendungszweck nach der ersten passenden Regel
  * (Regeln nur für dieses Bankkonto vor allgemeinen, sonst nach Position), getrennt je Aktion: Das Sachkonto kommt von
  * der ersten passenden Regel mit Sachkonto, der Zweck von der ersten passenden mit Zweck. Vorhandene Sachkonten (von
  * Hand oder aus dem CSV-Import) und schon geänderte Verwendungszwecke (von Hand oder von einer Regel) bleiben.
- * Geprüft wird gegen den Stand vor dem Filter, ein neu gesetzter Zweck wirkt also nicht auf andere Regeln.
+ * Geprüft wird gegen den Stand vor dem Filter, ein neu gesetzter Zweck wirkt also nicht auf andere Regeln. Eine Regel
+ * mit Suchen und Ersetzen ({@link PurposeReplacement}) zählt für den Zweck nur, wenn ihr Muster trifft und sich der
+ * Zweck ändert; sonst kommt die nächste Regel mit Zweck dran.
  */
 @Slf4j
 @Component
@@ -68,12 +69,17 @@ public class LedgerRuleFilter implements ImportFilter {
             }
             Compiled ledgerRule = null;
             Compiled purposeRule = null;
+            String newPurpose = null;
             for (Compiled rule : compiled) {
                 boolean wantsLedger = needsLedger && ledgerRule == null && rule.ledgerAccountNumber() != null;
                 boolean wantsPurpose = needsPurpose && purposeRule == null && rule.purpose() != null;
                 if ((wantsLedger || wantsPurpose) && rule.matches(booking)) {
                     ledgerRule = wantsLedger ? rule : ledgerRule;
-                    purposeRule = wantsPurpose ? rule : purposeRule;
+                    String purpose = wantsPurpose ? rule.newPurpose(booking) : null;
+                    if (purpose != null) {
+                        purposeRule = rule;
+                        newPurpose = purpose;
+                    }
                 }
             }
             boolean bookingChanged = false;
@@ -82,7 +88,7 @@ public class LedgerRuleFilter implements ImportFilter {
                 bookingChanged = true;
             }
             if (purposeRule != null && purposeRule.isOrAll(onlyRuleId)) {
-                booking.setEditedPurpose(purposeRule.purpose());
+                booking.setEditedPurpose(newPurpose);
                 bookingChanged = true;
             }
             if (bookingChanged) {
@@ -104,21 +110,55 @@ public class LedgerRuleFilter implements ImportFilter {
                     matchers.add(new RuleMatcher(condition.field(), condition.operator(), condition.pattern(),
                             rule.getDirection()));
                 }
-                String purpose = rule.getPurpose() == null || rule.getPurpose().isBlank() ? null : rule.getPurpose();
+                PurposeAction purpose = purposeAction(rule);
                 compiled.add(new Compiled(rule.getId(), List.copyOf(matchers), rule.getLedgerAccountNumber(), purpose));
-            } catch (PatternSyntaxException e) {
+            } catch (IllegalArgumentException e) { // auch PatternSyntaxException
                 // Wird beim Speichern geprüft; hier nur zur Sicherheit überspringen.
-                log.warn("Regel {} hat einen ungültigen regulären Ausdruck und wird übersprungen.", rule.getId());
+                log.warn("Regel {} hat einen ungültigen regulären Ausdruck oder eine ungültige Ersetzung und wird übersprungen.", rule.getId());
             }
         }
         return compiled;
     }
 
+    /** Zweck-Aktion der Regel: fester Text, Suchen und Ersetzen oder keine ({@code null}). */
+    private static PurposeAction purposeAction(LedgerRule rule) {
+        if (rule.getPurposePattern() != null && !rule.getPurposePattern().isBlank()) {
+            PurposeReplacement replacement = PurposeReplacement.compile(rule.getPurposePattern(), rule.getPurpose());
+            Long id = rule.getId();
+            return booking -> {
+                try {
+                    return replacement.apply(booking.displayPurpose() != null ? booking.displayPurpose()
+                            : booking.purpose());
+                } catch (RuntimeException e) {
+                    // unerwartet (Ersetzung wird beim Speichern geprüft); den Zweck selbst nicht loggen
+                    log.warn("Regel {}: Suchen und Ersetzen im Verwendungszweck fehlgeschlagen ({}).", id,
+                            e.getClass().getSimpleName());
+                    return null;
+                }
+            };
+        }
+        if (rule.getPurpose() == null || rule.getPurpose().isBlank()) {
+            return null;
+        }
+        String text = rule.getPurpose();
+        return booking -> text;
+    }
+
+    /** Neuer Verwendungszweck für einen Umsatz; {@code null} = nichts zu tun. */
+    @FunctionalInterface
+    private interface PurposeAction {
+        String newPurpose(FilterableBooking booking);
+    }
+
     /** Regel mit vorbereiteten Bedingungen: passt, wenn alle passen (jede prüft auch die Richtung). */
-    private record Compiled(Long id, List<RuleMatcher> matchers, String ledgerAccountNumber, String purpose) {
+    private record Compiled(Long id, List<RuleMatcher> matchers, String ledgerAccountNumber, PurposeAction purpose) {
 
         boolean matches(FilterableBooking booking) {
             return matchers.stream().allMatch(m -> m.matches(booking));
+        }
+
+        String newPurpose(FilterableBooking booking) {
+            return purpose.newPurpose(booking);
         }
 
         /** Diese Regel ist gemeint ({@code onlyRuleId}) oder alle Regeln gelten ({@code null}). */

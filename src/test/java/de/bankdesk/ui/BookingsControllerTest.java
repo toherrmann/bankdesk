@@ -289,7 +289,7 @@ class BookingsControllerTest {
     @Test
     void kontextmenueRegelAusUmsatzOeffnetDenDialogVorbelegt(FxRobot robot) {
         when(accountService.allAccounts()).thenReturn(List.of(GIRO));
-        when(dialogs.newRule(any(), any(), any())).thenReturn(Optional.of(new RuleDialogController.RuleSaved(3L, null)));
+        when(dialogs.newRule(any(), any(), any(), any())).thenReturn(Optional.of(new RuleDialogController.RuleSaved(3L, null)));
         TableView<BookingRow> table = table(robot);
         BookingRow miete = table.getItems().stream().filter(r -> r.id() == 2L).findFirst().orElseThrow();
         javafx.scene.control.TableRow<?> row = robot.lookup("#bookingTable .table-row-cell").queryAllAs(javafx.scene.control.TableRow.class)
@@ -302,14 +302,14 @@ class BookingsControllerTest {
 
         verify(dialogs).newRule(any(), eq(List.of(GIRO)), eq(new de.bankdesk.service.LedgerRuleForm(null, 7L,
                 de.bankdesk.domain.RuleField.COUNTERPARTY, de.bankdesk.domain.RuleOperator.CONTAINS,
-                "Hausverwaltung Schmidt", de.bankdesk.domain.RuleDirection.ANY, null, true)));
+                "Hausverwaltung Schmidt", de.bankdesk.domain.RuleDirection.ANY, null, true)), eq(miete.displayPurpose()));
         assertThat(statusInfo.getMessage().text()).contains("Regel anwenden");
     }
 
     @Test
     void regelAusUmsatzGleichAngewendetLaedtDieUmsaetzeNeu(FxRobot robot) {
         when(accountService.allAccounts()).thenReturn(List.of(GIRO));
-        when(dialogs.newRule(any(), any(), any())).thenReturn(Optional.of(new RuleDialogController.RuleSaved(3L, 2)));
+        when(dialogs.newRule(any(), any(), any(), any())).thenReturn(Optional.of(new RuleDialogController.RuleSaved(3L, 2)));
         TableView<BookingRow> table = table(robot);
         BookingRow miete = table.getItems().stream().filter(r -> r.id() == 2L).findFirst().orElseThrow();
         javafx.scene.control.TableRow<?> row = robot.lookup("#bookingTable .table-row-cell")
@@ -396,7 +396,7 @@ class BookingsControllerTest {
                 "Bäcker", null, "Brötchen", null, null, null, null, null, true);
         robot.interact(() -> controller.createRuleFrom(pending));
 
-        verify(dialogs, org.mockito.Mockito.never()).newRule(any(), any(), any());
+        verify(dialogs, org.mockito.Mockito.never()).newRule(any(), any(), any(), any());
     }
 
     @Test

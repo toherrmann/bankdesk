@@ -62,9 +62,19 @@ public class LedgerRule {
     @Column(length = 10)
     private String ledgerAccountNumber;
 
-    /** Neuer Verwendungszweck (wie von Hand geändert); {@code null} = Zweck unverändert. */
+    /**
+     * Neuer Verwendungszweck (wie von Hand geändert); {@code null} = Zweck unverändert. Mit {@link #purposePattern}
+     * die Ersetzung (darf leer sein).
+     */
     @Column(length = 2000)
     private String purpose;
+
+    /**
+     * Suchmuster (regulärer Ausdruck) für Suchen und Ersetzen im Verwendungszweck, wie bei sed nur die Treffer;
+     * {@code null} = {@link #purpose} ersetzt den ganzen Zweck.
+     */
+    @Column(length = 500)
+    private String purposePattern;
 
     @Column(nullable = false)
     private boolean enabled = true;

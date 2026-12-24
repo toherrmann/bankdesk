@@ -45,6 +45,8 @@ class RuleDialogControllerTest {
     private final DialogService dialogs = mock(DialogService.class);
 
     private RuleDialogController open(FxRobot robot) {
+        // Vorschau ohne Datenbank: echte Logik des Services
+        when(service.previewPurpose(any(), any(), any())).thenCallRealMethod();
         RuleDialogController[] result = new RuleDialogController[1];
         robot.interact(() -> {
             Stage stage = new Stage();
@@ -391,5 +393,81 @@ class RuleDialogControllerTest {
 
         org.mockito.Mockito.verifyNoInteractions(dialogs);
         assertThat(controller.getResult()).contains(new RuleDialogController.RuleSaved(3L, null));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ComboBox<RuleDialogController.PurposeMode> modeBox(FxRobot robot) {
+        return robot.lookup("#purposeModeBox").queryAs(ComboBox.class);
+    }
+
+    @Test
+    void suchenUndErsetzenUmschaltenVorschauUndSpeichern(FxRobot robot) {
+        RuleDialogController controller = open(robot);
+        robot.interact(() -> controller.init(List.of(GIRO), null));
+        javafx.scene.Node replaceBox = robot.lookup("#replacePurposeBox").query();
+        javafx.scene.Node textBox = robot.lookup("#textPurposeBox").query();
+        assertThat(modeBox(robot).getValue()).isEqualTo(RuleDialogController.PurposeMode.TEXT);
+        assertThat(replaceBox.isVisible()).isFalse();
+
+        robot.interact(() -> {
+            robot.lookup("#purposeField").queryAs(TextField.class).setText("wird nicht gespeichert");
+            modeBox(robot).setValue(RuleDialogController.PurposeMode.REPLACE);
+        });
+        assertThat(replaceBox.isVisible()).isTrue();
+        assertThat(textBox.isManaged()).isFalse();
+
+        Label preview = robot.lookup("#previewLabel").queryAs(Label.class);
+        robot.interact(() -> {
+            robot.lookup(".condition-pattern").queryAs(TextField.class).setText("Festnetz");
+            robot.lookup("#searchField").queryAs(TextField.class).setText(".*RG (\\d+).*");
+            robot.lookup("#replaceField").queryAs(TextField.class).setText("Mobilfunk ReNr $2");
+        });
+        assertThat(preview.getText()).isEqualTo("Die Gruppe $2 gibt es im Suchmuster nicht.");
+        assertThat(preview.getStyleClass()).contains("error-text");
+
+        robot.interact(() -> {
+            robot.lookup("#replaceField").queryAs(TextField.class).setText("Mobilfunk ReNr $1");
+            robot.lookup("#sampleField").queryAs(TextField.class)
+                    .setText("Festnetz Vertragskonto 4725747165 RG 7395190172/09.12.2026");
+        });
+        assertThat(preview.getText()).isEqualTo("→ Mobilfunk ReNr 7395190172");
+        assertThat(preview.getStyleClass()).doesNotContain("error-text");
+
+        org.mockito.ArgumentCaptor<LedgerRuleForm> saved = org.mockito.ArgumentCaptor.forClass(LedgerRuleForm.class);
+        when(service.save(eq(null), saved.capture())).thenReturn(8L);
+        robot.clickOn("Speichern");
+
+        assertThat(saved.getValue().purposePattern()).isEqualTo(".*RG (\\d+).*");
+        assertThat(saved.getValue().purpose()).isEqualTo("Mobilfunk ReNr $1");
+        assertThat(controller.getResult()).contains(new RuleDialogController.RuleSaved(8L, null));
+    }
+
+    @Test
+    void bearbeitenMitSuchmusterZeigtSuchenUndErsetzen(FxRobot robot) {
+        RuleDialogController controller = open(robot);
+        LedgerRuleView existing = new LedgerRuleView(3L, 1, null, null, null, List.of(new RuleCondition(
+                RuleField.PURPOSE, RuleOperator.CONTAINS, "Festnetz")), RuleDirection.ANY, null, true, "ReNr $1",
+                "RG (\\d+)");
+        robot.interact(() -> controller.init(List.of(GIRO), existing));
+
+        assertThat(modeBox(robot).getValue()).isEqualTo(RuleDialogController.PurposeMode.REPLACE);
+        assertThat(robot.lookup("#searchField").queryAs(TextField.class).getText()).isEqualTo("RG (\\d+)");
+        assertThat(robot.lookup("#replaceField").queryAs(TextField.class).getText()).isEqualTo("ReNr $1");
+        assertThat(robot.lookup("#previewLabel").queryAs(Label.class).getText()).startsWith("Beispiel eingeben");
+    }
+
+    @Test
+    void regelAusUmsatzBelegtDasBeispielVor(FxRobot robot) {
+        RuleDialogController controller = open(robot);
+        LedgerRuleForm preset = new LedgerRuleForm(null, 9L, RuleField.COUNTERPARTY, RuleOperator.CONTAINS, "Telekom",
+                RuleDirection.ANY, null, true);
+        robot.interact(() -> controller.initNew(List.of(GIRO), preset, "Festnetz RG 123"));
+        assertThat(robot.lookup("#sampleField").queryAs(TextField.class).getText()).isEqualTo("Festnetz RG 123");
+
+        robot.interact(() -> {
+            modeBox(robot).setValue(RuleDialogController.PurposeMode.REPLACE);
+            robot.lookup("#searchField").queryAs(TextField.class).setText("Miete");
+        });
+        assertThat(robot.lookup("#previewLabel").queryAs(Label.class).getText()).startsWith("Kein Treffer");
     }
 }

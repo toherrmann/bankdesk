@@ -196,7 +196,8 @@ public class BookingsController {
         if (booking == null || booking.pending() || current == null) {
             return;
         }
-        dialogs.newRule(window(), accountService.allAccounts(), LedgerRuleForm.fromBooking(booking, current.id()))
+        dialogs.newRule(window(), accountService.allAccounts(), LedgerRuleForm.fromBooking(booking, current.id()),
+                        booking.displayPurpose())
                 .ifPresent(saved -> {
                     if (saved.applied() == null) {
                         statusInfo.show("Regel angelegt", "Sie gilt für neue Umsätze; auf vorhandene wendet sie "

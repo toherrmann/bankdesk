@@ -70,15 +70,39 @@
                            maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
                 </HBox>
 
-                <!-- Neuer Verwendungszweck: wie eine Änderung von Hand im Detaildialog -->
+                <!-- Neuer Verwendungszweck: wie eine Änderung von Hand im Detaildialog; fester Text oder Suchen und
+                     Ersetzen mit regulärem Ausdruck (der Controller blendet je nach Auswahl um) -->
                 <Label text="Verwendungszweck" styleClass="field-label" GridPane.columnIndex="0" GridPane.rowIndex="5"
                        GridPane.valignment="TOP">
                     <padding><Insets top="5"/></padding>
                 </Label>
-                <VBox spacing="4" GridPane.columnIndex="1" GridPane.rowIndex="5">
-                    <TextField fx:id="purposeField" promptText="leer = unverändert" maxWidth="Infinity"/>
-                    <Label text="Ersetzt den Verwendungszweck wie eine Änderung von Hand; schon geänderte bleiben."
-                           styleClass="muted" wrapText="true" minHeight="-Infinity"/>
+                <VBox spacing="6" GridPane.columnIndex="1" GridPane.rowIndex="5">
+                    <ComboBox fx:id="purposeModeBox" minWidth="-Infinity"/>
+                    <VBox fx:id="textPurposeBox" spacing="4">
+                        <TextField fx:id="purposeField" promptText="leer = unverändert" maxWidth="Infinity"/>
+                        <Label text="Ersetzt den Verwendungszweck wie eine Änderung von Hand; schon geänderte bleiben."
+                               styleClass="muted" wrapText="true" minHeight="-Infinity"/>
+                    </VBox>
+                    <GridPane fx:id="replacePurposeBox" hgap="8" vgap="6" visible="false" managed="false">
+                        <columnConstraints>
+                            <ColumnConstraints minWidth="-Infinity" prefWidth="-1"/>
+                            <ColumnConstraints hgrow="ALWAYS"/>
+                        </columnConstraints>
+                        <Label text="Suchen" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
+                        <TextField fx:id="searchField" promptText=".*RG (\d+).*" maxWidth="Infinity"
+                                   GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+                        <Label text="Ersetzen durch" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
+                        <TextField fx:id="replaceField" promptText="Mobilfunk ReNr $1" maxWidth="Infinity"
+                                   GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+                        <Label text="Beispiel" GridPane.columnIndex="0" GridPane.rowIndex="2"/>
+                        <TextField fx:id="sampleField" promptText="Verwendungszweck zum Ausprobieren (wird nicht gespeichert)"
+                                   maxWidth="Infinity" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+                        <Label fx:id="previewLabel" styleClass="muted" wrapText="true" minHeight="-Infinity"
+                               maxWidth="Infinity" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+                        <Label text="Nur Treffer werden ersetzt, der Rest bleibt; $1, $2 … setzen Gruppen ein. Ohne Treffer bleibt der Zweck unverändert, schon geänderte Zwecke bleiben."
+                               styleClass="muted" wrapText="true" minHeight="-Infinity" maxWidth="Infinity"
+                               GridPane.columnIndex="0" GridPane.columnSpan="2" GridPane.rowIndex="4"/>
+                    </GridPane>
                 </VBox>
 
                 <CheckBox fx:id="enabledCheck" text="Regel aktiv" selected="true" minWidth="-Infinity"

@@ -9,14 +9,21 @@ import java.util.List;
 
 /**
  * Eingaben für eine Regel; {@code accountId == null} = für alle Konten. Alle Bedingungen müssen passen. Die Regel
- * setzt das Sachkonto und/oder den Verwendungszweck ({@code purpose}, leer = unverändert). Geprüft in
+ * setzt das Sachkonto und/oder den Verwendungszweck ({@code purpose}, leer = unverändert). Mit {@code purposePattern}
+ * (regulärer Ausdruck) ist {@code purpose} die Ersetzung für Suchen und Ersetzen. Geprüft in
  * {@link LedgerRuleService}.
  */
 public record LedgerRuleForm(String name, Long accountId, List<RuleCondition> conditions, RuleDirection direction,
-                             String ledgerAccountNumber, boolean enabled, String purpose) {
+                             String ledgerAccountNumber, boolean enabled, String purpose, String purposePattern) {
 
     public LedgerRuleForm {
         conditions = conditions == null ? List.of() : List.copyOf(conditions);
+    }
+
+    /** Ohne Suchen und Ersetzen ({@code purpose} ersetzt den ganzen Zweck). */
+    public LedgerRuleForm(String name, Long accountId, List<RuleCondition> conditions, RuleDirection direction,
+                          String ledgerAccountNumber, boolean enabled, String purpose) {
+        this(name, accountId, conditions, direction, ledgerAccountNumber, enabled, purpose, null);
     }
 
     /** Ohne Verwendungszweck (Regel setzt nur das Sachkonto). */
