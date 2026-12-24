@@ -97,6 +97,30 @@ class AccountSyncServicePsd2Test {
     }
 
     @Test
+    void paypalKontoOhneIbanWirdAngelegtUndWiedererkannt() {
+        BankAccess paypal = accessRepository.findById(access.getId()).orElseThrow();
+        paypal.setPsd2AspspName(MockPsd2Connector.PAYPAL);
+        paypal.setPsd2SessionId(MockPsd2Connector.PAYPAL_SESSION_ID);
+        accessRepository.save(paypal);
+
+        SyncSummary first = service.synchronize(access.getId(), PinEntry.stored(), true);
+        long bookings = bookingRepository.count();
+        SyncSummary second = service.synchronize(access.getId(), PinEntry.stored(), true);
+
+        assertThat(first.accounts()).isEqualTo(1);
+        assertThat(first.newBookings()).isPositive();
+        assertThat(second.newBookings()).isZero();
+        assertThat(bookingRepository.count()).isEqualTo(bookings);
+        var account = accountRepository.findByBankAccessIdAndAccountNumber(access.getId(), MockPsd2Connector.PAYPAL_ID)
+                .orElseThrow();
+        assertThat(account.getIban()).isNull();
+        assertThat(accountRepository.count()).isEqualTo(1);
+        AccountView view = accountService.accounts(access.getId()).getFirst();
+        assertThat(view.balance()).isEqualByComparingTo(new BigDecimal("87.35"));
+        assertThat(view.allows(BankJobs.TRANSFER)).isFalse();
+    }
+
+    @Test
     void erneuterAbrufSpeichertKeineDuplikate() {
         service.synchronize(access.getId(), PinEntry.stored(), true);
         long first = bookingRepository.count();

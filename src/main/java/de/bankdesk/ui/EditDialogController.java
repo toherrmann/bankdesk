@@ -2,6 +2,7 @@ package de.bankdesk.ui;
 
 import de.bankdesk.domain.AccessType;
 import de.bankdesk.domain.BankAccess;
+import de.bankdesk.domain.Psd2PsuType;
 import de.bankdesk.service.BankAccessForm;
 import de.bankdesk.service.BankAccessService;
 import de.bankdesk.service.BankDirectory;
@@ -29,8 +30,11 @@ import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Controller für {@code fxml/edit-dialog.fxml}: Bank-Zugang anlegen oder bearbeiten. Liefert die
@@ -73,6 +77,8 @@ public class EditDialogController {
     @FXML private TextField applicationIdField;
     @FXML private VBox keyBox;
     @FXML private Label keyStatus;
+    @FXML private ComboBox<Psd2Country> countryBox;
+    @FXML private ComboBox<Psd2PsuType> psuTypeBox;
     @FXML private ComboBox<String> aspspBox;
     @FXML private Button loadBanksButton;
     @FXML private TextField redirectUrlField;
@@ -81,6 +87,8 @@ public class EditDialogController {
     /** Geladener Schlüssel oder {@code null} (bei einem bestehenden Zugang: gespeicherten behalten). */
     private char[] privateKey;
     private BankAccessForm result;
+    /** Zuletzt geladene Banken mit ihren Kontoarten, für die Vorbelegung der Kontoart. */
+    private final Map<String, Set<Psd2PsuType>> loadedBanks = new HashMap<>();
     /** Zuletzt automatisch eingetragene Werte; nur diese dürfen bei einer anderen BLZ ersetzt werden. */
     private String suggestedName;
     private String suggestedUrl;
@@ -96,6 +104,18 @@ public class EditDialogController {
         bankCodeField.textProperty().addListener((obs, oldText, text) -> onBankCodeChanged(text));
         psd2Radio.selectedProperty().addListener((obs, old, psd2) -> showType(psd2));
         redirectUrlField.setText(BankAccessForm.DEFAULT_REDIRECT_URL);
+        countryBox.getItems().setAll(Psd2Country.all());
+        countryBox.getSelectionModel().select(Psd2Country.of(BankAccessService.DEFAULT_COUNTRY));
+        // Die Bankliste gilt für ein Land; nach einem Wechsel neu laden.
+        countryBox.valueProperty().addListener((obs, old, country) -> {
+            if (old != null && !old.equals(country)) {
+                aspspBox.getItems().clear();
+                loadedBanks.clear();
+            }
+        });
+        psuTypeBox.getItems().setAll(Psd2PsuType.values());
+        psuTypeBox.getSelectionModel().select(Psd2PsuType.PERSONAL);
+        aspspBox.valueProperty().addListener((obs, old, bank) -> preselectPsuType(bank));
         keyStatus.setText("Kein Schlüssel geladen.");
         keyBox.setOnDragOver(this::onKeyDragOver);
         keyBox.setOnDragDropped(this::onKeyDropped);
@@ -123,6 +143,10 @@ public class EditDialogController {
             psd2Radio.setSelected(true);
             nameField.setText(existing.getName());
             applicationIdField.setText(existing.getPsd2ApplicationId());
+            countryBox.getSelectionModel().select(Psd2Country.of(existing.getPsd2AspspCountry() == null
+                    ? BankAccessService.DEFAULT_COUNTRY : existing.getPsd2AspspCountry()));
+            psuTypeBox.getSelectionModel().select(existing.getPsd2PsuType() == null ? Psd2PsuType.BUSINESS
+                    : existing.getPsd2PsuType());
             aspspBox.getEditor().setText(existing.getPsd2AspspName());
             redirectUrlField.setText(existing.getPsd2RedirectUrl());
             keyStatus.setText("Im Schlüsselbund gespeichert. Erneut laden bei einem neuen Schlüssel oder wenn BankDesk "
@@ -152,7 +176,8 @@ public class EditDialogController {
     private void onSave() {
         BankAccessForm form = psd2Radio.isSelected()
                 ? BankAccessForm.psd2(nameField.getText(), applicationIdField.getText(), redirectUrlField.getText(),
-                        aspspBox.getEditor().getText(), privateKey)
+                        countryBox.getValue() == null ? null : countryBox.getValue().code(),
+                        aspspBox.getEditor().getText(), psuTypeBox.getValue(), privateKey)
                 : new BankAccessForm(nameField.getText(), bankCodeField.getText(),
                         userIdField.getText(), fintsUrlField.getText());
         List<String> errors = service.validate(existing == null ? null : existing.getId(), form);
@@ -241,21 +266,32 @@ public class EditDialogController {
         String typed = aspspBox.getEditor().getText();
         // Eigene Kopie: der Dialog kann seinen Schlüssel überschreiben, bevor die Abfrage startet.
         char[] key = privateKey == null ? null : privateKey.clone();
+        String country = countryBox.getValue() == null ? null : countryBox.getValue().code();
         runner.run(nameField.getScene().getWindow(), "Bankenliste von Enable Banking wird geladen …",
                 () -> {
                     try {
-                        return service.psd2Banks(applicationId, key);
+                        return service.psd2Banks(applicationId, key, country);
                     } finally {
                         if (key != null) {
                             Arrays.fill(key, '\0');
                         }
                     }
                 },
-                names -> {
-                    aspspBox.getItems().setAll(names);
+                banks -> {
+                    loadedBanks.clear();
+                    banks.forEach(bank -> loadedBanks.put(bank.name(), bank.psuTypes()));
+                    aspspBox.getItems().setAll(banks.stream().map(BankAccessService.Psd2Bank::name).toList());
                     aspspBox.getEditor().setText(typed);
                     aspspBox.show();
                 });
+    }
+
+    /** Bietet die gewählte Bank nur eine Kontoart an, wird sie vorbelegt. */
+    private void preselectPsuType(String bank) {
+        Set<Psd2PsuType> types = bank == null ? null : loadedBanks.get(bank);
+        if (types != null && types.size() == 1) {
+            psuTypeBox.getSelectionModel().select(types.iterator().next());
+        }
     }
 
     private void wipeKey() {

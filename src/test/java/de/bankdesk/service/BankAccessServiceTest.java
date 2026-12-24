@@ -2,8 +2,10 @@ package de.bankdesk.service;
 
 import de.bankdesk.TestData;
 import de.bankdesk.bank.BankConnector;
+import de.bankdesk.bank.psd2.Psd2Connector;
 import de.bankdesk.domain.AccessType;
 import de.bankdesk.domain.BankAccess;
+import de.bankdesk.domain.Psd2PsuType;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BankAccessRepository;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -188,6 +192,54 @@ class BankAccessServiceTest {
         assertThat(reloaded.getPsd2AspspName()).isEqualTo("ING");
         assertThat(reloaded.getPsd2AspspCountry()).isEqualTo("DE");
         assertThat(reloaded.getBankCode()).isNull();
+    }
+
+    @Test
+    void psd2ZugangSpeichertLandUndKontoart() {
+        org.mockito.Mockito.when(keys.isAvailable()).thenReturn(true);
+
+        BankAccess saved = service.savePsd2(null, BankAccessForm.psd2("PayPal", "app-9",
+                BankAccessForm.DEFAULT_REDIRECT_URL, " de ", "PayPal", Psd2PsuType.PERSONAL, pem()));
+
+        BankAccess reloaded = accessRepository.findById(saved.getId()).orElseThrow();
+        assertThat(reloaded.getPsd2AspspCountry()).isEqualTo("DE");
+        assertThat(reloaded.getPsd2PsuType()).isEqualTo(Psd2PsuType.PERSONAL);
+    }
+
+    @Test
+    void psd2ZugangBrauchtLandUndKontoart() {
+        assertThat(service.validate(BankAccessForm.psd2("PayPal", "app-9", BankAccessForm.DEFAULT_REDIRECT_URL,
+                "Deutschland", "PayPal", null, pem()))).contains("Bitte das Land der Bank auswählen.",
+                "Bitte die Kontoart (privat oder geschäftlich) auswählen.");
+    }
+
+    @Test
+    void andereKontoartVerwirftDieFreigabe() {
+        BankAccess access = psd2Access();
+        access.setPsd2AspspName("PayPal");
+        access.setPsd2PsuType(Psd2PsuType.BUSINESS);
+        accessRepository.save(access);
+
+        service.savePsd2(access.getId(), BankAccessForm.psd2("PayPal", "app-123",
+                BankAccessForm.DEFAULT_REDIRECT_URL, "DE", "PayPal", Psd2PsuType.PERSONAL, null));
+
+        BankAccess reloaded = accessRepository.findById(access.getId()).orElseThrow();
+        assertThat(reloaded.getPsd2SessionId()).isNull();
+        assertThat(reloaded.getPsd2PsuType()).isEqualTo(Psd2PsuType.PERSONAL);
+    }
+
+    @Test
+    void bankenlisteJeLandMitKontoarten() {
+        org.mockito.Mockito.when(psd2.aspsps(any(), org.mockito.ArgumentMatchers.eq("AT"))).thenReturn(List.of(
+                new Psd2Connector.Aspsp("Erste Bank", "AT", null, java.util.Set.of("personal")),
+                new Psd2Connector.Aspsp("Bank Austria", "AT", null, java.util.Set.of("personal", "business", "x")),
+                new Psd2Connector.Aspsp("Erste Bank", "AT", null)));
+
+        List<BankAccessService.Psd2Bank> banks = service.psd2Banks("app-9", pem(), "at");
+
+        assertThat(banks).extracting(BankAccessService.Psd2Bank::name).containsExactly("Bank Austria", "Erste Bank");
+        assertThat(banks.get(0).psuTypes()).containsExactlyInAnyOrder(Psd2PsuType.PERSONAL, Psd2PsuType.BUSINESS);
+        assertThat(banks.get(1).psuTypes()).containsExactly(Psd2PsuType.PERSONAL);
     }
 
     @Test

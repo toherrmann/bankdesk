@@ -28,6 +28,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -82,7 +83,7 @@ class Psd2AuthorizationServiceTest {
     @Test
     void freigabeImBrowserUndEingefuegteAdresse() {
         doReturn(new Psd2Connector.Authorization(URI.create("https://bank.example/login"), "st-1"))
-                .when(psd2).startAuthorization(any(), any(), anyString(), any());
+                .when(psd2).startAuthorization(any(), any(), anyString(), any(), anyString());
         when(interaction.awaitBrowserAuthorization(any(), any(), anyBoolean())).thenAnswer(i -> {
             AuthorizationWait wait = i.getArgument(1);
             return wait.acceptPastedUrl(REDIRECT + "?code=code-7&state=st-1");
@@ -98,7 +99,7 @@ class Psd2AuthorizationServiceTest {
     @Test
     void abbruchLaesstDenZugangUnveraendert() {
         doReturn(new Psd2Connector.Authorization(URI.create("https://bank.example/login"), "st-1"))
-                .when(psd2).startAuthorization(any(), any(), anyString(), any());
+                .when(psd2).startAuthorization(any(), any(), anyString(), any(), anyString());
         when(interaction.awaitBrowserAuthorization(any(), any(), anyBoolean())).thenReturn(false);
 
         assertThatThrownBy(() -> service.authorize(access.getId())).isInstanceOf(UserCancelledException.class);
@@ -110,7 +111,7 @@ class Psd2AuthorizationServiceTest {
     @Test
     void ablehnungDerBankWirdGemeldet() {
         doReturn(new Psd2Connector.Authorization(URI.create("https://bank.example/login"), "st-1"))
-                .when(psd2).startAuthorization(any(), any(), anyString(), any());
+                .when(psd2).startAuthorization(any(), any(), anyString(), any(), anyString());
         when(interaction.awaitBrowserAuthorization(any(), any(), anyBoolean())).thenAnswer(i -> {
             AuthorizationWait wait = i.getArgument(1);
             return wait.acceptPastedUrl(REDIRECT + "?error=access_denied&state=st-1");
@@ -129,8 +130,22 @@ class Psd2AuthorizationServiceTest {
         service.authorize(access.getId());
 
         ArgumentCaptor<Instant> validUntil = ArgumentCaptor.forClass(Instant.class);
-        verify(psd2).startAuthorization(any(), any(), eq(REDIRECT), validUntil.capture());
+        verify(psd2).startAuthorization(any(), any(), eq(REDIRECT), validUntil.capture(), eq("business"));
         assertThat(validUntil.getValue()).isEqualTo(clock.instant().plus(Duration.ofDays(90)));
+    }
+
+    @Test
+    void privatkontoWirdAlsPersonalFreigegeben() {
+        BankAccess stored = reload();
+        stored.setPsd2AspspName(MockPsd2Connector.PAYPAL);
+        stored.setPsd2PsuType(de.bankdesk.domain.Psd2PsuType.PERSONAL);
+        accessRepository.save(stored);
+
+        service.authorize(access.getId());
+
+        verify(psd2).startAuthorization(any(), argThat(a -> MockPsd2Connector.PAYPAL.equals(a.name())), eq(REDIRECT),
+                any(), eq("personal"));
+        assertThat(reload().getPsd2SessionId()).isEqualTo(MockPsd2Connector.PAYPAL_SESSION_ID);
     }
 
     @Test
@@ -141,7 +156,7 @@ class Psd2AuthorizationServiceTest {
         assertThatThrownBy(() -> service.authorize(access.getId()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Application-ID app-123").hasMessageContaining("erneut laden");
-        verify(psd2, never()).startAuthorization(any(), any(), any(), any());
+        verify(psd2, never()).startAuthorization(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -152,7 +167,7 @@ class Psd2AuthorizationServiceTest {
         assertThatThrownBy(() -> service.authorize(access.getId()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Schlüsselbund des Systems ist nicht erreichbar");
-        verify(psd2, never()).startAuthorization(any(), any(), any(), any());
+        verify(psd2, never()).startAuthorization(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -190,7 +205,7 @@ class Psd2AuthorizationServiceTest {
                     .hasMessageContaining("belegt");
 
             // weder Freigabe bei Enable Banking noch Browser
-            verify(psd2, never()).startAuthorization(any(), any(), anyString(), any());
+            verify(psd2, never()).startAuthorization(any(), any(), anyString(), any(), anyString());
             verify(interaction, never()).awaitBrowserAuthorization(any(), any(), anyBoolean());
             assertThat(reload().getPsd2SessionId()).isNull();
         }
@@ -207,7 +222,7 @@ class Psd2AuthorizationServiceTest {
         accessRepository.save(access);
         doReturn(true).when(psd2).needsBrowser();
         doReturn(new Psd2Connector.Authorization(URI.create("https://bank.example/login"), "st-1"))
-                .when(psd2).startAuthorization(any(), any(), anyString(), any());
+                .when(psd2).startAuthorization(any(), any(), anyString(), any(), anyString());
         when(interaction.awaitBrowserAuthorization(any(), any(), anyBoolean())).thenAnswer(call -> {
             de.bankdesk.bank.psd2.AuthorizationWait wait = call.getArgument(1);
             assertThat(wait.accept("code=fremd&state=anders")).isFalse();
@@ -231,7 +246,7 @@ class Psd2AuthorizationServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Port von 1024");
 
-        verify(psd2, never()).startAuthorization(any(), any(), anyString(), any());
+        verify(psd2, never()).startAuthorization(any(), any(), anyString(), any(), anyString());
         verify(interaction, never()).awaitBrowserAuthorization(any(), any(), anyBoolean());
     }
 }

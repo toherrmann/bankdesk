@@ -6,6 +6,7 @@ import de.bankdesk.bank.psd2.Psd2Connector;
 import de.bankdesk.bank.psd2.Psd2Credentials;
 import de.bankdesk.domain.AccessType;
 import de.bankdesk.domain.BankAccess;
+import de.bankdesk.domain.Psd2PsuType;
 import de.bankdesk.repo.BankAccessRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -17,9 +18,12 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -32,7 +36,8 @@ import java.util.concurrent.Executors;
 public class BankAccessService {
 
     /** Ländercode für die Bankenliste von Enable Banking; vorerst nur deutsche Banken. */
-    static final String PSD2_COUNTRY = "DE";
+    /** Land der Bank, wenn keins gewählt ist. */
+    public static final String DEFAULT_COUNTRY = "DE";
 
     private final BankAccessRepository repository;
     private final BankConnector connector;
@@ -120,8 +125,14 @@ public class BankAccessService {
             // Erlaubt (Adresse wird dann eingefügt), aber ungewöhnlich: kein Fehler.
             log.info("PSD2-Zugang mit Redirect-URL ohne localhost; Rückleitung nur per „Adresse einfügen“.");
         }
+        if (!country(form).matches("[A-Z]{2}")) {
+            errors.add("Bitte das Land der Bank auswählen.");
+        }
         if (trim(form.aspspName()).isEmpty()) {
             errors.add("Bitte die Bank auswählen.");
+        }
+        if (form.psuType() == null) {
+            errors.add("Bitte die Kontoart (privat oder geschäftlich) auswählen.");
         }
         BankAccess existing = id == null ? null : repository.findById(id).orElse(null);
         boolean keyNeeded = existing == null || !applicationId.equals(existing.getPsd2ApplicationId());
@@ -135,6 +146,19 @@ public class BankAccessService {
         if (form.privateKeyPem() != null && !psd2Keys.isAvailable()) {
             errors.add("Ohne Schlüsselbund des Systems lässt sich der Schlüssel nicht speichern.");
         }
+    }
+
+    private static String country(BankAccessForm form) {
+        String country = trim(form.aspspCountry());
+        return country.isEmpty() ? DEFAULT_COUNTRY : country.toUpperCase();
+    }
+
+    /**
+     * Bank aus der Liste von Enable Banking.
+     *
+     * @param psuTypes angebotene Kontoarten; leer = keine Angabe
+     */
+    public record Psd2Bank(String name, Set<Psd2PsuType> psuTypes) {
     }
 
     /** Legt einen FinTS-Zugang an ({@code id == null}) oder ändert ihn. */
@@ -205,13 +229,19 @@ public class BankAccessService {
             }
             String oldApplicationId = access.getPsd2ApplicationId();
             String oldSession = access.getPsd2SessionId();
+            // Andere Bank, anderes Land oder andere Kontoart: die bisherige Freigabe gilt nicht mehr.
             boolean consentInvalid = id != null && (!applicationId.equals(oldApplicationId)
-                    || !trim(form.aspspName()).equals(access.getPsd2AspspName()));
+                    || !trim(form.aspspName()).equals(access.getPsd2AspspName())
+                    || !country(form).equals(access.getPsd2AspspCountry() == null ? DEFAULT_COUNTRY
+                            : access.getPsd2AspspCountry())
+                    || form.psuType() != (access.getPsd2PsuType() == null ? Psd2PsuType.BUSINESS
+                            : access.getPsd2PsuType()));
             access.setAccessType(AccessType.PSD2);
             access.setName(trim(form.name()));
             access.setPsd2ApplicationId(applicationId);
             access.setPsd2AspspName(trim(form.aspspName()));
-            access.setPsd2AspspCountry(PSD2_COUNTRY);
+            access.setPsd2AspspCountry(country(form));
+            access.setPsd2PsuType(form.psuType());
             access.setPsd2RedirectUrl(trim(form.redirectUrl()));
             if (consentInvalid) {
                 access.setPsd2SessionId(null);
@@ -230,7 +260,7 @@ public class BankAccessService {
      * Namen der Banken, die Enable Banking für diese Application anbietet. Ohne {@code privateKeyPem} wird der
      * gespeicherte Schlüssel genommen. Blockiert (Netz, Schlüsselbund); nicht im JavaFX-Thread aufrufen.
      */
-    public List<String> psd2Banks(String applicationId, char[] privateKeyPem) {
+    public List<Psd2Bank> psd2Banks(String applicationId, char[] privateKeyPem, String country) {
         String id = trim(applicationId);
         if (id.isEmpty()) {
             throw new IllegalArgumentException("Bitte zuerst die Application-ID eingeben.");
@@ -240,11 +270,17 @@ public class BankAccessService {
                 () -> Psd2KeyStore.missingKey(id, psd2Keys.isAvailable()));
         Psd2Credentials credentials = new Psd2Credentials(id, key);
         try {
-            return psd2.aspsps(credentials, PSD2_COUNTRY).stream()
-                    .map(Psd2Connector.Aspsp::name)
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .sorted(Comparator.comparing(String::toLowerCase))
+            String wanted = country == null || country.isBlank() ? DEFAULT_COUNTRY : country.trim().toUpperCase();
+            Map<String, Psd2Bank> banks = new LinkedHashMap<>();
+            for (Psd2Connector.Aspsp aspsp : psd2.aspsps(credentials, wanted)) {
+                if (aspsp.name() != null && !banks.containsKey(aspsp.name())) {
+                    Set<Psd2PsuType> types = EnumSet.noneOf(Psd2PsuType.class);
+                    aspsp.psuTypes().forEach(t -> Psd2PsuType.fromApiValue(t).ifPresent(types::add));
+                    banks.put(aspsp.name(), new Psd2Bank(aspsp.name(), Set.copyOf(types)));
+                }
+            }
+            return banks.values().stream()
+                    .sorted(Comparator.comparing(b -> b.name().toLowerCase()))
                     .toList();
         } finally {
             credentials.wipe();

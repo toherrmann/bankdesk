@@ -100,9 +100,16 @@ public record AccountView(long id, long accessId, String accessName, String name
         return Account.identifier(iban, accountNumber);
     }
 
-    /** {@link #identifier()} in Vierergruppen für die Anzeige. */
+    /**
+     * {@link #identifier()} für die Anzeige: IBAN und Kartennummern in Vierergruppen, andere Kennungen (PSD2-Konten
+     * ohne IBAN, z. B. die E-Mail-Adresse bei PayPal) unverändert.
+     */
     public String formattedIdentifier() {
-        return Ibans.format(identifier());
+        String identifier = identifier();
+        if (iban == null && !identifier.replace(" ", "").matches("\\d+")) {
+            return identifier;
+        }
+        return Ibans.format(identifier);
     }
 
     /** Bezeichnung, sonst Kontoart, sonst IBAN bzw. Kontonummer. */

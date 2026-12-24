@@ -40,6 +40,7 @@ import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -100,15 +101,19 @@ public class EnableBankingConnector implements Psd2Connector {
         List<Aspsp> result = new ArrayList<>();
         for (JsonNode aspsp : response.path("aspsps")) {
             JsonNode validity = aspsp.path("maximum_consent_validity");
+            Set<String> psuTypes = new LinkedHashSet<>();
+            for (JsonNode psuType : aspsp.path("psu_types")) {
+                psuTypes.add(psuType.asString());
+            }
             result.add(new Aspsp(aspsp.path("name").asString(), aspsp.path("country").asString(),
-                    validity.isNumber() ? Duration.ofSeconds(validity.asLong()) : null));
+                    validity.isNumber() ? Duration.ofSeconds(validity.asLong()) : null, psuTypes));
         }
         return result;
     }
 
     @Override
     public Authorization startAuthorization(Psd2Credentials credentials, Aspsp aspsp, String redirectUrl,
-                                            Instant validUntil) {
+                                            Instant validUntil, String psuType) {
         String state = UUID.randomUUID().toString();
         ObjectNode body = json.createObjectNode();
         body.putObject("access").put("valid_until", validUntil.truncatedTo(ChronoUnit.SECONDS).toString());
@@ -116,8 +121,8 @@ public class EnableBankingConnector implements Psd2Connector {
         body.put("state", state);
         body.put("redirect_url", redirectUrl);
         // GEPRÜFT (ING, 15.12.2026): Freigabe für das Geschäftskonto mit "business" erteilt.
-        // UNGEPRÜFT: Privatkonten bräuchten "personal".
-        body.put("psu_type", "business");
+        // UNGEPRÜFT: "personal" für Privatkonten (PayPal).
+        body.put("psu_type", psuType);
         JsonNode response = post(credentials, "/auth", body);
         return new Authorization(URI.create(response.path("url").asString()), state);
     }
@@ -181,18 +186,21 @@ public class EnableBankingConnector implements Psd2Connector {
     private AccountData account(Psd2Credentials credentials, String uid, SyncRequest request, List<String> warnings) {
         String path = "/accounts/" + encode(uid);
         JsonNode details = accountGet(credentials, path + "/details");
-        String iban = details.path("account_id").path("iban").asString(null);
-        if (iban == null || iban.isBlank()) {
-            // Konten werden über die IBAN wiedererkannt; ohne sie (z. B. Kreditkarte) lässt sich nichts speichern.
-            warnings.add("Ein Konto ohne IBAN wurde übersprungen.");
+        String iban = blankToNull(details.path("account_id").path("iban").asString(null));
+        String accountNumber = iban == null ? accountNumber(details) : null;
+        if (iban == null && accountNumber == null) {
+            // Konten werden über IBAN oder Kennung wiedererkannt; ohne beides lässt sich nichts speichern.
+            warnings.add("Ein Konto ohne IBAN und ohne Kennung wurde übersprungen.");
             return null;
         }
+        String key = iban != null ? iban : accountNumber;
         String currency = details.path("currency").asString(null);
         // UNGEPRÜFT: "name" ist laut API der Kontoinhaber, "details" die Kontobezeichnung, "product" das Produkt.
         String product = details.path("product").asString(null);
         String name = details.path("details").asString(product);
         String owner = details.path("name").asString(null);
-        String label = iban;
+        // Ohne IBAN kann die Kennung eine E-Mail-Adresse sein (PayPal): in Hinweisen und Logs nur gekürzt.
+        String label = iban != null ? iban : masked(accountNumber);
 
         BalanceData balance = null;
         if (request.balances()) {
@@ -210,7 +218,7 @@ public class EnableBankingConnector implements Psd2Connector {
         List<BookingData> pending = null;
         if (request.bookings()) {
             try {
-                List<JsonNode> transactions = transactions(credentials, path, request.sinceFor(iban));
+                List<JsonNode> transactions = transactions(credentials, path, request.sinceFor(key));
                 booked = new ArrayList<>();
                 pending = new ArrayList<>();
                 int unreadable = 0;
@@ -234,7 +242,36 @@ public class EnableBankingConnector implements Psd2Connector {
             }
         }
         // Per PSD2 (Enable Banking, nur Abruf) ist kein Auftrag freigeschaltet; Überweisen wird ausgeblendet.
-        return new AccountData(iban, null, name, product, currency, owner, balance, booked, pending, Set.of());
+        return new AccountData(iban, null, name, product, currency, owner, balance, booked, pending, Set.of(),
+                accountNumber);
+    }
+
+    /**
+     * Kennung eines Kontos ohne IBAN: die Kontokennung der Bank ({@code account_id.other.identification}), sonst der
+     * {@code identification_hash} von Enable Banking. UNGEPRÜFT (PayPal): welche Kennung PayPal liefert (vermutlich die
+     * E-Mail-Adresse oder eine Konto-ID) und ob der {@code identification_hash} über neue Freigaben hinweg gleich bleibt;
+     * ändert sich die Kennung, legt der nächste Abruf ein neues Konto an. Ebenso UNGEPRÜFT: ob Guthaben in anderen
+     * Währungen als eigene Konten kommen.
+     */
+    static String accountNumber(JsonNode details) {
+        String other = blankToNull(details.path("account_id").path("other").path("identification").asString(null));
+        if (other != null) {
+            return other;
+        }
+        return blankToNull(details.path("identification_hash").asString(null));
+    }
+
+    /** Kennung ohne IBAN für Hinweise und Logs: nur die letzten vier Zeichen. */
+    static String masked(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            return "(ohne Kennung)";
+        }
+        String trimmed = identifier.trim();
+        return trimmed.length() <= 4 ? "Konto " + trimmed : "Konto …" + trimmed.substring(trimmed.length() - 4);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private List<JsonNode> transactions(Psd2Credentials credentials, String accountPath, LocalDate since) {

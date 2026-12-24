@@ -125,7 +125,9 @@ gebunden und deshalb nicht im Repository: Beantrage eine eigene (kostenlos) und 
 **Banken ohne FinTS (PSD2):** Konten, die nur über PSD2 erreichbar sind, ruft BankDesk über
 [Enable Banking](https://enablebanking.com) ab (nur Salden und Umsätze). Dafür brauchst du dort eine eigene
 Application; deren ID und den privaten Schlüssel (`.pem`) gibst du beim Anlegen des Zugangs ein, der Schlüssel landet
-im Schlüsselbund des Systems.
+im Schlüsselbund des Systems. Land der Bank und Kontoart (privat oder geschäftlich) wählst du im Zugang. So lässt sich
+auch ein **PayPal-Konto** abrufen (bei Enable Banking unter Deutschland, Kontoart „Privat“); es hat keine IBAN und
+erscheint mit der Kennung, die PayPal liefert. Der PayPal-Abruf ist noch nicht mit einem echten Konto erprobt.
 
 ## Stand
 

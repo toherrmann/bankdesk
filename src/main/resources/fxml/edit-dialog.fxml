@@ -84,6 +84,17 @@
                     <Label text=".pem-Datei der Application, per Dateiauswahl oder hierher ziehen. Sie kommt in den Schlüsselbund des Systems; die Datei kann danach gelöscht werden." styleClass="hint" wrapText="true" minHeight="-Infinity"/>
                 </VBox>
 
+                <HBox spacing="16">
+                    <VBox spacing="6" HBox.hgrow="ALWAYS">
+                        <Label text="Land der Bank" styleClass="field-label-strong"/>
+                        <ComboBox fx:id="countryBox" maxWidth="Infinity"/>
+                    </VBox>
+                    <VBox spacing="6" HBox.hgrow="ALWAYS">
+                        <Label text="Kontoart" styleClass="field-label-strong"/>
+                        <ComboBox fx:id="psuTypeBox" maxWidth="Infinity"/>
+                    </VBox>
+                </HBox>
+
                 <VBox spacing="6">
                     <Label text="Bank" styleClass="field-label-strong"/>
                     <HBox spacing="8" alignment="CENTER_LEFT">
@@ -92,7 +103,7 @@
                             <graphic><FontIcon iconLiteral="fas-sync-alt"/></graphic>
                         </Button>
                     </HBox>
-                    <Label text="Name der Bank bei Enable Banking. „Banken laden“ fragt die Liste mit Application-ID und Schlüssel ab." styleClass="hint" wrapText="true" minHeight="-Infinity"/>
+                    <Label text="Name der Bank bei Enable Banking. „Banken laden“ fragt die Liste des Landes mit Application-ID und Schlüssel ab. PayPal: Land Deutschland, Kontoart Privat." styleClass="hint" wrapText="true" minHeight="-Infinity"/>
                 </VBox>
 
                 <VBox spacing="6">

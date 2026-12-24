@@ -52,6 +52,10 @@ public class BankAccess {
     /** Land der Bank (ASPSP), z. B. "DE". */
     @Column(length = 2)
     private String psd2AspspCountry;
+    /** Kontoart für die Freigabe ({@code psu_type}); bei PSD2-Zugängen vor V20 {@code BUSINESS}. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private Psd2PsuType psd2PsuType;
     /** In der Application eingetragene Redirect-URL, an die die Bank nach der Freigabe zurückleitet. */
     @Column(length = 500)
     private String psd2RedirectUrl;
