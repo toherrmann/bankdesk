@@ -408,4 +408,13 @@ class EnableBankingConnectorTest {
         assertThat(result.accounts().getFirst().bookings()).hasSize(1);
         assertThat(result.warnings()).isEmpty();
     }
+
+    @Test
+    void mehrwaehrungskontoNimmtDieWaehrungDesSaldos() {
+        var balance = new de.bankdesk.bank.SyncResult.BalanceData(new java.math.BigDecimal("87.35"), "EUR", null);
+        assertThat(EnableBankingConnector.currency("XXX", balance)).isEqualTo("EUR");
+        assertThat(EnableBankingConnector.currency(null, balance)).isEqualTo("EUR");
+        assertThat(EnableBankingConnector.currency("XXX", null)).isNull();
+        assertThat(EnableBankingConnector.currency("USD", balance)).isEqualTo("USD");
+    }
 }

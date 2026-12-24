@@ -308,7 +308,7 @@ public class AccountSyncService {
         if (account.getAccountType() != null && !account.getAccountType().isBlank()) {
             return account.getAccountType();
         }
-        return Ibans.format(account.identifier());
+        return Ibans.formatIdentifier(account.identifier());
     }
 
     private int storeBookings(Account account, List<BookingData> bookings, List<String> warnings) {

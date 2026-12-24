@@ -194,7 +194,6 @@ public class EnableBankingConnector implements Psd2Connector {
             return null;
         }
         String key = iban != null ? iban : accountNumber;
-        String currency = details.path("currency").asString(null);
         // UNGEPRÜFT: "name" ist laut API der Kontoinhaber, "details" die Kontobezeichnung, "product" das Produkt.
         String product = details.path("product").asString(null);
         String name = details.path("details").asString(product);
@@ -241,9 +240,21 @@ public class EnableBankingConnector implements Psd2Connector {
                 warnings.add("Umsätze für " + label + " konnten nicht abgerufen werden (" + e.getMessage() + ").");
             }
         }
+        String currency = currency(details.path("currency").asString(null), balance);
         // Per PSD2 (Enable Banking, nur Abruf) ist kein Auftrag freigeschaltet; Überweisen wird ausgeblendet.
         return new AccountData(iban, null, name, product, currency, owner, balance, booked, pending, Set.of(),
                 accountNumber);
+    }
+
+    /**
+     * Währung des Kontos. Mehrwährungskonten melden "XXX" (ISO 4217: keine Währung; beobachtet bei PayPal,
+     * 24.12.2026); dann gilt die Währung des Saldos, ohne Saldo keine ({@code null}, die Umsätze behalten ihre eigene).
+     */
+    static String currency(String accountCurrency, BalanceData balance) {
+        if (accountCurrency != null && !accountCurrency.isBlank() && !"XXX".equalsIgnoreCase(accountCurrency)) {
+            return accountCurrency;
+        }
+        return balance == null || "XXX".equalsIgnoreCase(balance.currency()) ? null : balance.currency();
     }
 
     /**

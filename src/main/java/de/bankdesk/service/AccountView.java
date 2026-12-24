@@ -105,11 +105,7 @@ public record AccountView(long id, long accessId, String accessName, String name
      * ohne IBAN, z. B. die E-Mail-Adresse bei PayPal) unverändert.
      */
     public String formattedIdentifier() {
-        String identifier = identifier();
-        if (iban == null && !identifier.replace(" ", "").matches("\\d+")) {
-            return identifier;
-        }
-        return Ibans.format(identifier);
+        return iban != null ? Ibans.format(iban) : Ibans.formatIdentifier(identifier());
     }
 
     /** Bezeichnung, sonst Kontoart, sonst IBAN bzw. Kontonummer. */

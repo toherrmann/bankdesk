@@ -80,10 +80,30 @@ class BookingFilterTest {
         BookingTotals totals = BookingTotals.of(ALL);
 
         assertThat(totals.count()).isEqualTo(3);
-        assertThat(totals.incoming()).isEqualByComparingTo("3200.00");
-        assertThat(totals.outgoing()).isEqualByComparingTo("-953.50");
-        assertThat(totals.sum()).isEqualByComparingTo("2246.50");
-        assertThat(BookingTotals.of(List.of()).sum()).isEqualByComparingTo("0");
+        assertThat(totals.incoming()).containsOnlyKeys("EUR");
+        assertThat(BookingTotals.amount(totals.incoming(), "EUR")).isEqualByComparingTo("3200.00");
+        assertThat(BookingTotals.amount(totals.outgoing(), "EUR")).isEqualByComparingTo("-953.50");
+        assertThat(BookingTotals.amount(totals.sum(), "EUR")).isEqualByComparingTo("2246.50");
+        assertThat(totals.format(totals.sum())).isEqualTo("2.246,50 €");
+        BookingTotals empty = BookingTotals.of(List.of());
+        assertThat(empty.sum()).isEmpty();
+        assertThat(empty.format(empty.sum())).isEqualTo("0,00 €");
+    }
+
+    @Test
+    void summenJeWaehrungGetrennt() {
+        List<BookingRow> rows = new java.util.ArrayList<>(ALL);
+        rows.add(new BookingRow(9, LocalDate.of(2026, 12, 6), null, new BigDecimal("-20.00"), "USD",
+                "Musterladen", null, "Kauf", null, null, null, null, null, false));
+        rows.add(new BookingRow(10, LocalDate.of(2026, 12, 6), null, new BigDecimal("5.00"), null,
+                "Erika Beispiel", null, "Rückzahlung", null, null, null, null, null, false));
+
+        BookingTotals totals = BookingTotals.of(rows, "EUR");
+
+        assertThat(totals.count()).isEqualTo(5);
+        assertThat(BookingTotals.amount(totals.sum(), "EUR")).isEqualByComparingTo("2251.50");
+        assertThat(BookingTotals.amount(totals.outgoing(), "USD")).isEqualByComparingTo("-20.00");
+        assertThat(totals.format(totals.sum())).startsWith("2.251,50 € + ").contains("20,00");
     }
 
     @Test
@@ -96,9 +116,9 @@ class BookingFilterTest {
         BookingTotals totals = BookingTotals.of(rows);
 
         assertThat(totals.count()).isEqualTo(3);
-        assertThat(totals.sum()).isEqualByComparingTo("2246.50");
+        assertThat(BookingTotals.amount(totals.sum(), "EUR")).isEqualByComparingTo("2246.50");
         assertThat(totals.pendingCount()).isEqualTo(1);
-        assertThat(totals.pendingSum()).isEqualByComparingTo("-12.80");
+        assertThat(BookingTotals.amount(totals.pendingSum(), "EUR")).isEqualByComparingTo("-12.80");
         assertThat(BookingFilter.NONE.withText("bäckerei").test(pending)).isTrue();
     }
 }

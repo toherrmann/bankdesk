@@ -155,7 +155,7 @@ public class AccountsController {
         nameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().displayName()));
         ibanColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().identifier()));
         ibanColumn.setCellFactory(c -> new IbanCell<>(value -> statusInfo.show(
-                Ibans.isValid(value) ? "IBAN kopiert" : "Kartennummer kopiert", Ibans.format(value))));
+                copiedLabel(value), Ibans.formatIdentifier(value))));
         balanceColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().balance()));
         balanceColumn.setCellFactory(c -> new AmountCell<>(AccountView::currency));
         timestampColumn.setCellValueFactory(c -> new SimpleStringProperty(
@@ -362,14 +362,31 @@ public class AccountsController {
             subtitle.setText("Konten aller Bank-Zugänge");
         } else {
             title.setText(choice.access().getName());
-            subtitle.setText("BLZ " + choice.access().getFormattedBankCode() + " · Benutzerkennung "
-                    + choice.access().getUserId());
+            subtitle.setText(accessSubtitle(choice.access()));
         }
 
         if (selected != null) {
             accounts.stream().filter(a -> a.id() == selected.id()).findFirst()
                     .ifPresent(a -> accountTable.getSelectionModel().select(a));
         }
+    }
+
+    /** Untertitel eines Zugangs: bei FinTS BLZ und Benutzerkennung, bei PSD2 die Bank (PSD2 hat beides nicht). */
+    static String accessSubtitle(BankAccess access) {
+        if (access.isPsd2()) {
+            String bank = access.getPsd2AspspName();
+            return "PSD2 über Enable Banking" + (bank == null || bank.isBlank() ? "" : " · " + bank);
+        }
+        return "BLZ " + access.getFormattedBankCode() + " · Benutzerkennung "
+                + (access.getUserId() == null ? "" : access.getUserId());
+    }
+
+    /** Hinweis nach dem Kopieren der Kennung: IBAN, Kartennummer oder (PSD2 ohne IBAN) Kennung. */
+    static String copiedLabel(String value) {
+        if (Ibans.isValid(value)) {
+            return "IBAN kopiert";
+        }
+        return Ibans.isDigits(value) ? "Kartennummer kopiert" : "Kennung kopiert";
     }
 
     private Long filterAccessId() {

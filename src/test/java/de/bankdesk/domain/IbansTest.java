@@ -54,4 +54,14 @@ class IbansTest {
 
         assertThat(iban.toString()).isEqualTo("DE89370400440532013000");
     }
+
+    @Test
+    void kennungOhneIbanBleibtUnveraendert() {
+        assertThat(Ibans.formatIdentifier("erika@example.org")).isEqualTo("erika@example.org");
+        assertThat(Ibans.normalizeIdentifier(" erika@example.org ")).isEqualTo("erika@example.org");
+        assertThat(Ibans.formatIdentifier("de89370400440532013000")).isEqualTo("DE89 3704 0044 0532 0130 00");
+        assertThat(Ibans.formatIdentifier("4111111111111111")).isEqualTo("4111 1111 1111 1111");
+        assertThat(Ibans.normalizeIdentifier("4111 1111 1111 1111")).isEqualTo("4111111111111111");
+        assertThat(Ibans.formatIdentifier(null)).isEmpty();
+    }
 }

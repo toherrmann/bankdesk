@@ -98,7 +98,10 @@ public class MockPsd2Connector implements Psd2Connector {
         // nichts zu tun
     }
 
-    /** PayPal-Konto ohne IBAN: freitags ein Einkauf, am 15. eine Erstattung; nur Tage vor heute. */
+    /**
+     * PayPal-Konto ohne IBAN: freitags ein Einkauf, am 15. eine Erstattung, am 1. ein Abo in US-Dollar (PayPal
+     * führt Umsätze in Fremdwährung im selben Konto); nur Tage vor heute.
+     */
     private AccountData payPal(SyncRequest request) {
         LocalDate today = LocalDate.now(clock);
         LocalDate since = request.sinceFor(PAYPAL_ID) != null ? request.sinceFor(PAYPAL_ID)
@@ -112,6 +115,10 @@ public class MockPsd2Connector implements Psd2Connector {
             if (day.getDayOfMonth() == 15) {
                 booked.add(new BookingData(day, day, new BigDecimal("12.50"), "EUR", "Erika Beispiel",
                         null, "Anteil Geschenk", null));
+            }
+            if (day.getDayOfMonth() == 1) {
+                booked.add(new BookingData(day, day, new BigDecimal("-9.99"), "USD", "Musterdienst Inc.",
+                        null, "Abo " + day.getMonthValue() + "/" + day.getYear(), null));
             }
         }
         return new AccountData(null, null, "PayPal", "PayPal-Konto", "EUR", "Erika Mustermann",

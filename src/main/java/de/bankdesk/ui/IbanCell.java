@@ -18,7 +18,8 @@ import java.util.function.Consumer;
 
 /**
  * Tabellenzelle mit formatierter IBAN und einem Button daneben, der sie in die Zwischenablage kopiert.
- * Kopiert wird die IBAN ohne Leerzeichen, so wie Online-Banking-Formulare sie erwarten; {@code onCopied}
+ * Kopiert wird die IBAN ohne Leerzeichen, so wie Online-Banking-Formulare sie erwarten; andere Kennungen
+ * (PSD2-Konten ohne IBAN, z. B. die E-Mail-Adresse bei PayPal) bleiben unverändert. {@code onCopied}
  * bekommt sie danach (für den Hinweis in der Statusleiste).
  */
 class IbanCell<S> extends TableCell<S, String> {
@@ -34,7 +35,7 @@ class IbanCell<S> extends TableCell<S, String> {
         copyButton.setTooltip(new Tooltip("IBAN kopieren"));
         copyButton.setFocusTraversable(false);
         copyButton.setOnAction(e -> {
-            String iban = Ibans.normalize(getItem());
+            String iban = Ibans.normalizeIdentifier(getItem());
             ClipboardContent content = new ClipboardContent();
             content.putString(iban);
             Clipboard.getSystemClipboard().setContent(content);
@@ -53,7 +54,7 @@ class IbanCell<S> extends TableCell<S, String> {
         if (empty || iban == null || iban.isBlank()) {
             setGraphic(null);
         } else {
-            text.setText(Ibans.format(iban));
+            text.setText(Ibans.formatIdentifier(iban));
             setGraphic(box);
         }
     }

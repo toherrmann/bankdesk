@@ -466,4 +466,21 @@ class AccountsControllerTest {
 
         verify(actions).refetchHistory(any(), org.mockito.ArgumentMatchers.same(first), any());
     }
+
+    @Test
+    void untertitelNenntBeiPsd2DieBankStattBenutzerkennung() {
+        assertThat(AccountsController.accessSubtitle(access(1L, "Testbank", "12345678")))
+                .isEqualTo("BLZ 123 456 78 · Benutzerkennung kunde");
+        BankAccess psd2 = new BankAccess();
+        psd2.setAccessType(de.bankdesk.domain.AccessType.PSD2);
+        psd2.setPsd2AspspName("PayPal");
+        assertThat(AccountsController.accessSubtitle(psd2)).isEqualTo("PSD2 über Enable Banking · PayPal");
+    }
+
+    @Test
+    void kopierhinweisJeNachKennung() {
+        assertThat(AccountsController.copiedLabel("DE89370400440532013000")).isEqualTo("IBAN kopiert");
+        assertThat(AccountsController.copiedLabel("4111111111111111")).isEqualTo("Kartennummer kopiert");
+        assertThat(AccountsController.copiedLabel("erika@example.org")).isEqualTo("Kennung kopiert");
+    }
 }
