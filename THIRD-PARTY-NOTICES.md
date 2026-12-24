@@ -2,7 +2,7 @@
 
 BankDesk selbst steht unter der MIT-Lizenz (`LICENSE`). Ausgenommen sind die Erweiterungen von hbci4j (siehe unten),
 die wie hbci4j unter der LGPL 2.1 oder später stehen. Die folgenden Bibliotheken werden mit BankDesk ausgeliefert
-(Laufzeit-Abhängigkeiten, Stand hbci4j 4.1.18 / Spring Boot 4.0.4) und stehen unter ihren eigenen Lizenzen. Die
+(Laufzeit-Abhängigkeiten, Stand hbci4j 4.1.18 / Spring Boot 4.2.1) und stehen unter ihren eigenen Lizenzen. Die
 Lizenztexte liegen den jeweiligen Jar-Dateien bei (meist `META-INF/LICENSE`) oder sind unter dem angegebenen Link
 abrufbar.
 

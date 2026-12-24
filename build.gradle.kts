@@ -1,6 +1,6 @@
 plugins {
     java
-    id("org.springframework.boot") version "4.0.4"
+    id("org.springframework.boot") version "4.2.1"
     id("io.spring.dependency-management") version "1.1.7"
     id("org.openjfx.javafxplugin") version "0.1.0"
     id("io.freefair.lombok") version "9.8.3"
@@ -14,8 +14,7 @@ val javaFxVersion = "27.0.1.1"
 val testFxVersion = "4.0.18"
 val ibanCommonsVersion = "1.8.14"
 val ikonliVersion = "12.4.0"
-val nimbusVersion = "10.11"
-val jacksonVersion = "3.3.0"
+val nimbusVersion = "10.11.1"
 val bouncycastleVersion = "1.87"
 val javaKeyringVersion = "1.0.4"
 val commonsCsvVersion = "1.14.1"
@@ -45,7 +44,8 @@ dependencies {
     implementation("com.github.hbci4j:hbci4j-core:$hbci4jVersion")
     implementation("de.speedbanking:iban-commons:$ibanCommonsVersion")
     implementation("com.nimbusds:nimbus-jose-jwt:${nimbusVersion}")
-    implementation("tools.jackson.core:jackson-databind:${jacksonVersion}")
+    // Version verwaltet Spring Boot: eine eigene passte nicht zu jackson-core/-annotations aus Spring Boot
+    implementation("tools.jackson.core:jackson-databind")
     implementation("org.bouncycastle:bcpkix-jdk18on:${bouncycastleVersion}")
     implementation("com.github.javakeyring:java-keyring:$javaKeyringVersion")
     implementation("org.apache.commons:commons-csv:$commonsCsvVersion")
