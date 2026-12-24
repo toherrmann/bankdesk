@@ -21,11 +21,6 @@
   ],
   "packageRules": [
     {
-      "description": "Major-Updates erst nach Freigabe im Dependency Dashboard",
-      "matchUpdateTypes": ["major"],
-      "dependencyDashboardApproval": true
-    },
-    {
       "description": "JavaFX gemeinsam aktualisieren, ohne Early-Access-Versionen (z. B. 28-ea+12; der Regex-Manager erkennt sie nicht als Vorabversion)",
       "matchPackageNames": ["org.openjfx:**"],
       "groupName": "JavaFX",
