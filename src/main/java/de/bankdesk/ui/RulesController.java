@@ -78,7 +78,7 @@ public class RulesController {
         conditionColumn.setCellValueFactory(c -> text(condition(c.getValue())));
         directionColumn.setCellValueFactory(c -> text(c.getValue().direction().label()));
         ledgerColumn.setCellValueFactory(c -> text(c.getValue().ledgerAccountNumber()));
-        purposeColumn.setCellValueFactory(c -> text(c.getValue().purpose()));
+        purposeColumn.setCellValueFactory(c -> text(purposeText(c.getValue())));
         enabledColumn.setCellValueFactory(c -> text(c.getValue().enabled() ? "ja" : "nein"));
         ruleTable.setItems(rules);
         ruleTable.setRowFactory(t -> {
@@ -190,10 +190,23 @@ public class RulesController {
         if (rule.ledgerAccountNumber() != null) {
             parts.add(rule.ledgerAccountNumber());
         }
-        if (rule.purpose() != null) {
+        if (rule.purposePattern() != null) {
+            parts.add("Zweck " + purposeText(rule));
+        } else if (rule.purpose() != null) {
             parts.add("Zweck „" + rule.purpose() + "“");
         }
         return String.join(", ", parts);
+    }
+
+    /**
+     * Zweck-Aktion für die Spalte „Verwendungszweck“: fester Text unverändert, Suchen und Ersetzen als
+     * „Muster“ → „Ersetzung“; {@code null} ohne Zweck-Aktion.
+     */
+    static String purposeText(LedgerRuleView rule) {
+        if (rule.purposePattern() != null) {
+            return "„" + rule.purposePattern() + "“ → „" + (rule.purpose() == null ? "" : rule.purpose()) + "“";
+        }
+        return rule.purpose();
     }
 
     /** Nach dem Speichern: Liste neu laden, ggf. das Anwenden melden und die Umsätze neu laden. */

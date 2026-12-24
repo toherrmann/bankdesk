@@ -247,4 +247,73 @@ class LedgerRuleServiceTest {
         assertThat(service.apply(id)).isZero();
         assertThat(entry.getLedgerAccountNumber()).isNull();
     }
+
+    private static LedgerRuleForm replaceForm(String search, String replacement) {
+        return new LedgerRuleForm(null, null, List.of(new RuleCondition(RuleField.PURPOSE, RuleOperator.CONTAINS,
+                "festnetz")), RuleDirection.ANY, null, true, replacement, search);
+    }
+
+    @Test
+    void suchenUndErsetzenSpeichernUndLaden() {
+        long id = service.save(null, replaceForm(" .*RG (\\d+).* ", " Mobilfunk ReNr $1 "));
+
+        LedgerRuleView view = service.rules().getFirst();
+        assertThat(view.id()).isEqualTo(id);
+        assertThat(view.purposePattern()).isEqualTo(".*RG (\\d+).*");
+        assertThat(view.purpose()).isEqualTo("Mobilfunk ReNr $1");
+        assertThat(view.ledgerAccountNumber()).isNull();
+        assertThat(view.toForm().purposePattern()).isEqualTo(".*RG (\\d+).*");
+
+        // leere Ersetzung löscht die Treffer und ist erlaubt
+        service.save(id, replaceForm("/\\d+", null));
+        assertThat(service.rules().getFirst().purpose()).isEmpty();
+
+        // zurück auf festen Text: Muster weg
+        service.save(id, purposeForm(null, "festnetz", null, "Telefon"));
+        assertThat(service.rules().getFirst().purposePattern()).isNull();
+        assertThat(service.rules().getFirst().purpose()).isEqualTo("Telefon");
+    }
+
+    @Test
+    void suchenUndErsetzenFehler() {
+        assertThatThrownBy(() -> service.save(null, replaceForm("(", "x")))
+                .isInstanceOfSatisfying(ValidationException.class, e -> assertThat(e.errors())
+                        .singleElement().asString().startsWith("Ungültiger regulärer Ausdruck im Verwendungszweck"));
+        assertThatThrownBy(() -> service.save(null, replaceForm("RG (\\d+)", "$2")))
+                .isInstanceOfSatisfying(ValidationException.class, e -> assertThat(e.errors())
+                        .containsExactly("Die Gruppe $2 gibt es im Suchmuster nicht."));
+        assertThatThrownBy(() -> service.save(null, replaceForm("x".repeat(501), "y")))
+                .isInstanceOfSatisfying(ValidationException.class, e -> assertThat(e.errors())
+                        .containsExactly("Das Suchmuster für den Verwendungszweck ist zu lang (höchstens 500 Zeichen)."));
+        assertThatThrownBy(() -> service.save(null, replaceForm("x", "y".repeat(2001))))
+                .isInstanceOfSatisfying(ValidationException.class, e -> assertThat(e.errors())
+                        .containsExactly("Die Ersetzung ist zu lang (höchstens 2000 Zeichen)."));
+    }
+
+    @Test
+    void vorschauFuerSuchenUndErsetzen() {
+        String bill = "Festnetz Vertragskonto 4725747165 RG 7395190172/09.12.2026";
+        assertThat(service.previewPurpose(".*RG (\\d+).*", "Mobilfunk ReNr $1", bill))
+                .isEqualTo(new LedgerRuleService.PurposePreview("Mobilfunk ReNr 7395190172", null));
+        assertThat(service.previewPurpose("Miete", "x", bill)).isEqualTo(new LedgerRuleService.PurposePreview(null, null));
+        assertThat(service.previewPurpose("RG", "$1", bill).error()).isEqualTo("Die Gruppe $1 gibt es im Suchmuster nicht.");
+        assertThat(service.previewPurpose(" ", "x", bill)).isEqualTo(new LedgerRuleService.PurposePreview(null, null));
+        // Fehler auch ohne Beispiel
+        assertThat(service.previewPurpose("(", "x", null).error()).startsWith("Ungültiger regulärer Ausdruck");
+    }
+
+    @Test
+    void anwendenMitSuchenUndErsetzen() {
+        BookingEntry bill = booking(giro, "Festnetz Vertragskonto 4725747165 RG 7395190172/09.12.2026", "g1");
+        long id = service.save(null, replaceForm(".*RG (\\d+).*", "Mobilfunk ReNr $1"));
+
+        assertThat(service.apply(id)).isEqualTo(1);
+        em.flush();
+        em.clear();
+
+        BookingEntry after = em.find(BookingEntry.class, bill.getId());
+        assertThat(after.getDisplayPurpose()).isEqualTo("Mobilfunk ReNr 7395190172");
+        assertThat(after.isPurposeEdited()).isTrue();
+        assertThat(service.apply(id)).isZero();
+    }
 }

@@ -138,6 +138,12 @@ class RulesControllerTest {
 
         assertThat(RulesController.actions(both)).isEqualTo("4210, Zweck „Miete Büro“");
         assertThat(RulesController.actions(purposeOnly)).isEqualTo("Zweck „Miete Büro“");
+        LedgerRuleView replace = new LedgerRuleView(5L, 3, null, null, null, List.of(new de.bankdesk.domain.RuleCondition(
+                RuleField.PURPOSE, RuleOperator.CONTAINS, "Festnetz")), RuleDirection.ANY, null, true,
+                "Mobilfunk ReNr $1", ".*RG (\\d+).*");
+        assertThat(RulesController.actions(replace)).isEqualTo("Zweck „.*RG (\\d+).*“ → „Mobilfunk ReNr $1“");
+        assertThat(RulesController.purposeText(replace)).isEqualTo("„.*RG (\\d+).*“ → „Mobilfunk ReNr $1“");
+        assertThat(RulesController.purposeText(purposeOnly)).isEqualTo("Miete Büro");
     }
 
     @Test

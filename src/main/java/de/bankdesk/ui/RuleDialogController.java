@@ -20,6 +20,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -71,6 +72,22 @@ public class RuleDialogController {
     record RuleSaved(long id, Integer applied) {
     }
 
+    /** Art der Zweck-Aktion: fester Text oder Suchen und Ersetzen mit regulärem Ausdruck. */
+    enum PurposeMode {
+        TEXT("Ersetzen durch Text"),
+        REPLACE("Suchen und Ersetzen (regulärer Ausdruck)");
+
+        private final String label;
+
+        PurposeMode(String label) {
+            this.label = label;
+        }
+
+        String label() {
+            return label;
+        }
+    }
+
     private final LedgerRuleService service;
     private final LedgerAccountService ledgerAccounts;
     private final DialogService dialogs;
@@ -84,7 +101,14 @@ public class RuleDialogController {
     @FXML private ComboBox<RuleDirection> directionBox;
     @FXML private TextField ledgerField;
     @FXML private Label ledgerNameLabel;
+    @FXML private ComboBox<PurposeMode> purposeModeBox;
+    @FXML private VBox textPurposeBox;
+    @FXML private GridPane replacePurposeBox;
     @FXML private TextField purposeField;
+    @FXML private TextField searchField;
+    @FXML private TextField replaceField;
+    @FXML private TextField sampleField;
+    @FXML private Label previewLabel;
     @FXML private CheckBox enabledCheck;
     @FXML private Label errorLabel;
 
@@ -104,6 +128,12 @@ public class RuleDialogController {
     private void initialize() {
         conditionsBox.getChildren().setAll(new ConditionRow(null, true));
         setUp(directionBox, RuleDirection.values(), RuleDirection::label, RuleDirection.ANY);
+        setUp(purposeModeBox, PurposeMode.values(), PurposeMode::label, PurposeMode.TEXT);
+        purposeModeBox.valueProperty().addListener((o, old, mode) -> showPurposeMode());
+        searchField.textProperty().addListener((o, old, text) -> updatePreview());
+        replaceField.textProperty().addListener((o, old, text) -> updatePreview());
+        sampleField.textProperty().addListener((o, old, text) -> updatePreview());
+        updatePreview();
         // Bezeichnung des Sachkontos schon während der Eingabe und nach Wechsel des Bankkontos (anderer Plan)
         ledgerField.textProperty().addListener((o, old, text) -> showLedgerAccountName());
         accountBox.valueProperty().addListener((o, old, choice) -> showLedgerAccountName());
@@ -145,8 +175,48 @@ public class RuleDialogController {
         showConditions(existing.conditions());
         directionBox.setValue(existing.direction());
         ledgerField.setText(existing.ledgerAccountNumber());
-        purposeField.setText(existing.purpose());
+        showPurpose(existing.purpose(), existing.purposePattern());
         enabledCheck.setSelected(existing.enabled());
+    }
+
+    /** Zweck-Aktion vorbelegen: mit Muster Suchen und Ersetzen, sonst fester Text. */
+    private void showPurpose(String purpose, String pattern) {
+        if (pattern != null) {
+            searchField.setText(pattern);
+            replaceField.setText(purpose);
+            purposeModeBox.setValue(PurposeMode.REPLACE);
+        } else {
+            purposeField.setText(purpose);
+            purposeModeBox.setValue(PurposeMode.TEXT);
+        }
+    }
+
+    /** Blendet die Felder der gewählten Zweck-Aktion ein; Eingaben der anderen bleiben bis zum Speichern stehen. */
+    private void showPurposeMode() {
+        boolean replace = purposeModeBox.getValue() == PurposeMode.REPLACE;
+        textPurposeBox.setVisible(!replace);
+        textPurposeBox.setManaged(!replace);
+        replacePurposeBox.setVisible(replace);
+        replacePurposeBox.setManaged(replace);
+    }
+
+    /** Ergebnis von Suchen und Ersetzen für das Beispiel, oder ein Fehler in Muster bzw. Ersetzung. */
+    private void updatePreview() {
+        LedgerRuleService.PurposePreview preview = service.previewPurpose(searchField.getText(),
+                replaceField.getText(), sampleField.getText());
+        previewLabel.getStyleClass().remove("error-text");
+        if (preview.error() != null) {
+            previewLabel.getStyleClass().add("error-text");
+            previewLabel.setText(preview.error());
+        } else if (searchField.getText() == null || searchField.getText().isBlank()) {
+            previewLabel.setText("");
+        } else if (sampleField.getText() == null || sampleField.getText().isBlank()) {
+            previewLabel.setText("Beispiel eingeben, um das Ergebnis zu sehen.");
+        } else if (preview.result() == null) {
+            previewLabel.setText("Kein Treffer oder keine Änderung – der Zweck bliebe unverändert.");
+        } else {
+            previewLabel.setText("→ " + preview.result());
+        }
     }
 
     /**
@@ -154,7 +224,13 @@ public class RuleDialogController {
      * „Speichern“; ein Bankkonto, das nicht in der Liste steht, bleibt bei „Alle Konten“.
      */
     void initNew(List<AccountView> accounts, LedgerRuleForm preset) {
+        initNew(accounts, preset, null);
+    }
+
+    /** Wie {@link #initNew(List, LedgerRuleForm)}, mit Beispiel für Suchen und Ersetzen (z. B. Zweck des Umsatzes). */
+    void initNew(List<AccountView> accounts, LedgerRuleForm preset, String sample) {
         init(accounts, null);
+        sampleField.setText(sample);
         accountBox.getItems().stream()
                 .filter(c -> c.accountId() != null && c.accountId().equals(preset.accountId())).findFirst()
                 .ifPresent(c -> accountBox.getSelectionModel().select(c));
@@ -164,7 +240,7 @@ public class RuleDialogController {
         showConditions(preset.conditions());
         directionBox.setValue(preset.direction());
         ledgerField.setText(preset.ledgerAccountNumber());
-        purposeField.setText(preset.purpose());
+        showPurpose(preset.purpose(), preset.purposePattern());
         enabledCheck.setSelected(preset.enabled());
     }
 
@@ -252,8 +328,7 @@ public class RuleDialogController {
         AccountChoice account = accountBox.getValue();
         LedgerRuleForm form = new LedgerRuleForm(nameField.getText(), account == null ? null : account.accountId(),
                 rows().stream().map(ConditionRow::condition).toList(), directionBox.getValue(),
-                ledgerField.getText(), enabledCheck.isSelected(),
-                purposeField.getText() == null || purposeField.getText().isBlank() ? null : purposeField.getText());
+                ledgerField.getText(), enabledCheck.isSelected(), purpose(), purposePattern());
         long id;
         try {
             id = service.save(ruleId, form);
@@ -272,6 +347,18 @@ public class RuleDialogController {
         }
         saved = new RuleSaved(id, applied);
         close();
+    }
+
+    /** Fester Text bzw. Ersetzung der gewählten Zweck-Aktion; {@code null} = leer. */
+    private String purpose() {
+        String text = purposeModeBox.getValue() == PurposeMode.REPLACE ? replaceField.getText() : purposeField.getText();
+        return text == null || text.isBlank() ? null : text;
+    }
+
+    /** Suchmuster nur bei Suchen und Ersetzen. */
+    private String purposePattern() {
+        String text = purposeModeBox.getValue() == PurposeMode.REPLACE ? searchField.getText() : null;
+        return text == null || text.isBlank() ? null : text;
     }
 
     @FXML

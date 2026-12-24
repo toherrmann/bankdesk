@@ -214,10 +214,16 @@ public class DialogService {
 
     /** Neue Regel mit Vorbelegung (z. B. aus einem Umsatz), sonst wie {@link #editRule}. Leer = abgebrochen. */
     public Optional<RuleDialogController.RuleSaved> newRule(Window owner, List<AccountView> accounts, LedgerRuleForm preset) {
+        return newRule(owner, accounts, preset, null);
+    }
+
+    /** Wie {@link #newRule(Window, List, LedgerRuleForm)}, mit Beispiel für Suchen und Ersetzen im Zweck. */
+    public Optional<RuleDialogController.RuleSaved> newRule(Window owner, List<AccountView> accounts, LedgerRuleForm preset,
+                                                             String sample) {
         FXMLLoader loader = loader("/fxml/rule-dialog.fxml");
         Parent root = load(loader);
         RuleDialogController controller = loader.getController();
-        controller.initNew(accounts, preset);
+        controller.initNew(accounts, preset, sample);
 
         showAndWait(owner, root, "Neue Regel");
         return controller.getResult();
