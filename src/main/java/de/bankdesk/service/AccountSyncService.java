@@ -208,6 +208,8 @@ public class AccountSyncService {
         });
         log.info("Amazon-Abruf für Zugang {}: {} Konten ({} neu), {} neue Umsätze, {} Hinweise.", accessId,
                 summary.accounts(), summary.newAccounts(), summary.newBookings(), summary.warnings().size());
+        // Hinweise enthalten nur Anzahlen und den Ordner der Strukturprobe, keine Bestelldaten
+        summary.warnings().forEach(warning -> log.warn("Amazon-Abruf für Zugang {}: {}", accessId, warning));
         return summary;
     }
 

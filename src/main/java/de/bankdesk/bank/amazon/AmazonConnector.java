@@ -184,9 +184,9 @@ public class AmazonConnector {
     }
 
     /**
-     * Neue Einträge einer Seite. Wie die Zahlungsliste beim Scrollen nachlädt, ist offen: Nach dem Anhängen hatten
-     * 22 von 26 Seiten keine erkennbare Überschneidung mit der vorigen (25.12.2026), vermutlich weil die Liste nur
-     * einen Ausschnitt zeigt und der oberste Eintrag angeschnitten ist. Deshalb unabhängig von Reihenfolge und Lage:
+     * Neue Einträge einer Seite. GEPRÜFT (amazon.de, 25.12.2026, Strukturprobe): Die Zahlungsliste wächst bis etwa 100
+     * Einträge; danach bleiben die neuesten oben stehen, die Mitte fällt weg und unten kommen je 20 dazu. Eine
+     * Überschneidung „Ende der vorigen = Anfang der neuen Seite“ gibt es deshalb nicht. Unabhängig von Reihenfolge und Lage:
      * Eine Zahlung zählt so oft, wie sie auf einer einzelnen Seite höchstens vorkommt (gleiche Zahlungen am selben Tag
      * stehen nebeneinander, also auf derselben Seite). {@code counted} merkt sich das über alle Seiten.
      */
