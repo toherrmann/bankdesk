@@ -135,6 +135,13 @@ class AmazonTextParserTest {
     }
 
     @Test
+    void weiterMitUndOhneLeerzeichen() {
+        assertThat(AmazonTextParser.orders("←Zurück\n1\nWeiter →\n").hasNext()).isTrue();
+        assertThat(AmazonTextParser.orders("← Zurück\n1\nWeiter ->\n").hasNext()).isTrue();
+        assertThat(AmazonTextParser.orders("Weitere Optionen\n").hasNext()).isFalse();
+    }
+
+    @Test
     void betraege() {
         assertThat(AmazonTextParser.amount("-€9.99")).isEqualByComparingTo("-9.99");
         assertThat(AmazonTextParser.amount("+€1,234.56")).isEqualByComparingTo("1234.56");

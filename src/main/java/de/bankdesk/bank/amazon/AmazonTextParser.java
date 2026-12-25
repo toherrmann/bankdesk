@@ -46,6 +46,8 @@ public final class AmazonTextParser {
     /** „-€23.45“, „+€1,234.56“, „-23,45 €“. */
     private static final Pattern AMOUNT = Pattern.compile(
             "^([+\\-−])?\\s*(?:€\\s*([\\d.,]+)|([\\d.,]+)\\s*€)$");
+    /** „Weiter→“, „Weiter →“ oder „Weiter -&gt;“ unter „Meine Bestellungen“. */
+    private static final Pattern NEXT = Pattern.compile("^Weiter\\s*(→|->)$");
     private static final Pattern MARKER = Pattern.compile("^\\s+(\\d*)\\s*$");
 
     private AmazonTextParser() {
@@ -114,7 +116,7 @@ public final class AmazonTextParser {
     public static Orders orders(String text) {
         List<AmazonOrderData> result = new ArrayList<>();
         List<String> lines = lines(text);
-        boolean hasNext = lines.stream().anyMatch(line -> line.strip().startsWith("Weiter→"));
+        boolean hasNext = lines.stream().anyMatch(line -> NEXT.matcher(line.strip()).matches());
         int i = 0;
         while (i < lines.size()) {
             if (!lines.get(i).strip().equalsIgnoreCase("BESTELLUNG AUFGEGEBEN")) {
@@ -123,7 +125,7 @@ public final class AmazonTextParser {
             }
             int end = i + 1;
             while (end < lines.size() && !lines.get(end).strip().equalsIgnoreCase("BESTELLUNG AUFGEGEBEN")
-                    && !lines.get(end).strip().startsWith("←")) {
+                    && !footer(lines.get(end))) {
                 end++;
             }
             AmazonOrderData order = order(lines.subList(i + 1, end));
@@ -131,11 +133,17 @@ public final class AmazonTextParser {
                 result.add(order);
             }
             i = end;
-            if (i < lines.size() && lines.get(i).strip().startsWith("←")) {
+            if (i < lines.size() && footer(lines.get(i))) {
                 break;
             }
         }
         return new Orders(result, hasNext);
+    }
+
+    /** Beginn der Fußzeile: „←Zurück“, „← Zurück“ oder „&lt;- Zurück“. */
+    private static boolean footer(String line) {
+        String stripped = line.strip();
+        return stripped.startsWith("←") || stripped.matches("^<-\\s*Zurück$");
     }
 
     private static AmazonOrderData order(List<String> block) {

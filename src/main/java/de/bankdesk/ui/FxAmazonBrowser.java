@@ -65,6 +65,10 @@ public class FxAmazonBrowser implements AmazonBrowser {
     private final AmazonProbe probe;
     private Stage stage;
     private WebEngine engine;
+    private Label title;
+    private Label hint;
+    /** Abbruch durch den Benutzer, während das Fenster beim Nachladen offen ist. */
+    private volatile boolean cancelled;
 
     public FxAmazonBrowser(AmazonProbe probe) {
         this.probe = probe;
@@ -91,6 +95,8 @@ public class FxAmazonBrowser implements AmazonBrowser {
         Platform.runLater(() -> {
             try {
                 ensureStage();
+                cancelled = false;
+                showLogin();
                 whenLoaded(done, target.getPath());
                 stage.setOnCloseRequest(e -> done.completeExceptionally(new UserCancelledException()));
                 stage.show();
@@ -123,11 +129,15 @@ public class FxAmazonBrowser implements AmazonBrowser {
                     changed.complete(Optional.empty());
                     return;
                 }
-                waitForChange(before, changed, 0);
+                waitForChange(before, changed, 0, 60, () -> { });
             } catch (RuntimeException e) {
                 changed.completeExceptionally(e);
             }
         });
+        return awaitOptional(changed);
+    }
+
+    private static Optional<AmazonPage> awaitOptional(CompletableFuture<Optional<AmazonPage>> changed) {
         try {
             return changed.get(LOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
@@ -143,8 +153,12 @@ public class FxAmazonBrowser implements AmazonBrowser {
         }
     }
 
-    /** Prüft alle 0,5 s, ob die Seite fertig geladen ist und einen anderen Text zeigt; nach 30 s: unverändert. */
-    private void waitForChange(String before, CompletableFuture<Optional<AmazonPage>> changed, int attempt) {
+    /**
+     * Prüft alle 0,5 s, ob die Seite fertig geladen ist und einen anderen Text zeigt; nach {@code max} Prüfungen:
+     * unverändert. {@code onPoll} läuft bei jeder zweiten Prüfung (z. B. erneut scrollen).
+     */
+    private void waitForChange(String before, CompletableFuture<Optional<AmazonPage>> changed, int attempt, int max,
+                               Runnable onPoll) {
         PauseTransition poll = new PauseTransition(Duration.millis(500));
         poll.setOnFinished(e -> {
             try {
@@ -159,11 +173,14 @@ public class FxAmazonBrowser implements AmazonBrowser {
                         }
                     });
                     whenStable(stable, "", 0);
-                } else if (attempt >= 60) {
+                } else if (cancelled || attempt >= max) {
                     log.info("Amazon: Seite hat sich nach dem Blättern nicht geändert.");
                     changed.complete(Optional.empty());
                 } else {
-                    waitForChange(before, changed, attempt + 1);
+                    if (attempt % 2 == 1) {
+                        onPoll.run();
+                    }
+                    waitForChange(before, changed, attempt + 1, max, onPoll);
                 }
             } catch (RuntimeException ex) {
                 changed.completeExceptionally(ex);
@@ -259,10 +276,9 @@ public class FxAmazonBrowser implements AmazonBrowser {
         WebView view = new WebView();
         engine = view.getEngine();
 
-        Label title = new Label("Bei Amazon anmelden");
+        title = new Label();
         title.getStyleClass().add("dialog-title");
-        Label hint = new Label("Bitte melde dich hier selbst bei Amazon an. BankDesk liest danach nur deine "
-                + "Zahlungen und Bestellungen; Passwort und Anmeldung werden nicht gespeichert.");
+        hint = new Label();
         hint.getStyleClass().add("muted-small");
         hint.setWrapText(true);
         HBox.setHgrow(hint, Priority.ALWAYS);
@@ -272,6 +288,7 @@ public class FxAmazonBrowser implements AmazonBrowser {
         Button cancel = new Button("Abbrechen", new FontIcon("fas-times"));
         cancel.setCancelButton(true);
         cancel.setOnAction(e -> {
+            cancelled = true;
             if (stage.getOnCloseRequest() != null) {
                 stage.getOnCloseRequest().handle(null);
             }
@@ -284,9 +301,68 @@ public class FxAmazonBrowser implements AmazonBrowser {
         Scene scene = new Scene(root, 1000, 760);
         scene.getStylesheets().add(getClass().getResource("/css/bankdesk.css").toExternalForm());
         stage = new Stage();
-        stage.setTitle("Amazon – Anmeldung");
         stage.setScene(scene);
+        stage.setOnHidden(e -> stage.setOnCloseRequest(null));
     }
+
+    private void showLogin() {
+        stage.setTitle("Amazon – Anmeldung");
+        title.setText("Bei Amazon anmelden");
+        hint.setText("Bitte melde dich hier selbst bei Amazon an. BankDesk liest danach nur deine Zahlungen und "
+                + "Bestellungen; Passwort und Anmeldung werden nicht gespeichert.");
+    }
+
+    /**
+     * Zeigt das Fenster beim Nachladen: Amazon lädt weitere Einträge erst, wenn das Ende der Liste sichtbar ist, und
+     * das gelingt nur in einem angezeigten Fenster.
+     */
+    private void showReading() {
+        stage.setTitle("Amazon – Zahlungen werden gelesen");
+        title.setText("Zahlungen werden gelesen …");
+        hint.setText("BankDesk scrollt durch deine Amazon-Zahlungen. Das Fenster schließt sich danach von selbst; "
+                + "„Abbrechen“ beendet den Abruf.");
+        if (!stage.isShowing()) {
+            cancelled = false;
+            stage.setOnCloseRequest(e -> cancelled = true);
+            stage.show();
+        }
+    }
+
+    @Override
+    public Optional<AmazonPage> loadMore() {
+        CompletableFuture<Optional<AmazonPage>> grown = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            try {
+                ensureStage();
+                showReading();
+                String before = text();
+                engine.executeScript(SCROLL_SCRIPT);
+                waitForChange(before, grown, 0, 30, () -> engine.executeScript(SCROLL_SCRIPT));
+            } catch (RuntimeException e) {
+                grown.completeExceptionally(e);
+            }
+        });
+        Optional<AmazonPage> page = awaitOptional(grown);
+        if (cancelled) {
+            throw new UserCancelledException();
+        }
+        return page;
+    }
+
+    @Override
+    public void finish() {
+        Platform.runLater(() -> {
+            if (stage != null && stage.isShowing()) {
+                stage.hide();
+            }
+        });
+    }
+
+    /** Ans Ende der Seite und das letzte Element der Liste ins Bild, damit die Seite nachlädt. */
+    private static final String SCROLL_SCRIPT = """
+            (function(){window.scrollTo(0,document.body.scrollHeight);
+            var a=document.querySelectorAll('#__next a');if(a.length)a[a.length-1].scrollIntoView(false);
+            window.dispatchEvent(new Event('scroll'));return 'ok';})()""";
 
     private static AmazonPage await(CompletableFuture<AmazonPage> future, boolean withTimeout) {
         try {

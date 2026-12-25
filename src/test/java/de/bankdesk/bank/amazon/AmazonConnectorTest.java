@@ -72,6 +72,11 @@ class AmazonConnectorTest {
     private static class FakeBrowser implements AmazonBrowser {
         boolean signedIn;
         boolean cancelLogin;
+        /** Wie amazon.de: keine Schaltfläche, die Seite wächst beim Scrollen. */
+        boolean scrolling;
+        boolean finished;
+        /** „Weiter →“ unter den Bestellungen anklickbar. */
+        boolean ordersByClick;
         int transactionPage;
         final List<URI> opened = new ArrayList<>();
         final List<URI> logins = new ArrayList<>();
@@ -93,8 +98,28 @@ class AmazonConnectorTest {
         }
 
         @Override
+        public Optional<AmazonPage> loadMore() {
+            if (scrolling && transactionPage == 1) {
+                transactionPage = 2;
+                return Optional.of(new AmazonPage(AmazonConnector.TRANSACTIONS, "Ihre Zahlungen", PAGE_1 + PAGE_2,
+                        "div.a-box"));
+            }
+            return Optional.empty();
+        }
+
+        @Override
+        public void finish() {
+            finished = true;
+        }
+
+        @Override
         public Optional<AmazonPage> click(List<String> labels) {
-            if (transactionPage == 1 && labels.contains("Nächste Seite")) {
+            if (ordersByClick && labels.contains("Weiter →")) {
+                ordersByClick = false;
+                return Optional.of(new AmazonPage(AmazonConnector.orders(2026, 0), "Meine Bestellungen", ORDERS_2,
+                        ""));
+            }
+            if (!scrolling && transactionPage == 1 && labels.contains("Nächste Seite")) {
                 transactionPage = 2;
                 return Optional.of(new AmazonPage(AmazonConnector.TRANSACTIONS, "Ihre Zahlungen", PAGE_2,
                         "div.a-box"));
@@ -155,6 +180,33 @@ class AmazonConnectorTest {
     }
 
     @Test
+    void nachgeladeneZahlungenZaehlenNurEinmal() {
+        FakeBrowser browser = new FakeBrowser();
+        browser.signedIn = true;
+        browser.scrolling = true;
+
+        AmazonResult result = connector(browser).synchronize(SyncRequest.withBookings(Map.of()));
+
+        assertThat(result.sync().accounts().getFirst().bookings()).extracting(BookingData::bankReference)
+                .containsExactly("302-1111111-1111111", "302-2222222-2222222", "302-3333333-3333333",
+                        "302-4444444-4444444");
+        assertThat(result.sync().warnings()).isEmpty();
+        assertThat(browser.finished).isTrue();
+    }
+
+    @Test
+    void bestellungenBlaetternMitWeiter() {
+        FakeBrowser browser = new FakeBrowser();
+        browser.signedIn = true;
+        browser.ordersByClick = true;
+
+        AmazonResult result = connector(browser).synchronize(SyncRequest.withBookings(Map.of()));
+
+        assertThat(result.orders()).hasSize(4);
+        assertThat(browser.opened).doesNotContain(AmazonConnector.orders(2026, 10));
+    }
+
+    @Test
     void folgeabrufEndetAmStartdatum() {
         FakeBrowser browser = new FakeBrowser();
         browser.signedIn = true;
@@ -193,6 +245,7 @@ class AmazonConnectorTest {
 
         assertThatThrownBy(() -> connector(browser).synchronize(SyncRequest.withBookings(Map.of())))
                 .isInstanceOf(UserCancelledException.class);
+        assertThat(browser.finished).isTrue();
     }
 
     @Test

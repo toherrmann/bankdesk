@@ -6,6 +6,7 @@ import de.bankdesk.bank.SyncResult.AccountData;
 import de.bankdesk.bank.SyncResult.BookingData;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -42,6 +43,8 @@ public class AmazonConnector {
     static final URI TRANSACTIONS = URI.create("https://www.amazon.de/cpe/yourpayments/transactions");
     /** Beschriftung des Blätterns auf der Zahlungsseite. UNGEPRÜFT: welche Amazon zeigt. */
     static final List<String> NEXT_TRANSACTIONS = List.of("Nächste Seite", "Weiter", "Weiter→", "Weitere anzeigen");
+    /** „Weiter →“ unter „Meine Bestellungen“ (GEPRÜFT laut Benutzer, 25.12.2026; Schreibweise mit/ohne Leerzeichen). */
+    static final List<String> NEXT_ORDERS = List.of("Weiter→", "Weiter →", "Weiter");
     static final int MAX_PAGES = 100;
     static final int ORDERS_PER_PAGE = 10;
 
@@ -51,8 +54,9 @@ public class AmazonConnector {
     private final Duration pause;
 
     @Autowired
-    public AmazonConnector(AmazonBrowser browser, AmazonProbe probe, Clock clock) {
-        this(browser, probe, clock, Duration.ofSeconds(1));
+    public AmazonConnector(AmazonBrowser browser, AmazonProbe probe, Clock clock,
+                           @Value("${bankdesk.amazon.pause-ms:1000}") long pauseMillis) {
+        this(browser, probe, clock, Duration.ofMillis(pauseMillis));
     }
 
     AmazonConnector(AmazonBrowser browser, AmazonProbe probe, Clock clock, Duration pause) {
@@ -73,6 +77,14 @@ public class AmazonConnector {
 
     /** Blockiert (Seiten laden, ggf. Anmeldung im Fenster); nicht im JavaFX-Thread aufrufen. */
     public AmazonResult synchronize(SyncRequest request) {
+        try {
+            return read(request);
+        } finally {
+            browser.finish();
+        }
+    }
+
+    private AmazonResult read(SyncRequest request) {
         if (!request.bookings()) {
             // Amazon hat keinen Saldo; ohne Umsätze gibt es nichts abzurufen.
             return new AmazonResult(new SyncResult(List.of(account(null, null)), List.of(), null), List.of());
@@ -105,21 +117,25 @@ public class AmazonConnector {
     /** Zahlungen ab {@code since} (ganze Tage; {@code null} = alle), neueste zuerst. */
     private List<AmazonTransaction> transactions(LocalDate since, List<String> warnings) {
         List<AmazonTransaction> result = new ArrayList<>();
+        List<AmazonTransaction> previous = List.of();
         int unreadable = 0;
         AmazonPage page = signedIn(TRANSACTIONS);
         for (int number = 1; number <= MAX_PAGES; number++) {
             probe.write("transaktionen-" + number, page);
             AmazonTextParser.Transactions parsed = AmazonTextParser.transactions(page.text());
-            unreadable += parsed.unreadable();
+            List<AmazonTransaction> fresh = fresh(previous, parsed.transactions());
+            unreadable = fresh.size() < parsed.transactions().size() ? Math.max(unreadable, parsed.unreadable())
+                    : unreadable + parsed.unreadable();
+            previous = parsed.transactions();
             boolean reachedStart = false;
-            for (AmazonTransaction transaction : parsed.transactions()) {
+            for (AmazonTransaction transaction : fresh) {
                 if (since != null && transaction.date().isBefore(since)) {
                     reachedStart = true;
                 } else {
                     result.add(transaction);
                 }
             }
-            if (parsed.transactions().isEmpty()) {
+            if (fresh.isEmpty()) {
                 if (number == 1) {
                     log.info("Amazon: keine Zahlungen auf der Zahlungsseite erkannt ({} Zeilen Text).",
                             page.text().lines().count());
@@ -133,8 +149,10 @@ public class AmazonConnector {
                 break;
             }
             pause();
-            Optional<AmazonPage> next = browser.click(NEXT_TRANSACTIONS);
+            // GEPRÜFT (amazon.de, 25.12.2026): keine Schaltfläche, die Liste lädt beim Scrollen je 20 Zahlungen nach.
+            Optional<AmazonPage> next = browser.click(NEXT_TRANSACTIONS).or(browser::loadMore);
             if (next.isEmpty()) {
+                log.info("Amazon: Ende der Zahlungen nach Seite {}.", number);
                 break;
             }
             page = next.get();
@@ -144,6 +162,18 @@ public class AmazonConnector {
         }
         result.sort(Comparator.comparing(AmazonTransaction::date).reversed());
         return result;
+    }
+
+    /**
+     * Neue Einträge einer Seite: Wuchs die Seite (nachgeladen beim Scrollen), nur die angehängten, sonst alle
+     * (umgeblättert).
+     */
+    static List<AmazonTransaction> fresh(List<AmazonTransaction> previous, List<AmazonTransaction> current) {
+        if (!previous.isEmpty() && current.size() >= previous.size()
+                && current.subList(0, previous.size()).equals(previous)) {
+            return current.subList(previous.size(), current.size());
+        }
+        return current;
     }
 
     /**
@@ -162,10 +192,14 @@ public class AmazonConnector {
         }
         Map<String, AmazonOrderData> found = new LinkedHashMap<>();
         for (int year : years) {
+            AmazonPage page = signedIn(orders(year, 0));
+            probe.write("bestellungen-" + year, page);
             for (int start = 0; start < MAX_PAGES * ORDERS_PER_PAGE; start += ORDERS_PER_PAGE) {
-                AmazonPage page = signedIn(orders(year, start));
-                if (start == 0) {
-                    probe.write("bestellungen-" + year, page);
+                if (start > 0) {
+                    // „Weiter →“ unten auf der Seite; sonst die Adresse mit startIndex (UNGEPRÜFT)
+                    pause();
+                    int index = start;
+                    page = browser.click(NEXT_ORDERS).orElseGet(() -> signedIn(orders(year, index)));
                 }
                 AmazonTextParser.Orders parsed = AmazonTextParser.orders(page.text());
                 boolean anyNew = false;

@@ -30,4 +30,14 @@ public interface AmazonBrowser {
      * ist (letzte Seite).
      */
     Optional<AmazonPage> click(List<String> labels);
+
+    /**
+     * Scrollt ans Ende der Seite, damit sie weitere Einträge nachlädt (endloses Scrollen, z. B. „Ihre Zahlungen“), und
+     * liefert die gewachsene Seite (alte und neue Einträge). Leer, wenn nichts mehr nachkommt.
+     */
+    Optional<AmazonPage> loadMore();
+
+    /** Am Ende eines Abrufs: Fenster schließen (die Anmeldung bleibt bis zum Programmende im Speicher). */
+    default void finish() {
+    }
 }

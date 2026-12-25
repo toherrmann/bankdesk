@@ -17,8 +17,8 @@ import java.util.Optional;
 
 /**
  * Amazon ohne Netz für Entwicklung, Tests und Demo: erfundene Seiten im Aufbau der echten (Strukturprobe vom
- * 25.12.2026), immer „angemeldet“. Zehn Bestellungen der letzten Wochen, eine davon erstattet; die Zahlungsseite hat
- * zwei Seiten zum Blättern.
+ * 25.12.2026), immer „angemeldet“. Zehn Bestellungen der letzten Wochen, eine davon erstattet; die Zahlungsseite lädt
+ * wie bei Amazon beim Scrollen nach (je fünf).
  */
 @Component
 @Profile("!fints")
@@ -83,8 +83,13 @@ public class MockAmazonBrowser implements AmazonBrowser {
 
     @Override
     public Optional<AmazonPage> click(List<String> labels) {
-        // Je Bestellung eine Zahlung, dazu eine Erstattung
-        if (labels.contains("Nächste Seite") && transactionPage * PER_PAGE < orders().size() + 1) {
+        return Optional.empty(); // die Zahlungsseite hat keine Schaltfläche zum Blättern
+    }
+
+    @Override
+    public Optional<AmazonPage> loadMore() {
+        // je Bestellung eine Zahlung, dazu eine Erstattung
+        if (transactionPage * PER_PAGE < orders().size() + 1) {
             transactionPage++;
             return Optional.of(transactions());
         }
@@ -101,11 +106,9 @@ public class MockAmazonBrowser implements AmazonBrowser {
             }
             entries.add(entry(order.date(), "AMZN Mktp DE", order.id(), "-€" + order.amount(), "Berechnet"));
         }
-        int from = (transactionPage - 1) * PER_PAGE;
-        List<String> page = entries.subList(Math.min(from, entries.size()),
-                Math.min(from + PER_PAGE, entries.size()));
+        List<String> loaded = entries.subList(0, Math.min(transactionPage * PER_PAGE, entries.size()));
         String text = "Hallo, Erika\nKonto und Listen\n\nAnsicht Geschenkgutschein-Aktivität\n"
-                + String.join("", page) + (from + PER_PAGE < entries.size() ? "Nächste Seite\n" : "");
+                + String.join("", loaded) + "Zurück zum Seitenanfang\n";
         return new AmazonPage(URI.create("https://www.amazon.de/cpe/yourpayments/transactions"), "Ihre Zahlungen",
                 text, "");
     }
