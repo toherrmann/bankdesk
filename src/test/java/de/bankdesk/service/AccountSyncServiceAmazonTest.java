@@ -118,4 +118,18 @@ class AccountSyncServiceAmazonTest {
         assertThat(entry.getDisplayPurpose()).isEqualTo("Geschenk für Max");
         assertThat(other.getDisplayPurpose()).isNotBlank();
     }
+
+    @Test
+    void leererErsterAbrufHaeltAeltereZahlungenNichtFuerBekannt() {
+        // wie nach einem Abruf, der keine Zahlung erkannt hat: Konto „vollständig“, aber ohne Umsätze
+        service.synchronize(access.getId(), PinEntry.stored(), true);
+        long accountId = accountRepository.findByBankAccessIdAndAccountNumber(access.getId(),
+                AmazonConnector.ACCOUNT_ID).orElseThrow().getId();
+        bookingRepository.deleteAll(bookingRepository.findByAccountIdOrderByBookingDateDescIdDesc(accountId));
+        assertThat(accountRepository.findById(accountId).orElseThrow().isBookingHistoryComplete()).isTrue();
+
+        SyncSummary again = service.synchronize(access.getId(), PinEntry.stored(), true);
+
+        assertThat(again.newBookings()).isEqualTo(11);
+    }
 }

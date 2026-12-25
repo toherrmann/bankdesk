@@ -235,9 +235,12 @@ public class AccountSyncService {
             if (!account.isBookingHistoryComplete()) {
                 continue;
             }
+            // Amazon ohne gespeicherte Zahlung: wieder von vorn lesen. Sonst hielte ein Abruf, der nichts erkannt
+            // hat (Seite nicht fertig geladen, Aufbau geändert), alle älteren Zahlungen für schon bekannt.
+            boolean amazon = account.getBankAccess().isAmazon();
             (account.isDepot() ? depots.latestTradeDate(account.getId())
                     : bookingRepository.findLatestBookingDate(account.getId()))
-                    .or(() -> Optional.ofNullable(account.getBookingsFetchedAt())
+                    .or(() -> amazon ? Optional.empty() : Optional.ofNullable(account.getBookingsFetchedAt())
                             .map(LocalDateTime::toLocalDate))
                     .ifPresent(date -> since.put(account.identifier(), date));
         }

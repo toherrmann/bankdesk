@@ -79,6 +79,7 @@ public class AmazonConnector {
         }
         List<String> warnings = new ArrayList<>();
         LocalDate since = request.sinceFor(ACCOUNT_ID);
+        log.info("Amazon: Zahlungen {}.", since == null ? "vollständig" : "ab " + since);
         List<AmazonTransaction> transactions = transactions(since, warnings);
 
         List<BookingData> booked = new ArrayList<>();
@@ -128,6 +129,7 @@ public class AmazonConnector {
                 break;
             }
             if (reachedStart) {
+                log.info("Amazon: Startdatum auf Seite {} erreicht.", number);
                 break;
             }
             pause();
