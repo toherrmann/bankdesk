@@ -265,4 +265,18 @@ class EditDialogControllerTest {
         }
         WaitForAsyncUtils.waitForFxEvents();
     }
+
+    @Test
+    void amazonZugangNurMitNamen(FxRobot robot) {
+        robot.clickOn("#amazonRadio");
+
+        assertThat(robot.lookup("#fintsBox").query().isVisible()).isFalse();
+        assertThat(robot.lookup("#psd2Box").query().isVisible()).isFalse();
+        assertThat(robot.lookup("#amazonHint").query().isVisible()).isTrue();
+
+        robot.clickOn("#nameField").write("Amazon");
+        robot.clickOn("#saveButton");
+
+        assertThat(controller.getResult()).contains(BankAccessForm.amazon("Amazon"));
+    }
 }

@@ -18,6 +18,9 @@ bankdesk:
     dir: build/test-kontoauszuege
   mock:
     delay-ms: 0
+  # Keine Pause zwischen den Seiten des Mock-Amazon.
+  amazon:
+    pause-ms: 0
   # Kein Test spricht den echten Schlüsselbund an.
   pin-store:
     enabled: false

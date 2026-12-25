@@ -34,6 +34,7 @@
                     <fx:define><ToggleGroup fx:id="typeGroup"/></fx:define>
                     <RadioButton fx:id="fintsRadio" minWidth="-Infinity" text="FinTS/HBCI (PIN/TAN)" toggleGroup="$typeGroup" selected="true"/>
                     <RadioButton fx:id="psd2Radio" minWidth="-Infinity" text="PSD2 über Enable Banking" toggleGroup="$typeGroup"/>
+                    <RadioButton fx:id="amazonRadio" minWidth="-Infinity" text="Amazon-Bestellungen" toggleGroup="$typeGroup"/>
                 </HBox>
             </VBox>
 
@@ -41,6 +42,10 @@
                 <Label text="Name" styleClass="field-label-strong"/>
                 <TextField fx:id="nameField" promptText="z. B. Musterbank Girokonto"/>
             </VBox>
+
+            <!-- Amazon: nur der Name; angemeldet wird beim Abruf im Browserfenster -->
+            <Label fx:id="amazonHint" styleClass="hint" wrapText="true" minHeight="-Infinity" visible="false" managed="false"
+                   text="Beim Abruf öffnet BankDesk ein Fenster mit amazon.de, in dem du dich selbst anmeldest (auch mit Bestätigung per App oder Code). BankDesk liest dann deine Zahlungen und Bestellungen; Passwort und Anmeldung werden nicht gespeichert. Amazon bietet dafür keine Schnittstelle, BankDesk liest die Seiten aus – das ist laut Amazons Nutzungsbedingungen nicht vorgesehen und kann bei Änderungen der Seiten ausfallen."/>
 
             <VBox fx:id="fintsBox" spacing="16">
             <VBox spacing="6">

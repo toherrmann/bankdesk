@@ -94,6 +94,9 @@ public class BankAccessService {
             validatePsd2(id, form, errors);
             return errors;
         }
+        if (form.isAmazon()) {
+            return errors;
+        }
         if (!bankCode(form).matches("\\d{8}")) {
             errors.add("Die BLZ muss aus genau 8 Ziffern bestehen.");
         }
@@ -161,7 +164,7 @@ public class BankAccessService {
     public record Psd2Bank(String name, Set<Psd2PsuType> psuTypes) {
     }
 
-    /** Legt einen FinTS-Zugang an ({@code id == null}) oder ändert ihn. */
+    /** Legt einen FinTS- oder Amazon-Zugang an ({@code id == null}) oder ändert ihn. */
     @Transactional
     public BankAccess save(Long id, BankAccessForm form) {
         if (form.isPsd2()) {
@@ -173,8 +176,16 @@ public class BankAccessService {
         }
         BankAccess access = id == null ? new BankAccess()
                 : repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
-        if (access.isPsd2()) {
-            throw new IllegalStateException("Ein PSD2-Zugang lässt sich nicht in einen FinTS-Zugang ändern.");
+        AccessType type = form.isAmazon() ? AccessType.AMAZON : AccessType.FINTS;
+        if (id != null && access.getAccessType() != type) {
+            throw new IllegalStateException("Die Art eines Zugangs lässt sich nicht ändern.");
+        }
+        if (form.isAmazon()) {
+            access.setAccessType(AccessType.AMAZON);
+            access.setName(trim(form.name()));
+            BankAccess saved = repository.save(access);
+            log.info("Amazon-Zugang {} {}.", saved.getId(), id == null ? "angelegt" : "geändert");
+            return saved;
         }
         if (id != null && (!bankCode(form).equals(access.getBankCode())
                 || !trim(form.userId()).equals(access.getUserId()))) {
@@ -298,12 +309,13 @@ public class BankAccessService {
             String bankCode = access.getBankCode();
             String userId = access.getUserId();
             boolean psd2Access = access.isPsd2();
+            boolean fintsAccess = access.isFints();
             String applicationId = access.getPsd2ApplicationId();
             String session = access.getPsd2SessionId();
             repository.deleteWithDependentsById(id);
             if (psd2Access) {
                 cleanupLater(applicationId, session, true);
-            } else {
+            } else if (fintsAccess) {
                 connector.deleteLocalData(bankCode, userId);
                 pins.forgetLater(bankCode, userId);
             }
@@ -326,7 +338,7 @@ public class BankAccessService {
             access.setPsd2SessionId(null);
             access.setPsd2ValidUntil(null);
             cleanupLater(access.getPsd2ApplicationId(), session, false);
-        } else {
+        } else if (access.isFints()) {
             connector.deleteLocalData(access.getBankCode(), access.getUserId());
         }
         log.info("Lokale Bankdaten von Zugang {} zurückgesetzt.", id);
@@ -342,8 +354,8 @@ public class BankAccessService {
     public void forgetPin(long id) {
         BankAccess access = repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden."));
-        if (access.isPsd2()) {
-            return; // PSD2 kennt keine PIN
+        if (!access.isFints()) {
+            return; // PSD2 und Amazon kennen keine PIN
         }
         pins.forgetLater(access.getBankCode(), access.getUserId());
         log.info("Gespeicherte PIN von Zugang {} wird gelöscht.", id);

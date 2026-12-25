@@ -381,7 +381,7 @@ public class BankActions {
         }
         List<BankAccess> accesses = accessIds.stream().distinct()
                 .flatMap(id -> accessService.find(id).stream())
-                .filter(access -> !access.isPsd2())
+                .filter(BankAccess::isFints)
                 .toList();
         if (accesses.isEmpty()) {
             statusInfo.warn(what + " abrufen", "Kein Konto zum Abrufen.");

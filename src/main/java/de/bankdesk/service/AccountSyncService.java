@@ -8,6 +8,8 @@ import de.bankdesk.bank.SyncResult;
 import de.bankdesk.bank.SyncResult.AccountData;
 import de.bankdesk.bank.SyncResult.BookingData;
 import de.bankdesk.bank.WrongPinException;
+import de.bankdesk.bank.amazon.AmazonConnector;
+import de.bankdesk.bank.amazon.AmazonResult;
 import de.bankdesk.bank.psd2.ConsentRequiredException;
 import de.bankdesk.bank.psd2.Psd2Connector;
 import de.bankdesk.bank.psd2.Psd2Credentials;
@@ -61,6 +63,8 @@ public class AccountSyncService {
     private final PinService pins;
     private final Psd2Connector psd2;
     private final Psd2KeyStore psd2Keys;
+    private final AmazonConnector amazon;
+    private final AmazonOrderStore amazonOrders;
     private final PendingBookingService pendingBookings;
     private final ImportFilterChain importFilters;
     private final DepotStore depots;
@@ -70,7 +74,8 @@ public class AccountSyncService {
 
     public AccountSyncService(BankAccessRepository accessRepository, AccountRepository accountRepository,
                               BookingRepository bookingRepository, BankConnector connector, PinService pins,
-                              Psd2Connector psd2, Psd2KeyStore psd2Keys, PendingBookingService pendingBookings, ImportFilterChain importFilters,
+                              Psd2Connector psd2, Psd2KeyStore psd2Keys, AmazonConnector amazon, AmazonOrderStore amazonOrders,
+                              PendingBookingService pendingBookings, ImportFilterChain importFilters,
                               DepotStore depots, BalanceHistory balanceHistory,
                               PlatformTransactionManager transactionManager, Clock clock) {
         this.accessRepository = accessRepository;
@@ -80,6 +85,8 @@ public class AccountSyncService {
         this.pins = pins;
         this.psd2 = psd2;
         this.psd2Keys = psd2Keys;
+        this.amazon = amazon;
+        this.amazonOrders = amazonOrders;
         this.pendingBookings = pendingBookings;
         this.importFilters = importFilters;
         this.depots = depots;
@@ -104,6 +111,9 @@ public class AccountSyncService {
                     .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden.")));
             if (access.isPsd2()) {
                 return synchronizePsd2(access, withBookings);
+            }
+            if (access.isAmazon()) {
+                return synchronizeAmazon(access, withBookings);
             }
             pin = pins.resolve(access, entry);
             SyncRequest request = withBookings
@@ -182,6 +192,28 @@ public class AccountSyncService {
     }
 
     /**
+     * Amazon: ohne PIN; angemeldet wird bei Bedarf im Browserfenster ({@link AmazonConnector}). Gespeichert wird wie
+     * bei den Banken (Fingerprint, Duplikaterkennung, Import-Filter).
+     */
+    private SyncSummary synchronizeAmazon(BankAccess access, boolean withBookings) {
+        long accessId = access.getId();
+        SyncRequest request = withBookings
+                ? SyncRequest.withBookings(tx.execute(s -> bookingsSince(accessId)))
+                : SyncRequest.accountsAndBalances();
+        AmazonResult result = amazon.synchronize(request);
+        // Bestellungen zuerst: der Import-Filter „Amazon-Artikel“ setzt daraus den Zweck der neuen Umsätze.
+        SyncSummary summary = tx.execute(s -> {
+            amazonOrders.store(accessRepository.findById(accessId).orElseThrow(), result.orders());
+            return store(accessId, request, result.sync());
+        });
+        log.info("Amazon-Abruf für Zugang {}: {} Konten ({} neu), {} neue Umsätze, {} Hinweise.", accessId,
+                summary.accounts(), summary.newAccounts(), summary.newBookings(), summary.warnings().size());
+        // Hinweise enthalten nur Anzahlen und den Ordner der Strukturprobe, keine Bestelldaten
+        summary.warnings().forEach(warning -> log.warn("Amazon-Abruf für Zugang {}: {}", accessId, warning));
+        return summary;
+    }
+
+    /**
      * Beim nächsten Umsatzabruf alle Umsätze holen, die die Bank für das Konto bereitstellt, statt ab dem
      * letzten Buchungstag (z. B. wenn die Bank beim ersten Abruf nur 90 Tage geliefert hat). Vorhandene
      * Umsätze bleiben; die Duplikaterkennung verhindert doppelte, weil ganze Tage abgerufen werden.
@@ -205,9 +237,12 @@ public class AccountSyncService {
             if (!account.isBookingHistoryComplete()) {
                 continue;
             }
+            // Amazon ohne gespeicherte Zahlung: wieder von vorn lesen. Sonst hielte ein Abruf, der nichts erkannt
+            // hat (Seite nicht fertig geladen, Aufbau geändert), alle älteren Zahlungen für schon bekannt.
+            boolean amazon = account.getBankAccess().isAmazon();
             (account.isDepot() ? depots.latestTradeDate(account.getId())
                     : bookingRepository.findLatestBookingDate(account.getId()))
-                    .or(() -> Optional.ofNullable(account.getBookingsFetchedAt())
+                    .or(() -> amazon ? Optional.empty() : Optional.ofNullable(account.getBookingsFetchedAt())
                             .map(LocalDateTime::toLocalDate))
                     .ifPresent(date -> since.put(account.identifier(), date));
         }

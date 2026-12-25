@@ -306,4 +306,28 @@ class BankAccessServiceTest {
         assertThat(service.validate(BankAccessForm.psd2("ING", "app-9", "https://localhost:8765/cb", "ING", pem())))
                 .noneMatch(e -> e.contains("Port"));
     }
+
+    @Test
+    void amazonZugangNurMitNamenOhneLokaleDaten() {
+        assertThat(service.validate(null, BankAccessForm.amazon(" "))).containsExactly("Bitte einen Namen eingeben.");
+
+        BankAccess saved = service.save(null, BankAccessForm.amazon(" Amazon "));
+        service.save(saved.getId(), BankAccessForm.amazon("Amazon privat"));
+        service.resetLocalData(saved.getId());
+        service.forgetPin(saved.getId());
+        service.delete(saved.getId());
+
+        assertThat(saved.getAccessType()).isEqualTo(de.bankdesk.domain.AccessType.AMAZON);
+        assertThat(saved.getBankCode()).isNull();
+        assertThat(accessRepository.findById(saved.getId())).isEmpty();
+        verify(connector, never()).deleteLocalData(any(), any());
+    }
+
+    @Test
+    void zugangsartLaesstSichNichtAendern() {
+        BankAccess fints = service.save(null, validForm());
+
+        assertThatThrownBy(() -> service.save(fints.getId(), BankAccessForm.amazon("Amazon")))
+                .isInstanceOf(IllegalStateException.class);
+    }
 }

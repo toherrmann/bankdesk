@@ -6,7 +6,7 @@ import de.bankdesk.domain.Psd2PsuType;
 /**
  * Eingaben des Zugangs-Dialogs (unbereinigt). Bei FinTS zählen BLZ, Benutzerkennung und FinTS-URL, bei PSD2
  * Application-ID, Redirect-URL, Land und Name der Bank, Kontoart und der private Schlüssel ({@code null} = gespeicherten
- * behalten).
+ * behalten), bei Amazon nur der Name.
  *
  * <p>Der Schlüssel wird nach dem Speichern überschrieben ({@link #wipe()}); {@link #toString()} zeigt ihn nie.
  */
@@ -36,8 +36,17 @@ public record BankAccessForm(AccessType type, String name, String bankCode, Stri
                 Psd2PsuType.BUSINESS, privateKeyPem);
     }
 
+    /** Amazon-Zugang: nur der Name, angemeldet wird beim Abruf im Browserfenster. */
+    public static BankAccessForm amazon(String name) {
+        return new BankAccessForm(AccessType.AMAZON, name, null, null, null, null, null, null, null, null, null);
+    }
+
     public boolean isPsd2() {
         return type == AccessType.PSD2;
+    }
+
+    public boolean isAmazon() {
+        return type == AccessType.AMAZON;
     }
 
     /** Überschreibt den Schlüssel im Speicher. */

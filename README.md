@@ -129,6 +129,13 @@ im Schlüsselbund des Systems. Land der Bank und Kontoart (privat oder geschäft
 auch ein **PayPal-Konto** abrufen (bei Enable Banking unter Deutschland, Kontoart „Privat“); es hat keine IBAN und
 erscheint mit der Kennung, die PayPal liefert. Der PayPal-Abruf ist noch nicht mit einem echten Konto erprobt.
 
+**Amazon-Bestellungen (experimentell):** Ein Zugang der Art „Amazon-Bestellungen“ liest beim Abruf die Seiten „Ihre
+Zahlungen“ und „Meine Bestellungen“ auf amazon.de in einem eingebetteten Browserfenster. Anmelden musst du dich dort
+selbst; BankDesk speichert kein Passwort und keine Cookies. Jede Zahlung wird ein Umsatz des Kontos „Amazon“, die
+bestellten Artikel stehen im Verwendungszweck – so greifen Suche und Regeln. Amazon bietet dafür keine Schnittstelle
+an: Das Auslesen der Seiten widerspricht den Nutzungsbedingungen von Amazon, und es bricht, sobald Amazon die Seiten
+umbaut. Nutzung auf eigenes Risiko.
+
 ## Stand
 
 BankDesk ist jung und wird aktiv entwickelt. Konten, Salden, Umsätze, Depot, Kreditkarten und die TAN-Freigabe sind
@@ -165,4 +172,4 @@ lässt sich austauschen. Die Lizenzen aller weiteren Bibliotheken stehen in
 
 BankDesk ist ein privates Open-Source-Projekt ohne Gewähr (siehe [Lizenz](LICENSE)). Prüfe Aufträge vor der Freigabe
 mit der TAN selbst; für Schäden durch Fehler der Software wird nicht gehaftet. BankDesk steht in keiner Verbindung zu
-den genannten Banken, zu StarMoney, DATEV oder Enable Banking; genannte Namen sind Marken ihrer Inhaber.
+den genannten Banken, zu StarMoney, DATEV, Enable Banking oder Amazon; genannte Namen sind Marken ihrer Inhaber.

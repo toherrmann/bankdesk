@@ -31,7 +31,7 @@ repositories {
 
 javafx {
     version = "$javaFxVersion"
-    modules = listOf("javafx.controls", "javafx.fxml")
+    modules = listOf("javafx.controls", "javafx.fxml", "javafx.web")
 }
 
 dependencies {
