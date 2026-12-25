@@ -118,6 +118,18 @@ class AccountSyncServicePsd2Test {
         AccountView view = accountService.accounts(access.getId()).getFirst();
         assertThat(view.balance()).isEqualByComparingTo(new BigDecimal("87.35"));
         assertThat(view.allows(BankJobs.TRANSFER)).isFalse();
+        assertThat(bookingRepository.findAll()).extracting(BookingEntry::getCounterpartyEmail)
+                .contains("shop@musterversand.example").doesNotContainNull();
+
+        // Fehlt die E-Mail (Umsatz vor V21 gespeichert), trägt ein erneuter Abruf sie nach; keine Duplikate.
+        bookingRepository.findAll().forEach(entry -> entry.setCounterpartyEmail(null));
+        bookingRepository.flush();
+        service.requestFullHistory(account.getId());
+        SyncSummary third = service.synchronize(access.getId(), PinEntry.stored(), true);
+
+        assertThat(third.newBookings()).isZero();
+        assertThat(bookingRepository.count()).isEqualTo(bookings);
+        assertThat(bookingRepository.findAll()).extracting(BookingEntry::getCounterpartyEmail).doesNotContainNull();
     }
 
     @Test

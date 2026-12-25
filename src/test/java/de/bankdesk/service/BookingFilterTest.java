@@ -121,4 +121,14 @@ class BookingFilterTest {
         assertThat(BookingTotals.amount(totals.pendingSum(), "EUR")).isEqualByComparingTo("-12.80");
         assertThat(BookingFilter.NONE.withText("bäckerei").test(pending)).isTrue();
     }
+
+    @Test
+    void suchtextFindetEmailDerGegenpartei() {
+        BookingRow shop = new BookingRow(11, LocalDate.of(2026, 12, 10), null, new BigDecimal("-9.99"), "USD",
+                "示例商店", null, null, null, null, null, null, null, false, null, null,
+                "billing@musterdienst.example");
+
+        assertThat(BookingFilter.NONE.withText("Musterdienst").test(shop)).isTrue();
+        assertThat(BookingFilter.NONE.withText("anderer").test(shop)).isFalse();
+    }
 }

@@ -38,6 +38,12 @@ public class BookingEntry {
     private String currency;
     private String counterparty;
     private String counterpartyIban;
+    /**
+     * E-Mail-Adresse der Gegenpartei, falls die Bank sie liefert (PSD2, z. B. PayPal); {@code null} sonst. Nicht Teil
+     * des Fingerprints, wird bei erneutem Abruf nachgetragen.
+     */
+    @Column(length = 320)
+    private String counterpartyEmail;
     @Column(length = 2000)
     private String purpose;
     private String category;

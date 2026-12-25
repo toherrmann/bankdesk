@@ -59,4 +59,15 @@ class LedgerRuleFormTest {
         assertThat(form.conditions().getFirst().pattern()).isEmpty();
         assertThat(form.accountId()).isEqualTo(7L);
     }
+
+    @Test
+    void mitEmailDerGegenparteiDieEmail() {
+        BookingRow row = new BookingRow(1, DAY, DAY, new BigDecimal("-9.99"), "USD", "示例商店", null, null, null,
+                null, null, null, BookingSource.BANK, false, null, null, " billing@musterdienst.example ");
+
+        LedgerRuleForm form = LedgerRuleForm.fromBooking(row, 7L);
+
+        assertThat(form).isEqualTo(new LedgerRuleForm(null, 7L, RuleField.COUNTERPARTY_EMAIL, RuleOperator.CONTAINS,
+                "billing@musterdienst.example", RuleDirection.ANY, null, true));
+    }
 }

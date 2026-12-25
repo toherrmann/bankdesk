@@ -378,7 +378,9 @@ public class EnableBankingConnector implements Psd2Connector {
                 lines.isEmpty() ? null : String.join(" ", lines),
                 transaction.path("entry_reference").asString(null),
                 lines.isEmpty() ? null : lines,
-                balanceAfter(transaction));
+                balanceAfter(transaction),
+                // GEPRÜFT (PayPal, 24.12.2026): bei 101 von 105 Umsätzen befüllt, Verwendungszweck nie.
+                blankToNull(party.path("contact_details").path("email_address").asString(null)));
     }
 
     /**

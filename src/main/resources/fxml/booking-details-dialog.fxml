@@ -55,9 +55,13 @@
                 <Label text="IBAN" styleClass="field-label" GridPane.rowIndex="4"/>
                 <TextField fx:id="counterpartyIbanField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="4"/>
 
-                <Label text="Verwendungszweck" styleClass="field-label" GridPane.rowIndex="5" GridPane.valignment="TOP"/>
+                <!-- nur sichtbar, wenn die Bank eine E-Mail-Adresse liefert (PSD2, z. B. PayPal) -->
+                <Label fx:id="counterpartyEmailLabel" text="E-Mail" styleClass="field-label" GridPane.rowIndex="5"/>
+                <TextField fx:id="counterpartyEmailField" editable="false" styleClass="readonly" GridPane.columnIndex="1" GridPane.rowIndex="5"/>
+
+                <Label text="Verwendungszweck" styleClass="field-label" GridPane.rowIndex="6" GridPane.valignment="TOP"/>
                 <TextArea fx:id="purposeArea" wrapText="true" prefRowCount="3"
-                          GridPane.columnIndex="1" GridPane.rowIndex="5"/>
+                          GridPane.columnIndex="1" GridPane.rowIndex="6"/>
             </GridPane>
 
             <!-- Angaben des strukturierten SEPA-Verwendungszwecks und der Originaltext; nur gefüllte Zeilen

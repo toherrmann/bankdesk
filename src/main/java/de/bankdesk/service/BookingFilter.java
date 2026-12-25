@@ -11,7 +11,7 @@ import java.util.function.Predicate;
  *
  * @param minAmount Betrag von, verglichen mit dem Betrag ohne Vorzeichen
  * @param maxAmount Betrag bis, verglichen mit dem Betrag ohne Vorzeichen
- * @param text      Suchtext in Gegenpartei und Verwendungszweck (ohne Groß-/Kleinschreibung)
+ * @param text      Suchtext in Gegenpartei (Name, E-Mail) und Verwendungszweck (ohne Groß-/Kleinschreibung)
  */
 public record BookingFilter(LocalDate from, LocalDate to, BigDecimal minAmount, BigDecimal maxAmount, String text,
                             Direction direction) implements Predicate<BookingRow> {
@@ -64,7 +64,7 @@ public record BookingFilter(LocalDate from, LocalDate to, BigDecimal minAmount, 
             return false;
         }
         return text == null || contains(row.counterparty()) || contains(row.purpose())
-                || contains(row.displayPurpose());
+                || contains(row.displayPurpose()) || contains(row.counterpartyEmail());
     }
 
     private boolean contains(String value) {

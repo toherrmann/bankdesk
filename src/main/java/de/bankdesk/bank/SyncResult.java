@@ -105,15 +105,25 @@ public record SyncResult(List<AccountData> accounts, List<String> warnings, Stri
                                        String counterparty, String details, String reference, boolean cancelled) {
     }
 
-    /** Ein Umsatz laut Bank (gebucht oder vorgemerkt). Negative Beträge sind Ausgänge. */
     /**
-     * Ein Umsatz der Bank. {@code purpose} ist der Verwendungszweck, wie er in den Fingerprint eingeht (Zeilen mit
-     * Leerzeichen verbunden); {@code purposeLines} die Originalzeilen (MT940, sonst {@code null}), aus denen der
-     * Import-Filter den Text ohne zerrissene Wörter zusammensetzt.
+     * Ein Umsatz der Bank (gebucht oder vorgemerkt); negative Beträge sind Ausgänge. {@code purpose} ist der
+     * Verwendungszweck, wie er in den Fingerprint eingeht (Zeilen mit Leerzeichen verbunden); {@code purposeLines}
+     * die Originalzeilen (MT940, sonst {@code null}), aus denen der Import-Filter den Text ohne zerrissene Wörter
+     * zusammensetzt. {@code counterpartyEmail}: E-Mail-Adresse der Gegenpartei (PSD2, z. B. PayPal), sonst
+     * {@code null}; nicht Teil des Fingerprints.
      */
     public record BookingData(LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,
                               String counterpartyName, String counterpartyIban, String purpose,
-                              String bankReference, List<String> purposeLines, BigDecimal balanceAfter) {
+                              String bankReference, List<String> purposeLines, BigDecimal balanceAfter,
+                              String counterpartyEmail) {
+
+        /** Ohne E-Mail-Adresse der Gegenpartei. */
+        public BookingData(LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,
+                           String counterpartyName, String counterpartyIban, String purpose, String bankReference,
+                           List<String> purposeLines, BigDecimal balanceAfter) {
+            this(bookingDate, valueDate, amount, currency, counterpartyName, counterpartyIban, purpose, bankReference,
+                    purposeLines, balanceAfter, null);
+        }
 
         /** Ohne Saldo nach der Buchung. */
         public BookingData(LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,
@@ -126,7 +136,7 @@ public record SyncResult(List<AccountData> accounts, List<String> warnings, Stri
         /** Mit Saldo nach der Buchung ({@code null} = nicht geliefert). */
         public BookingData withBalanceAfter(BigDecimal balance) {
             return new BookingData(bookingDate, valueDate, amount, currency, counterpartyName, counterpartyIban,
-                    purpose, bankReference, purposeLines, balance);
+                    purpose, bankReference, purposeLines, balance, counterpartyEmail);
         }
 
         /** Ohne Originalzeilen (Mock, CAMT). */

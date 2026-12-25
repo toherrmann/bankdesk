@@ -100,7 +100,8 @@ public class MockPsd2Connector implements Psd2Connector {
 
     /**
      * PayPal-Konto ohne IBAN: freitags ein Einkauf, am 15. eine Erstattung, am 1. ein Abo in US-Dollar (PayPal
-     * führt Umsätze in Fremdwährung im selben Konto); nur Tage vor heute.
+     * führt Umsätze in Fremdwährung im selben Konto); wie bei PayPal ohne Verwendungszweck, aber mit E-Mail-Adresse der
+     * Gegenpartei; nur Tage vor heute.
      */
     private AccountData payPal(SyncRequest request) {
         LocalDate today = LocalDate.now(clock);
@@ -110,15 +111,16 @@ public class MockPsd2Connector implements Psd2Connector {
         for (LocalDate day = since; day.isBefore(today); day = day.plusDays(1)) {
             if (day.getDayOfWeek() == java.time.DayOfWeek.FRIDAY) {
                 booked.add(new BookingData(day, day, new BigDecimal("-24.90"), "EUR", "Musterversand",
-                        null, "Bestellung " + day.getDayOfYear() + "-" + day.getYear(), null));
+                        null, null, null, null, null, "shop@musterversand.example"));
             }
             if (day.getDayOfMonth() == 15) {
                 booked.add(new BookingData(day, day, new BigDecimal("12.50"), "EUR", "Erika Beispiel",
-                        null, "Anteil Geschenk", null));
+                        null, null, null, null, null, "erika.beispiel@example.org"));
             }
             if (day.getDayOfMonth() == 1) {
-                booked.add(new BookingData(day, day, new BigDecimal("-9.99"), "USD", "Musterdienst Inc.",
-                        null, "Abo " + day.getMonthValue() + "/" + day.getYear(), null));
+                // Name in fremder Schrift wie bei manchen Händlern; erkennbar nur an der E-Mail-Adresse
+                booked.add(new BookingData(day, day, new BigDecimal("-9.99"), "USD", "示例商店",
+                        null, null, null, null, null, "billing@musterdienst.example"));
             }
         }
         return new AccountData(null, null, "PayPal", "PayPal-Konto", "EUR", "Erika Mustermann",

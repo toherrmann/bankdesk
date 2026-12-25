@@ -16,13 +16,24 @@ import java.time.LocalDate;
  * {@code purposeDetails} ist der aufbereitete Verwendungszweck mit den SEPA-Angaben (Import-Filter
  * „Verwendungszweck aufbereiten“), {@code null}, solange er nicht gelaufen ist; {@code purpose} das Original.
  * {@code balance} ist der Saldo des Kontos nach der Buchung ({@link RunningBalance}), {@code null} bei Vormerkungen
- * oder wenn er sich nicht bestimmen lässt.
+ * oder wenn er sich nicht bestimmen lässt. {@code counterpartyEmail}: E-Mail-Adresse der Gegenpartei (PSD2, z. B.
+ * PayPal), sonst {@code null}.
  */
 public record BookingRow(long id, LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,
                          String counterparty, String counterpartyIban, String purpose, String category,
                          String bankReference, String ledgerAccountNumber, String ledgerAccountName,
                          BookingSource source, boolean pending, SepaPurpose purposeDetails,
-                         RunningBalance.Value balance) {
+                         RunningBalance.Value balance, String counterpartyEmail) {
+
+    /** Ohne E-Mail-Adresse der Gegenpartei. */
+    public BookingRow(long id, LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,
+                      String counterparty, String counterpartyIban, String purpose, String category,
+                      String bankReference, String ledgerAccountNumber, String ledgerAccountName,
+                      BookingSource source, boolean pending, SepaPurpose purposeDetails,
+                      RunningBalance.Value balance) {
+        this(id, bookingDate, valueDate, amount, currency, counterparty, counterpartyIban, purpose, category,
+                bankReference, ledgerAccountNumber, ledgerAccountName, source, pending, purposeDetails, balance, null);
+    }
 
     /** Ohne Saldo. */
     public BookingRow(long id, LocalDate bookingDate, LocalDate valueDate, BigDecimal amount, String currency,
@@ -37,7 +48,7 @@ public record BookingRow(long id, LocalDate bookingDate, LocalDate valueDate, Bi
     public BookingRow withBalance(RunningBalance.Value value) {
         return new BookingRow(id, bookingDate, valueDate, amount, currency, counterparty, counterpartyIban, purpose,
                 category, bankReference, ledgerAccountNumber, ledgerAccountName, source, pending, purposeDetails,
-                value);
+                value, counterpartyEmail);
     }
 
     /** Ohne aufbereiteten Verwendungszweck. */
@@ -61,7 +72,7 @@ public record BookingRow(long id, LocalDate bookingDate, LocalDate valueDate, Bi
     /** Ohne Sachkonto (nach „Sachkonten löschen“). */
     public BookingRow withoutLedgerAccount() {
         return new BookingRow(id, bookingDate, valueDate, amount, currency, counterparty, counterpartyIban, purpose,
-                category, bankReference, null, null, source, pending, purposeDetails, balance);
+                category, bankReference, null, null, source, pending, purposeDetails, balance, counterpartyEmail);
     }
 
     /** Verwendungszweck für die Anzeige: aufbereitet, sonst das Original. */
@@ -77,7 +88,7 @@ public record BookingRow(long id, LocalDate bookingDate, LocalDate valueDate, Bi
         return new BookingRow(entry.getId(), entry.getBookingDate(), entry.getValueDate(), entry.getAmount(),
                 entry.getCurrency(), entry.getCounterparty(), entry.getCounterpartyIban(), entry.getPurpose(),
                 entry.getCategory(), entry.getBankReference(), entry.getLedgerAccountNumber(), ledgerAccountName,
-                entry.getSource(), false, details);
+                entry.getSource(), false, details, null, entry.getCounterpartyEmail());
     }
 
     /**
@@ -90,6 +101,6 @@ public record BookingRow(long id, LocalDate bookingDate, LocalDate valueDate, Bi
         return new BookingRow(0, data.bookingDate(), data.valueDate(), data.amount(),
                 data.currency() != null ? data.currency() : accountCurrency, data.counterpartyName(),
                 data.counterpartyIban(), data.purpose(), null, data.bankReference(), null, null,
-                BookingSource.BANK, true, details);
+                BookingSource.BANK, true, details, null, data.counterpartyEmail());
     }
 }

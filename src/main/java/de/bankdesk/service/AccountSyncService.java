@@ -335,21 +335,25 @@ public class AccountSyncService {
         Set<String> known = new HashSet<>(bookingRepository.findFingerprintsByAccountId(account.getId()));
         List<String> fingerprints = BookingFingerprint.compute(account.identifier(), valid);
         List<BookingEntry> fresh = new ArrayList<>();
-        Map<String, BigDecimal> balancesOfKnown = new HashMap<>();
+        Map<String, BookingData> knownWithExtras = new HashMap<>();
         for (int i = 0; i < valid.size(); i++) {
             if (known.add(fingerprints.get(i))) {
                 fresh.add(toEntry(account, valid.get(i), fingerprints.get(i)));
-            } else if (valid.get(i).balanceAfter() != null) {
-                balancesOfKnown.put(fingerprints.get(i), valid.get(i).balanceAfter());
+            } else if (valid.get(i).balanceAfter() != null || valid.get(i).counterpartyEmail() != null) {
+                knownWithExtras.put(fingerprints.get(i), valid.get(i));
             }
         }
-        // Saldo der Bank für schon gespeicherte Umsätze nachtragen (z. B. nach „Gesamte Umsatzhistorie neu
-        // abrufen …“); vorhandene Werte bleiben.
-        if (!balancesOfKnown.isEmpty()) {
+        // Saldo und E-Mail der Gegenpartei für schon gespeicherte Umsätze nachtragen (z. B. nach „Gesamte
+        // Umsatzhistorie neu abrufen …“); vorhandene Werte bleiben. Beide gehören nicht zum Fingerprint.
+        if (!knownWithExtras.isEmpty()) {
             for (BookingEntry entry : bookingRepository.findByAccountIdAndFingerprintIn(account.getId(),
-                    balancesOfKnown.keySet())) {
+                    knownWithExtras.keySet())) {
+                BookingData data = knownWithExtras.get(entry.getFingerprint());
                 if (entry.getBalanceAfter() == null) {
-                    entry.setBalanceAfter(balancesOfKnown.get(entry.getFingerprint()));
+                    entry.setBalanceAfter(data.balanceAfter());
+                }
+                if (entry.getCounterpartyEmail() == null) {
+                    entry.setCounterpartyEmail(truncate(data.counterpartyEmail(), 320));
                 }
             }
         }
@@ -368,6 +372,7 @@ public class AccountSyncService {
         entry.setCurrency(data.currency() != null ? data.currency() : account.getCurrency());
         entry.setCounterparty(data.counterpartyName());
         entry.setCounterpartyIban(data.counterpartyIban());
+        entry.setCounterpartyEmail(truncate(data.counterpartyEmail(), 320));
         entry.setPurpose(truncate(data.purpose(), 2000));
         if (data.purposeLines() != null) {
             entry.setPurposeLines(truncate(String.join("\n", data.purposeLines().stream()

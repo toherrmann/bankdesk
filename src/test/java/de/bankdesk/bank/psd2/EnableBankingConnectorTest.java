@@ -79,7 +79,8 @@ class EnableBankingConnectorTest {
                 {"transactions":[
                   {"status":"BOOK","credit_debit_indicator":"DBIT","booking_date":"2026-12-02","value_date":"2026-12-02",
                    "transaction_amount":{"amount":"42.50","currency":"EUR"},
-                   "creditor":{"name":"Stadtwerke"},"creditor_account":{"iban":"DE02120300000000202051"},
+                   "creditor":{"name":"Stadtwerke","contact_details":{"email_address":"rechnung@stadtwerke.example"}},
+                   "creditor_account":{"iban":"DE02120300000000202051"},
                    "debtor":{"name":"Erika Mustermann GmbH"},
                    "remittance_information":["Abschlag Dezember","Kunde 4711"],"entry_reference":"REF-1",
                    "balance_after_transaction":{"balance_amount":{"amount":"1191.94","currency":"EUR"}}},
@@ -113,11 +114,13 @@ class EnableBankingConnectorTest {
         assertThat(debit.purposeLines()).containsExactly("Abschlag Dezember", "Kunde 4711");
         assertThat(debit.bankReference()).isEqualTo("REF-1");
         assertThat(debit.balanceAfter()).isEqualByComparingTo("1191.94");
+        assertThat(debit.counterpartyEmail()).isEqualTo("rechnung@stadtwerke.example");
         BookingData credit = account.bookings().get(1);
         assertThat(credit.amount()).isEqualByComparingTo(new BigDecimal("1000.00"));
         assertThat(credit.counterpartyName()).isEqualTo("Kunde AG");
         assertThat(credit.valueDate()).isEqualTo(LocalDate.of(2026, 12, 4));
         assertThat(credit.balanceAfter()).isNull();
+        assertThat(credit.counterpartyEmail()).isNull();
         assertThat(account.pendingBookings()).singleElement()
                 .satisfies(p -> assertThat(p.amount()).isEqualByComparingTo("-9.99"));
     }
