@@ -109,8 +109,9 @@ class AmazonConnectorTest {
         public Optional<AmazonPage> loadMore() {
             if (scrolling && transactionPage == 1) {
                 transactionPage = 2;
-                // im Ausschnitt fällt die erste Zahlung weg, die zweite bleibt als Überschneidung
-                String text = window ? PAGE_1.substring(PAGE_1.indexOf("22. Dezember")) + PAGE_2 : PAGE_1 + PAGE_2;
+                // im Ausschnitt ist die erste Zahlung angeschnitten, die zweite bleibt, neue kommen in anderer Lage
+                String text = window ? "Bestellnummer 302-1111111-1111111\n-€23.45\nBerechnet\n"
+                        + PAGE_2 + PAGE_1.substring(PAGE_1.indexOf("22. Dezember")) : PAGE_1 + PAGE_2;
                 return Optional.of(new AmazonPage(AmazonConnector.TRANSACTIONS, "Ihre Zahlungen", text, "div.a-box"));
             }
             return Optional.empty();
@@ -232,17 +233,19 @@ class AmazonConnectorTest {
     }
 
     @Test
-    void ueberschneidungAmEndeDerVorigenSeite() {
+    void jedeZahlungZaehltSoOftWieAufEinerSeiteHoechstens() {
         AmazonTransaction a = transaction(23);
         AmazonTransaction b = transaction(22);
         AmazonTransaction c = transaction(21);
         AmazonTransaction d = transaction(20);
+        java.util.Map<AmazonTransaction, Integer> counted = new java.util.HashMap<>();
 
-        assertThat(AmazonConnector.fresh(List.of(), List.of(a, b))).containsExactly(a, b);
-        assertThat(AmazonConnector.fresh(List.of(a, b), List.of(a, b, c))).containsExactly(c); // gewachsen
-        assertThat(AmazonConnector.fresh(List.of(a, b, c), List.of(b, c, d))).containsExactly(d); // Ausschnitt
-        assertThat(AmazonConnector.fresh(List.of(a, b), List.of(c, d))).containsExactly(c, d); // umgeblättert
-        assertThat(AmazonConnector.fresh(List.of(a, b), List.of(a, b))).isEmpty();
+        assertThat(AmazonConnector.fresh(counted, List.of(a, b))).containsExactly(a, b);
+        assertThat(AmazonConnector.fresh(counted, List.of(a, b, c))).containsExactly(c); // gewachsen
+        assertThat(AmazonConnector.fresh(counted, List.of(b, c, d))).containsExactly(d); // Ausschnitt
+        assertThat(AmazonConnector.fresh(counted, List.of(d, c, b))).isEmpty(); // andere Reihenfolge
+        assertThat(AmazonConnector.fresh(counted, List.of(d, d))).containsExactly(d); // zwei gleiche am selben Tag
+        assertThat(AmazonConnector.fresh(counted, List.of(c, d, d))).isEmpty();
     }
 
     private static AmazonTransaction transaction(int day) {

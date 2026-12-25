@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -130,20 +131,20 @@ public class AmazonConnector {
     /** Zahlungen ab {@code since} (ganze Tage; {@code null} = alle), neueste zuerst. */
     private List<AmazonTransaction> transactions(LocalDate since, List<String> warnings) {
         List<AmazonTransaction> result = new ArrayList<>();
-        List<AmazonTransaction> previous = List.of();
+        Map<AmazonTransaction, Integer> counted = new HashMap<>();
         int unreadable = 0;
-        int withoutOverlap = 0;
         AmazonPage page = signedIn(TRANSACTIONS);
         for (int number = 1; number <= MAX_PAGES; number++) {
             probe.write("transaktionen-" + number, page);
             AmazonTextParser.Transactions parsed = AmazonTextParser.transactions(page.text());
-            List<AmazonTransaction> fresh = fresh(previous, parsed.transactions());
-            if (!previous.isEmpty() && !fresh.isEmpty() && fresh.size() == parsed.transactions().size()) {
-                withoutOverlap++;
-            }
+            List<AmazonTransaction> fresh = fresh(counted, parsed.transactions());
             unreadable = fresh.size() < parsed.transactions().size() ? Math.max(unreadable, parsed.unreadable())
                     : unreadable + parsed.unreadable();
-            previous = parsed.transactions();
+            if (!parsed.transactions().isEmpty()) {
+                log.info("Amazon: Zahlungsseite {}: {} erkannt ({} bis {}), {} neu, {} unlesbar.", number,
+                        parsed.transactions().size(), parsed.transactions().getLast().date(),
+                        parsed.transactions().getFirst().date(), fresh.size(), parsed.unreadable());
+            }
             boolean reachedStart = false;
             for (AmazonTransaction transaction : fresh) {
                 if (since != null && transaction.date().isBefore(since)) {
@@ -177,27 +178,29 @@ public class AmazonConnector {
         if (unreadable > 0) {
             warnings.add(unreadable + " Amazon-Zahlungen waren unlesbar und wurden übersprungen.");
         }
-        if (withoutOverlap > 0) {
-            log.info("Amazon: {} nachgeladene Seiten ohne Überschneidung mit der vorigen.", withoutOverlap);
-        }
+
         result.sort(Comparator.comparing(AmazonTransaction::date).reversed());
         return result;
     }
 
     /**
-     * Neue Einträge einer Seite: die, die nach der Überschneidung mit der vorigen Seite kommen. Die Zahlungsliste
-     * hält beim Scrollen nur einen Ausschnitt im Text (oben fallen Einträge weg, unten kommen neue dazu; beobachtet
-     * 25.12.2026, sonst zählte jede Zahlung bis zu viermal); wächst sie nur, ist die ganze vorige Seite die
-     * Überschneidung. Ohne Überschneidung (umgeblättert) sind alle neu.
+     * Neue Einträge einer Seite. Wie die Zahlungsliste beim Scrollen nachlädt, ist offen: Nach dem Anhängen hatten
+     * 22 von 26 Seiten keine erkennbare Überschneidung mit der vorigen (25.12.2026), vermutlich weil die Liste nur
+     * einen Ausschnitt zeigt und der oberste Eintrag angeschnitten ist. Deshalb unabhängig von Reihenfolge und Lage:
+     * Eine Zahlung zählt so oft, wie sie auf einer einzelnen Seite höchstens vorkommt (gleiche Zahlungen am selben Tag
+     * stehen nebeneinander, also auf derselben Seite). {@code counted} merkt sich das über alle Seiten.
      */
-    static List<AmazonTransaction> fresh(List<AmazonTransaction> previous, List<AmazonTransaction> current) {
-        int p = previous.size();
-        for (int k = Math.min(p, current.size()); k > 0; k--) {
-            if (previous.subList(p - k, p).equals(current.subList(0, k))) {
-                return current.subList(k, current.size());
+    static List<AmazonTransaction> fresh(Map<AmazonTransaction, Integer> counted, List<AmazonTransaction> current) {
+        Map<AmazonTransaction, Integer> onPage = new HashMap<>();
+        List<AmazonTransaction> result = new ArrayList<>();
+        for (AmazonTransaction transaction : current) {
+            int count = onPage.merge(transaction, 1, Integer::sum);
+            if (count > counted.getOrDefault(transaction, 0)) {
+                counted.put(transaction, count);
+                result.add(transaction);
             }
         }
-        return current;
+        return result;
     }
 
     /**
