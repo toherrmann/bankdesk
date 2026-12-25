@@ -179,7 +179,7 @@ public final class AmazonTextParser {
                 }
                 if (next < block.size()) {
                     int quantity = marker.group(1).isEmpty() ? 1 : Integer.parseInt(marker.group(1));
-                    items.add(new AmazonOrderData.Item(block.get(next).strip(), quantity));
+                    items.add(new AmazonOrderData.Item(Mojibake.repair(block.get(next).strip()), quantity));
                     i = next;
                 }
             } else if (status == null && items.isEmpty() && !line.isEmpty()) {

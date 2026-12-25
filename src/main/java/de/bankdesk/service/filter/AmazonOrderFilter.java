@@ -1,5 +1,6 @@
 package de.bankdesk.service.filter;
 
+import de.bankdesk.bank.amazon.Mojibake;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.AmazonOrder;
 import de.bankdesk.domain.AmazonOrderItem;
@@ -79,8 +80,10 @@ public class AmazonOrderFilter implements ImportFilter {
         return changed;
     }
 
+    /** Mit Reparatur der Kodierung, auch für Titel, die vor der Reparatur im Abruf gespeichert wurden. */
     private static String article(AmazonOrderItem item) {
-        return item.quantity() > 1 ? item.quantity() + "× " + item.title() : item.title();
+        String title = Mojibake.repair(item.title());
+        return item.quantity() > 1 ? item.quantity() + "× " + title : title;
     }
 
     private static List<String> orderIds(FilterableBooking booking) {

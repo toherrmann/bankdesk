@@ -149,4 +149,15 @@ class AmazonTextParserTest {
         assertThat(AmazonTextParser.amount("−5,00 €")).isEqualByComparingTo("-5.00");
         assertThat(AmazonTextParser.amount("Berechnet")).isNull();
     }
+
+    @Test
+    void alteBestellungMitDoppeltKodiertemTitel() {
+        String text = "BESTELLUNG AUFGEGEBEN\n3. März 2010\nSUMME\n19,99 €\nBESTELLNR. 302-7777777-7777777\n"
+                + "Bestelldetails anzeigen   Rechnung\nZugestellt: 5. März 2010\n \n"
+                + "Funkkopfh\u00C3\u00B6rer, gro\u00C3\u009Fer Akku\nNochmals kaufen\n";
+
+        AmazonTextParser.Orders parsed = AmazonTextParser.orders(text);
+
+        assertThat(parsed.orders().getFirst().items().getFirst().title()).isEqualTo("Funkkopfhörer, großer Akku");
+    }
 }

@@ -121,6 +121,25 @@ class AccountSyncServiceAmazonTest {
     }
 
     @Test
+    void gespeicherteDoppeltKodierteTitelRepariertDerFilter() {
+        service.synchronize(access.getId(), PinEntry.stored(), true);
+        long accountId = accountRepository.findByBankAccessIdAndAccountNumber(access.getId(),
+                AmazonConnector.ACCOUNT_ID).orElseThrow().getId();
+        // wie vor der Reparatur gespeichert
+        de.bankdesk.domain.AmazonOrder order = orderRepository.findAll().stream()
+                .filter(o -> o.getOrderId().equals("302-0000999-0000999")).findFirst().orElseThrow();
+        order.getItems().clear();
+        order.getItems().add(new de.bankdesk.domain.AmazonOrderItem("W\u00C3\u00B6rterbuch", 1));
+        orderRepository.saveAndFlush(order);
+        BookingEntry entry = bookingRepository.findByAccountIdOrderByBookingDateDescIdDesc(accountId).getLast();
+
+        filter.apply(List.of(new FilterableBooking(entry)),
+                new ImportFilterContext(accountId, ImportFilterContext.Trigger.REAPPLY));
+
+        assertThat(entry.getDisplayPurpose()).isEqualTo("Wörterbuch");
+    }
+
+    @Test
     void leererErsterAbrufHaeltAeltereZahlungenNichtFuerBekannt() {
         // wie nach einem Abruf, der keine Zahlung erkannt hat: Konto „vollständig“, aber ohne Umsätze
         service.synchronize(access.getId(), PinEntry.stored(), true);
