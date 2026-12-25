@@ -2,6 +2,7 @@ package de.bankdesk.ui;
 
 import de.bankdesk.domain.BookingSource;
 import de.bankdesk.service.AccountView;
+import de.bankdesk.service.AmazonOrderQueryService;
 import de.bankdesk.service.BookingEditService;
 import de.bankdesk.service.BookingRow;
 import de.bankdesk.service.LedgerAccountService;
@@ -40,6 +41,7 @@ class BookingDetailsDialogControllerTest {
 
     private final BookingEditService editService = mock(BookingEditService.class);
     private final LedgerAccountService ledgerAccounts = mock(LedgerAccountService.class);
+    private final AmazonOrderQueryService amazonOrders = mock(AmazonOrderQueryService.class);
     private BookingDetailsDialogController controller;
 
     @Start
@@ -47,7 +49,7 @@ class BookingDetailsDialogControllerTest {
         when(ledgerAccounts.ledgerAccountName(any(), any())).thenReturn(Optional.empty());
         when(ledgerAccounts.ledgerAccountName(1L, "4210")).thenReturn(Optional.of("Miete"));
         controller = FxTestSupport.show(stage, "/fxml/booking-details-dialog.fxml",
-                new BookingDetailsDialogController(editService, ledgerAccounts));
+                new BookingDetailsDialogController(editService, ledgerAccounts, amazonOrders));
     }
 
     private static final AccountView GIRO_SKR03 = new AccountView(7L, 1L, "Testbank", "Girokonto", "Girokonto",
@@ -80,6 +82,26 @@ class BookingDetailsDialogControllerTest {
         assertThat(text(robot, "#bankReferenceField")).isEqualTo("REF-4711");
         assertThat(text(robot, "#ledgerAccountField")).isEqualTo("4210");
         assertThat(text(robot, "#sourceField")).isEqualTo("Bankabruf");
+    }
+
+    @Test
+    void amazonBestellungMitArtikelnNurWennBekannt(FxRobot robot) {
+        BookingRow debit = new BookingRow(8L, LocalDate.of(2026, 11, 3), null, new BigDecimal("-41.98"), "EUR",
+                "AMAZON PAYMENTS EUROPE S.C.A.", null, "302-1234567-1234567 AMZN Mktp DE", null, null, null, null,
+                BookingSource.BANK);
+        when(amazonOrders.ordersFor(8L)).thenReturn(List.of(new AmazonOrderQueryService.AmazonOrderView(
+                "302-1234567-1234567", LocalDate.of(2026, 11, 2), new BigDecimal("41.98"), "EUR",
+                List.of("2× USB-C-Ladekabel", "Bürolampe LED"))));
+
+        robot.interact(() -> controller.init(GIRO, debit));
+
+        assertThat(robot.lookup("#amazonOrderArea").queryAs(TextArea.class).getText()).isEqualTo(
+                "Bestellnr. 302-1234567-1234567 vom 02.11.2026 · 41,98 €\n  2× USB-C-Ladekabel\n  Bürolampe LED");
+
+        BookingRow rent = new BookingRow(9L, LocalDate.of(2026, 12, 3), null, new BigDecimal("-950.00"), "EUR",
+                "Hausverwaltung Schmidt", null, "Miete", null, null, null, null, BookingSource.BANK);
+        robot.interact(() -> controller.init(GIRO, rent));
+        assertThat(robot.lookup("#amazonOrderArea").tryQuery()).isEmpty();
     }
 
     @Test

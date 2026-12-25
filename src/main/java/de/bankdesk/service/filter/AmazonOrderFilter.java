@@ -1,21 +1,16 @@
 package de.bankdesk.service.filter;
 
-import de.bankdesk.bank.amazon.Mojibake;
 import de.bankdesk.domain.Account;
 import de.bankdesk.domain.AmazonOrder;
-import de.bankdesk.domain.AmazonOrderItem;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.AmazonOrderRepository;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Import-Filter „Amazon-Artikel“: setzt bei Umsätzen eines Amazon-Kontos die Artikel der Bestellung als aufbereiteten
@@ -52,7 +47,9 @@ public class AmazonOrderFilter implements ImportFilter {
         if (account == null || !account.getBankAccess().isAmazon() || bookings.isEmpty()) {
             return 0;
         }
-        Set<String> ids = bookings.stream().flatMap(b -> orderIds(b).stream()).collect(Collectors.toSet());
+        Map<FilterableBooking, List<String>> idsByBooking = new HashMap<>();
+        bookings.forEach(b -> idsByBooking.put(b, AmazonArticles.fromReference(b.bankReference())));
+        Set<String> ids = AmazonArticles.allIds(idsByBooking.values());
         if (ids.isEmpty()) {
             return 0;
         }
@@ -64,33 +61,12 @@ public class AmazonOrderFilter implements ImportFilter {
             if (booking.purposeEdited()) {
                 continue;
             }
-            String articles = orderIds(booking).stream().map(byId::get).filter(Objects::nonNull)
-                    .flatMap(order -> order.getItems().stream()).map(AmazonOrderFilter::article)
-                    .collect(Collectors.joining("; "));
-            if (articles.isEmpty()) {
-                continue;
-            }
-            String text = booking.amount() != null && booking.amount().signum() > 0 ? "Erstattung: " + articles
-                    : articles;
-            if (!text.equals(booking.displayPurpose())) {
+            String text = AmazonArticles.describe(idsByBooking.get(booking), byId, booking.amount());
+            if (!text.isEmpty() && !text.equals(booking.displayPurpose())) {
                 booking.setDisplayPurpose(text);
                 changed++;
             }
         }
         return changed;
-    }
-
-    /** Mit Reparatur der Kodierung, auch für Titel, die vor der Reparatur im Abruf gespeichert wurden. */
-    private static String article(AmazonOrderItem item) {
-        String title = Mojibake.repair(item.title());
-        return item.quantity() > 1 ? item.quantity() + "× " + title : title;
-    }
-
-    private static List<String> orderIds(FilterableBooking booking) {
-        String reference = booking.bankReference();
-        if (reference == null || reference.isBlank()) {
-            return List.of();
-        }
-        return Arrays.stream(reference.split(",")).map(String::strip).filter(id -> !id.isEmpty()).toList();
     }
 }

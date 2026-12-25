@@ -249,7 +249,7 @@ public class AmazonConnector {
                 break;
             }
         }
-        warnMissing(wanted, found, warnings);
+        warnMissing(transactions, found, warnings);
         return found.values().stream().filter(order -> wanted.contains(order.orderId())).toList();
     }
 
@@ -258,8 +258,6 @@ public class AmazonConnector {
      * {@code time-filter}), auch die vor der ältesten Zahlung (die Zahlungsseite reicht nicht so weit zurück).
      */
     private List<AmazonOrderData> allOrders(List<AmazonTransaction> transactions, List<String> warnings) {
-        Set<String> wanted = new HashSet<>();
-        transactions.forEach(transaction -> wanted.addAll(transaction.orderIds()));
         int thisYear = LocalDate.now(clock).getYear();
         AmazonPage first = signedIn(orders(thisYear));
         List<Integer> years = orderYears(browser.selectOptions(TIME_FILTER), thisYear);
@@ -270,7 +268,7 @@ public class AmazonConnector {
             probe.write("bestellungen-" + year, page);
             readYear(year, page, found, null);
         }
-        warnMissing(wanted, found, warnings);
+        warnMissing(transactions, found, warnings);
         return List.copyOf(found.values());
     }
 
@@ -394,10 +392,27 @@ public class AmazonConnector {
         return ids;
     }
 
-    private static void warnMissing(Set<String> wanted, Map<String, AmazonOrderData> found, List<String> warnings) {
-        long missing = wanted.stream().filter(id -> !found.containsKey(id)).count();
-        if (missing > 0) {
-            warnings.add(missing + " Amazon-Bestellungen ohne Artikel (nicht in „Meine Bestellungen“ gefunden).");
+    /**
+     * Hinweis auf Zahlungen, deren Bestellung „Meine Bestellungen“ nicht zeigte; im Log zur Diagnose, wie viele digital
+     * sind ({@code D…}) und aus welchen Jahren die Zahlungen stammen (nur Anzahlen und Jahre).
+     */
+    private static void warnMissing(List<AmazonTransaction> transactions, Map<String, AmazonOrderData> found,
+                                    List<String> warnings) {
+        Set<String> missing = new TreeSet<>();
+        Set<Integer> years = new TreeSet<>();
+        for (AmazonTransaction transaction : transactions) {
+            for (String id : transaction.orderIds()) {
+                if (!found.containsKey(id)) {
+                    missing.add(id);
+                    years.add(transaction.date().getYear());
+                }
+            }
+        }
+        if (!missing.isEmpty()) {
+            long digital = missing.stream().filter(id -> id.startsWith("D")).count();
+            log.info("Amazon: {} Bestellungen nicht gefunden, davon {} digital; Zahlungen aus {}.", missing.size(),
+                    digital, years);
+            warnings.add(missing.size() + " Amazon-Bestellungen ohne Artikel (nicht in „Meine Bestellungen“ gefunden).");
         }
     }
 

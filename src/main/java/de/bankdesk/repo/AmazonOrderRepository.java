@@ -11,4 +11,8 @@ public interface AmazonOrderRepository extends JpaRepository<AmazonOrder, Long> 
 
     @EntityGraph(attributePaths = "items")
     List<AmazonOrder> findByBankAccessIdAndOrderIdIn(long bankAccessId, Collection<String> orderIds);
+
+    /** Über alle Amazon-Zugänge (Zuordnung zu Umsätzen anderer Konten). */
+    @EntityGraph(attributePaths = "items")
+    List<AmazonOrder> findByOrderIdIn(Collection<String> orderIds);
 }

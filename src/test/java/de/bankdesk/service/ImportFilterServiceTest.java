@@ -71,7 +71,8 @@ class ImportFilterServiceTest {
         em.flush();
         em.clear();
 
-        assertThat(changed).containsExactly(Map.entry("Verwendungszweck aufbereiten", 4),
+        // je Umsatz einmal gezählt, beim letzten Filter, der ihn geändert hat
+        assertThat(changed).containsExactly(Map.entry("Verwendungszweck aufbereiten", 2),
                 Map.entry("Regeln", 2));
         BookingEntry stored = em.find(BookingEntry.class, giroRent.getId());
         assertThat(stored.getLedgerAccountNumber()).isEqualTo("4220");
@@ -93,7 +94,7 @@ class ImportFilterServiceTest {
         BookingEntry abo = booking(giro, "EREF+NOTPROVIDED SVWZ+NETFLIX.COM 4711", null);
         em.flush();
 
-        assertThat(service.applyToExisting()).containsExactly(Map.entry("Verwendungszweck aufbereiten", 1),
+        assertThat(service.applyToExisting()).containsExactly(Map.entry("Verwendungszweck aufbereiten", 0),
                 Map.entry("Regeln", 1));
         // zweiter Lauf: „Verwendungszweck aufbereiten“ lässt den von der Regel gesetzten Zweck stehen
         assertThat(service.applyToExisting()).containsExactly(Map.entry("Verwendungszweck aufbereiten", 0),

@@ -35,7 +35,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @DataJpaTest
 @Import({AccountSyncService.class, DepotStore.class, BalanceHistory.class, AccountService.class, PinService.class,
         PendingBookingService.class, AmazonConnector.class, MockAmazonBrowser.class, AmazonProbe.class,
-        AmazonOrderStore.class, ImportFilterChain.class, PurposeCleanupFilter.class, AmazonOrderFilter.class,
+        AmazonOrderStore.class, AmazonPaymentMatcher.class, ImportFilterChain.class, PurposeCleanupFilter.class, AmazonOrderFilter.class,
         FixedClockConfig.class})
 class AccountSyncServiceAmazonTest {
 
