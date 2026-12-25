@@ -45,6 +45,11 @@ public final class FilterableBooking {
         return entry.getCounterpartyIban();
     }
 
+    /** E-Mail-Adresse der Gegenpartei (PSD2, z. B. PayPal), sonst {@code null}. */
+    public String counterpartyEmail() {
+        return entry.getCounterpartyEmail();
+    }
+
     public String purpose() {
         return entry.getPurpose();
     }

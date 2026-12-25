@@ -40,6 +40,7 @@ import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -100,15 +101,19 @@ public class EnableBankingConnector implements Psd2Connector {
         List<Aspsp> result = new ArrayList<>();
         for (JsonNode aspsp : response.path("aspsps")) {
             JsonNode validity = aspsp.path("maximum_consent_validity");
+            Set<String> psuTypes = new LinkedHashSet<>();
+            for (JsonNode psuType : aspsp.path("psu_types")) {
+                psuTypes.add(psuType.asString());
+            }
             result.add(new Aspsp(aspsp.path("name").asString(), aspsp.path("country").asString(),
-                    validity.isNumber() ? Duration.ofSeconds(validity.asLong()) : null));
+                    validity.isNumber() ? Duration.ofSeconds(validity.asLong()) : null, psuTypes));
         }
         return result;
     }
 
     @Override
     public Authorization startAuthorization(Psd2Credentials credentials, Aspsp aspsp, String redirectUrl,
-                                            Instant validUntil) {
+                                            Instant validUntil, String psuType) {
         String state = UUID.randomUUID().toString();
         ObjectNode body = json.createObjectNode();
         body.putObject("access").put("valid_until", validUntil.truncatedTo(ChronoUnit.SECONDS).toString());
@@ -116,8 +121,8 @@ public class EnableBankingConnector implements Psd2Connector {
         body.put("state", state);
         body.put("redirect_url", redirectUrl);
         // GEPRÜFT (ING, 15.12.2026): Freigabe für das Geschäftskonto mit "business" erteilt.
-        // UNGEPRÜFT: Privatkonten bräuchten "personal".
-        body.put("psu_type", "business");
+        // UNGEPRÜFT: "personal" für Privatkonten (PayPal).
+        body.put("psu_type", psuType);
         JsonNode response = post(credentials, "/auth", body);
         return new Authorization(URI.create(response.path("url").asString()), state);
     }
@@ -181,18 +186,20 @@ public class EnableBankingConnector implements Psd2Connector {
     private AccountData account(Psd2Credentials credentials, String uid, SyncRequest request, List<String> warnings) {
         String path = "/accounts/" + encode(uid);
         JsonNode details = accountGet(credentials, path + "/details");
-        String iban = details.path("account_id").path("iban").asString(null);
-        if (iban == null || iban.isBlank()) {
-            // Konten werden über die IBAN wiedererkannt; ohne sie (z. B. Kreditkarte) lässt sich nichts speichern.
-            warnings.add("Ein Konto ohne IBAN wurde übersprungen.");
+        String iban = blankToNull(details.path("account_id").path("iban").asString(null));
+        String accountNumber = iban == null ? accountNumber(details) : null;
+        if (iban == null && accountNumber == null) {
+            // Konten werden über IBAN oder Kennung wiedererkannt; ohne beides lässt sich nichts speichern.
+            warnings.add("Ein Konto ohne IBAN und ohne Kennung wurde übersprungen.");
             return null;
         }
-        String currency = details.path("currency").asString(null);
+        String key = iban != null ? iban : accountNumber;
         // UNGEPRÜFT: "name" ist laut API der Kontoinhaber, "details" die Kontobezeichnung, "product" das Produkt.
         String product = details.path("product").asString(null);
         String name = details.path("details").asString(product);
         String owner = details.path("name").asString(null);
-        String label = iban;
+        // Ohne IBAN kann die Kennung eine E-Mail-Adresse sein (PayPal): in Hinweisen und Logs nur gekürzt.
+        String label = iban != null ? iban : masked(accountNumber);
 
         BalanceData balance = null;
         if (request.balances()) {
@@ -210,7 +217,12 @@ public class EnableBankingConnector implements Psd2Connector {
         List<BookingData> pending = null;
         if (request.bookings()) {
             try {
-                List<JsonNode> transactions = transactions(credentials, path, request.sinceFor(iban));
+                List<JsonNode> transactions = transactions(credentials, path, request.sinceFor(key));
+                if (!transactions.isEmpty()) {
+                    // Diagnose: welche Felder die Bank befüllt (nur Feldnamen und Anzahl, nie Inhalte).
+                    log.info("PSD2-Felder der Umsätze ({}, {} Umsätze): {}", masked(key), transactions.size(),
+                            fieldCounts(transactions));
+                }
                 booked = new ArrayList<>();
                 pending = new ArrayList<>();
                 int unreadable = 0;
@@ -233,8 +245,49 @@ public class EnableBankingConnector implements Psd2Connector {
                 warnings.add("Umsätze für " + label + " konnten nicht abgerufen werden (" + e.getMessage() + ").");
             }
         }
+        String currency = currency(details.path("currency").asString(null), balance);
         // Per PSD2 (Enable Banking, nur Abruf) ist kein Auftrag freigeschaltet; Überweisen wird ausgeblendet.
-        return new AccountData(iban, null, name, product, currency, owner, balance, booked, pending, Set.of());
+        return new AccountData(iban, null, name, product, currency, owner, balance, booked, pending, Set.of(),
+                accountNumber);
+    }
+
+    /**
+     * Währung des Kontos. Mehrwährungskonten melden "XXX" (ISO 4217: keine Währung; beobachtet bei PayPal,
+     * 24.12.2026); dann gilt die Währung des Saldos, ohne Saldo keine ({@code null}, die Umsätze behalten ihre eigene).
+     */
+    static String currency(String accountCurrency, BalanceData balance) {
+        if (accountCurrency != null && !accountCurrency.isBlank() && !"XXX".equalsIgnoreCase(accountCurrency)) {
+            return accountCurrency;
+        }
+        return balance == null || "XXX".equalsIgnoreCase(balance.currency()) ? null : balance.currency();
+    }
+
+    /**
+     * Kennung eines Kontos ohne IBAN: die Kontokennung der Bank ({@code account_id.other.identification}), sonst der
+     * {@code identification_hash} von Enable Banking. UNGEPRÜFT (PayPal): welche Kennung PayPal liefert (vermutlich die
+     * E-Mail-Adresse oder eine Konto-ID) und ob der {@code identification_hash} über neue Freigaben hinweg gleich bleibt;
+     * ändert sich die Kennung, legt der nächste Abruf ein neues Konto an. Ebenso UNGEPRÜFT: ob Guthaben in anderen
+     * Währungen als eigene Konten kommen.
+     */
+    static String accountNumber(JsonNode details) {
+        String other = blankToNull(details.path("account_id").path("other").path("identification").asString(null));
+        if (other != null) {
+            return other;
+        }
+        return blankToNull(details.path("identification_hash").asString(null));
+    }
+
+    /** Kennung ohne IBAN für Hinweise und Logs: nur die letzten vier Zeichen. */
+    static String masked(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            return "(ohne Kennung)";
+        }
+        String trimmed = identifier.trim();
+        return trimmed.length() <= 4 ? "Konto " + trimmed : "Konto …" + trimmed.substring(trimmed.length() - 4);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private List<JsonNode> transactions(Psd2Credentials credentials, String accountPath, LocalDate since) {
@@ -325,7 +378,38 @@ public class EnableBankingConnector implements Psd2Connector {
                 lines.isEmpty() ? null : String.join(" ", lines),
                 transaction.path("entry_reference").asString(null),
                 lines.isEmpty() ? null : lines,
-                balanceAfter(transaction));
+                balanceAfter(transaction),
+                // GEPRÜFT (PayPal, 24.12.2026): bei 101 von 105 Umsätzen befüllt, Verwendungszweck nie.
+                blankToNull(party.path("contact_details").path("email_address").asString(null)));
+    }
+
+    /**
+     * Diagnose: Pfade aller befüllten Felder mit der Zahl der Umsätze, die sie enthalten, z. B.
+     * {@code {creditor.name=12, remittance_information[]=12, note=3}}. Nur Feldnamen aus dem Aufbau der API, nie
+     * Werte; Arrays als {@code []}, leere Texte und {@code null} zählen nicht. Damit lässt sich ohne Kontodaten im
+     * Log sehen, welche Angaben eine Bank (z. B. PayPal) außer den übernommenen noch liefert.
+     */
+    static Map<String, Integer> fieldCounts(List<JsonNode> transactions) {
+        Map<String, Integer> counts = new java.util.TreeMap<>();
+        for (JsonNode transaction : transactions) {
+            Set<String> paths = new java.util.TreeSet<>();
+            collectPaths(transaction, "", paths);
+            paths.forEach(fieldPath -> counts.merge(fieldPath, 1, Integer::sum));
+        }
+        return counts;
+    }
+
+    private static void collectPaths(JsonNode node, String prefix, Set<String> paths) {
+        if (node.isObject()) {
+            for (Map.Entry<String, JsonNode> field : node.properties()) {
+                collectPaths(field.getValue(), prefix.isEmpty() ? field.getKey() : prefix + "." + field.getKey(),
+                        paths);
+            }
+        } else if (node.isArray()) {
+            node.forEach(element -> collectPaths(element, prefix + "[]", paths));
+        } else if (!node.isNull() && !node.isMissingNode() && !node.asString("").isBlank()) {
+            paths.add(prefix);
+        }
     }
 
     /**

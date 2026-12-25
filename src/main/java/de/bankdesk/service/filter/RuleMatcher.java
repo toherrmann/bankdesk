@@ -49,6 +49,7 @@ public final class RuleMatcher {
         return switch (field) {
             case COUNTERPARTY -> matches(booking.counterparty());
             case COUNTERPARTY_IBAN -> matches(booking.counterpartyIban());
+            case COUNTERPARTY_EMAIL -> matches(booking.counterpartyEmail());
             case PURPOSE -> matches(booking.purpose()) || matches(booking.displayPurpose());
             case ANY_TEXT -> matches(join(booking.counterparty(), booking.purpose()))
                     || matches(join(booking.counterparty(), booking.displayPurpose()));

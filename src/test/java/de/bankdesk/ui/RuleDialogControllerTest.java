@@ -181,7 +181,7 @@ class RuleDialogControllerTest {
         @SuppressWarnings("unchecked")
         ComboBox<RuleField> fields = robot.lookup(".condition-field").queryAs(ComboBox.class);
         assertThat(fields.getItems()).containsExactly(RuleField.COUNTERPARTY, RuleField.COUNTERPARTY_IBAN,
-                RuleField.PURPOSE);
+                RuleField.COUNTERPARTY_EMAIL, RuleField.PURPOSE);
         assertThat(fields.getConverter().toString(RuleField.COUNTERPARTY)).isEqualTo("Empfänger/Auftraggeber");
     }
 

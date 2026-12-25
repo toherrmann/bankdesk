@@ -37,10 +37,12 @@ public class Account {
     /** {@code null} bei Konten ohne IBAN (Kreditkarten). */
     private String iban;
     /**
-     * Kontonummer laut Bank, nur bei Konten ohne IBAN; bei Kreditkarten die volle Kartennummer (unverschlüsselt in der
-     * Datenbank, in Logs nur gekürzt, deshalb nicht in {@code toString}).
+     * Kontonummer laut Bank, nur bei Konten ohne IBAN; bei Kreditkarten die volle Kartennummer, bei PSD2-Konten ohne
+     * IBAN (PayPal) die Kennung der Bank (unverschlüsselt in der Datenbank, in Logs nur gekürzt, deshalb nicht in
+     * {@code toString}).
      */
     @ToString.Exclude
+    @Column(length = 200)
     private String accountNumber;
     private String bic;
     /** Bezeichnung des Kontos laut Bank (z. B. "Girokonto"). */

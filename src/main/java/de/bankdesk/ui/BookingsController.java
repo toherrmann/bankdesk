@@ -624,20 +624,19 @@ public class BookingsController {
 
     private void updateTotals() {
         List<BookingRow> rows = List.copyOf(filtered);
-        BookingTotals totals = BookingTotals.of(rows);
-        String currency = current == null ? "EUR" : current.currency();
+        BookingTotals totals = BookingTotals.of(rows, current == null ? null : current.currency());
         String count = totals.count() == 1 ? "1 Umsatz" : totals.count() + " Umsätze";
         long booked = bookings.stream().filter(row -> !row.pending()).count();
         if (current != null && totals.count() != booked) {
             count += " (von " + booked + ")";
         }
         String text = count
-                + "   ·   Eingänge " + Amounts.format(totals.incoming(), currency)
-                + "   ·   Ausgänge " + Amounts.format(totals.outgoing(), currency)
-                + "   ·   Summe " + Amounts.format(totals.sum(), currency);
+                + "   ·   Eingänge " + totals.format(totals.incoming())
+                + "   ·   Ausgänge " + totals.format(totals.outgoing())
+                + "   ·   Summe " + totals.format(totals.sum());
         if (totals.pendingCount() > 0) {
             text += "   ·   vorgemerkt: " + totals.pendingCount() + " ("
-                    + Amounts.format(totals.pendingSum(), currency) + ")";
+                    + totals.format(totals.pendingSum()) + ")";
         }
         totalsLabel.setText(text);
     }

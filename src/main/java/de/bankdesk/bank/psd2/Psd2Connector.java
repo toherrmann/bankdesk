@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Abruf von Konten über PSD2 (Enable Banking). Anders als {@link de.bankdesk.bank.BankConnector} gibt es keine
@@ -31,9 +32,13 @@ public interface Psd2Connector {
         return true;
     }
 
-    /** Startet die Freigabe; die URL wird im Browser geöffnet. */
+    /**
+     * Startet die Freigabe; die URL wird im Browser geöffnet.
+     *
+     * @param psuType Kontoart laut API von Enable Banking: {@code "personal"} oder {@code "business"}
+     */
     Authorization startAuthorization(Psd2Credentials credentials, Aspsp aspsp, String redirectUrl,
-                                     Instant validUntil);
+                                     Instant validUntil, String psuType);
 
     /** Tauscht den Code aus der Rückleitung gegen eine Session. */
     Session createSession(Psd2Credentials credentials, String code);
@@ -52,8 +57,18 @@ public interface Psd2Connector {
      * Eine Bank bei Enable Banking.
      *
      * @param maxConsentValidity längste mögliche Freigabe; {@code null}, wenn die Bank keine angibt
+     * @param psuTypes          angebotene Kontoarten ({@code "personal"}, {@code "business"}); leer = keine Angabe
      */
-    record Aspsp(String name, String country, Duration maxConsentValidity) {
+    record Aspsp(String name, String country, Duration maxConsentValidity, Set<String> psuTypes) {
+
+        public Aspsp {
+            psuTypes = psuTypes == null ? Set.of() : Set.copyOf(psuTypes);
+        }
+
+        /** Bank ohne Angabe der Kontoarten. */
+        public Aspsp(String name, String country, Duration maxConsentValidity) {
+            this(name, country, maxConsentValidity, Set.of());
+        }
     }
 
     /** Gestartete Freigabe. {@code state} schützt die Rückleitung und erscheint nie im Log. */

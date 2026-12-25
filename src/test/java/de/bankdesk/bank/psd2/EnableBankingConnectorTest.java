@@ -79,7 +79,8 @@ class EnableBankingConnectorTest {
                 {"transactions":[
                   {"status":"BOOK","credit_debit_indicator":"DBIT","booking_date":"2026-12-02","value_date":"2026-12-02",
                    "transaction_amount":{"amount":"42.50","currency":"EUR"},
-                   "creditor":{"name":"Stadtwerke"},"creditor_account":{"iban":"DE02120300000000202051"},
+                   "creditor":{"name":"Stadtwerke","contact_details":{"email_address":"rechnung@stadtwerke.example"}},
+                   "creditor_account":{"iban":"DE02120300000000202051"},
                    "debtor":{"name":"Erika Mustermann GmbH"},
                    "remittance_information":["Abschlag Dezember","Kunde 4711"],"entry_reference":"REF-1",
                    "balance_after_transaction":{"balance_amount":{"amount":"1191.94","currency":"EUR"}}},
@@ -113,11 +114,13 @@ class EnableBankingConnectorTest {
         assertThat(debit.purposeLines()).containsExactly("Abschlag Dezember", "Kunde 4711");
         assertThat(debit.bankReference()).isEqualTo("REF-1");
         assertThat(debit.balanceAfter()).isEqualByComparingTo("1191.94");
+        assertThat(debit.counterpartyEmail()).isEqualTo("rechnung@stadtwerke.example");
         BookingData credit = account.bookings().get(1);
         assertThat(credit.amount()).isEqualByComparingTo(new BigDecimal("1000.00"));
         assertThat(credit.counterpartyName()).isEqualTo("Kunde AG");
         assertThat(credit.valueDate()).isEqualTo(LocalDate.of(2026, 12, 4));
         assertThat(credit.balanceAfter()).isNull();
+        assertThat(credit.counterpartyEmail()).isNull();
         assertThat(account.pendingBookings()).singleElement()
                 .satisfies(p -> assertThat(p.amount()).isEqualByComparingTo("-9.99"));
     }
@@ -204,8 +207,8 @@ class EnableBankingConnectorTest {
                 {"session_id":"sess-9","accounts":[{"uid":"uid-1"}],"access":{"valid_until":"2027-03-13T10:00:00+00:00"}}""");
 
         Psd2Connector.Authorization authorization = connector.startAuthorization(credentials(),
-                new Psd2Connector.Aspsp("ING", "DE", null), "https://localhost:8765/bankdesk/callback",
-                Instant.parse("2027-03-13T10:00:00Z"));
+                new Psd2Connector.Aspsp("PayPal", "DE", null), "https://localhost:8765/bankdesk/callback",
+                Instant.parse("2027-03-13T10:00:00Z"), "personal");
         Psd2Connector.Session session = connector.createSession(credentials(), "code-1");
 
         assertThat(authorization.url().getHost()).isEqualTo("bank.example");
@@ -214,12 +217,16 @@ class EnableBankingConnectorTest {
         assertThat(session.sessionId()).isEqualTo("sess-9");
         assertThat(session.validUntil()).isNotNull();
         assertThat(session.toString()).doesNotContain("sess-9");
+        String authBody = body(requests.stream().filter(r -> r.uri().getPath().endsWith("/auth")).findFirst()
+                .orElseThrow());
+        assertThat(authBody).contains("\"psu_type\":\"personal\"").contains("\"name\":\"PayPal\"");
     }
 
     @Test
     void bankenlisteMitHoechstdauer() {
         respond("GET /aspsps", """
-                {"aspsps":[{"name":"ING","country":"DE","maximum_consent_validity":7776000},
+                {"aspsps":[{"name":"ING","country":"DE","maximum_consent_validity":7776000,
+                            "psu_types":["personal","business"]},
                            {"name":"Testbank","country":"DE"}]}""");
 
         List<Psd2Connector.Aspsp> aspsps = connector.aspsps(credentials(), "DE");
@@ -227,12 +234,14 @@ class EnableBankingConnectorTest {
         assertThat(aspsps).extracting(Psd2Connector.Aspsp::name).containsExactly("ING", "Testbank");
         assertThat(aspsps.get(0).maxConsentValidity()).hasDays(90);
         assertThat(aspsps.get(1).maxConsentValidity()).isNull();
+        assertThat(aspsps.get(0).psuTypes()).containsExactlyInAnyOrder("personal", "business");
+        assertThat(aspsps.get(1).psuTypes()).isEmpty();
     }
 
     @Test
-    void kontoOhneIbanWirdUebersprungen() {
+    void kontoOhneIbanUndOhneKennungWirdUebersprungen() {
         respond("GET /sessions/sess-1", "{\"status\":\"AUTHORIZED\",\"accounts\":[\"uid-0\",\"uid-1\"]}");
-        respond("GET /accounts/uid-0/details", "{\"account_id\":{\"other\":{\"identification\":\"4711\"}}}");
+        respond("GET /accounts/uid-0/details", "{\"account_id\":{},\"currency\":\"EUR\"}");
         authorizedSession();
         respond("GET /sessions/sess-1", "{\"status\":\"AUTHORIZED\",\"accounts\":[\"uid-0\",\"uid-1\"]}");
         respond("GET /accounts/uid-1/transactions", "{\"transactions\":[]}");
@@ -241,6 +250,92 @@ class EnableBankingConnectorTest {
 
         assertThat(result.accounts()).extracting(AccountData::iban).containsExactly(IBAN);
         assertThat(result.warnings()).anyMatch(w -> w.contains("ohne IBAN"));
+    }
+
+    @Test
+    void kontoOhneIbanMitKennungWirdUebernommen() {
+        respond("GET /sessions/sess-1", "{\"status\":\"AUTHORIZED\",\"accounts\":[\"uid-p\"]}");
+        respond("GET /accounts/uid-p/details", """
+                {"account_id":{"other":{"identification":"erika@example.org","scheme_name":"OTHER"}},
+                 "identification_hash":"hash-1","product":"PayPal","currency":"EUR","name":"Erika Mustermann"}""");
+        respond("GET /accounts/uid-p/balances", """
+                {"balances":[{"balance_type":"CLBD","balance_amount":{"amount":"87.35","currency":"EUR"},
+                  "reference_date":"2026-12-12"}]}""");
+        respond("GET /accounts/uid-p/transactions?date_from=2026-12-01", """
+                {"transactions":[{"status":"BOOK","credit_debit_indicator":"DBIT","booking_date":"2026-12-05",
+                  "transaction_amount":{"amount":"24.90","currency":"EUR"},"creditor":{"name":"Musterversand"}}]}""");
+
+        SyncResult result = connector.synchronize(credentials(), "sess-1",
+                SyncRequest.withBookings(Map.of("erika@example.org", LocalDate.of(2026, 12, 1))));
+
+        AccountData account = result.accounts().getFirst();
+        assertThat(account.iban()).isNull();
+        assertThat(account.accountNumber()).isEqualTo("erika@example.org");
+        assertThat(account.key()).isEqualTo("erika@example.org");
+        assertThat(account.name()).isEqualTo("PayPal");
+        assertThat(account.balance().amount()).isEqualByComparingTo("87.35");
+        assertThat(account.bookings()).singleElement()
+                .satisfies(b -> assertThat(b.amount()).isEqualByComparingTo("-24.90"));
+        assertThat(requests).anyMatch(r -> "date_from=2026-12-01".equals(r.uri().getRawQuery()));
+        assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
+    void ohneKontokennungZaehltDerIdentificationHash() {
+        respond("GET /sessions/sess-1", "{\"status\":\"AUTHORIZED\",\"accounts\":[\"uid-p\"]}");
+        respond("GET /accounts/uid-p/details", "{\"account_id\":{},\"identification_hash\":\"hash-1\"}");
+        respond("GET /accounts/uid-p/transactions", "{\"transactions\":[]}");
+
+        SyncResult result = connector.synchronize(credentials(), "sess-1", SyncRequest.withBookings(Map.of()));
+
+        assertThat(result.accounts()).singleElement()
+                .satisfies(a -> assertThat(a.accountNumber()).isEqualTo("hash-1"));
+    }
+
+    @Test
+    void hinweiseNennenKennungOhneIbanNurGekuerzt() {
+        respond("GET /sessions/sess-1", "{\"status\":\"AUTHORIZED\",\"accounts\":[\"uid-p\"]}");
+        respond("GET /accounts/uid-p/details",
+                "{\"account_id\":{\"other\":{\"identification\":\"erika@example.org\"}}}");
+        responses.put("GET /accounts/uid-p/balances", new HttpSender.Response(500, "{\"error\":\"ASPSP_ERROR\"}"));
+        respond("GET /accounts/uid-p/transactions", "{\"transactions\":[]}");
+
+        SyncResult result = connector.synchronize(credentials(), "sess-1", SyncRequest.withBookings(Map.of()));
+
+        assertThat(result.warnings()).isNotEmpty()
+                .allSatisfy(w -> assertThat(w).doesNotContain("erika@").contains("….org"));
+    }
+
+    /** Inhalt einer Anfrage (POST), wie er gesendet würde. */
+    private static String body(HttpRequest request) {
+        var publisher = request.bodyPublisher().orElseThrow();
+        var out = new java.io.ByteArrayOutputStream();
+        var done = new java.util.concurrent.CompletableFuture<Void>();
+        publisher.subscribe(new java.util.concurrent.Flow.Subscriber<>() {
+            @Override
+            public void onSubscribe(java.util.concurrent.Flow.Subscription subscription) {
+                subscription.request(Long.MAX_VALUE);
+            }
+
+            @Override
+            public void onNext(java.nio.ByteBuffer item) {
+                byte[] bytes = new byte[item.remaining()];
+                item.get(bytes);
+                out.writeBytes(bytes);
+            }
+
+            @Override
+            public void onError(Throwable throwable) {
+                done.completeExceptionally(throwable);
+            }
+
+            @Override
+            public void onComplete() {
+                done.complete(null);
+            }
+        });
+        done.join();
+        return out.toString(java.nio.charset.StandardCharsets.UTF_8);
     }
 
     @Test
@@ -315,5 +410,34 @@ class EnableBankingConnectorTest {
 
         assertThat(result.accounts().getFirst().bookings()).hasSize(1);
         assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
+    void mehrwaehrungskontoNimmtDieWaehrungDesSaldos() {
+        var balance = new de.bankdesk.bank.SyncResult.BalanceData(new java.math.BigDecimal("87.35"), "EUR", null);
+        assertThat(EnableBankingConnector.currency("XXX", balance)).isEqualTo("EUR");
+        assertThat(EnableBankingConnector.currency(null, balance)).isEqualTo("EUR");
+        assertThat(EnableBankingConnector.currency("XXX", null)).isNull();
+        assertThat(EnableBankingConnector.currency("USD", balance)).isEqualTo("USD");
+    }
+
+    @Test
+    void diagnoseNenntNurFeldnamenUndAnzahl() {
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        var first = mapper.readTree("""
+                {"transaction_amount": {"amount": "24.90", "currency": "EUR"},
+                 "creditor": {"name": "Musterversand"}, "remittance_information": ["Bestellung 4711"],
+                 "note": "Geheime Notiz", "debtor": null, "entry_reference": ""}""");
+        var second = mapper.readTree("""
+                {"transaction_amount": {"amount": "12.50", "currency": "USD"},
+                 "debtor": {"name": "Erika Beispiel"}, "remittance_information": []}""");
+
+        Map<String, Integer> counts = EnableBankingConnector.fieldCounts(List.of(first, second));
+
+        assertThat(counts).containsExactly(
+                Map.entry("creditor.name", 1), Map.entry("debtor.name", 1), Map.entry("note", 1),
+                Map.entry("remittance_information[]", 1), Map.entry("transaction_amount.amount", 2),
+                Map.entry("transaction_amount.currency", 2));
+        assertThat(counts.toString()).doesNotContain("Musterversand", "Geheime", "4711", "24.90", "Erika");
     }
 }

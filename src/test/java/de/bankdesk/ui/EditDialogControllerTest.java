@@ -1,10 +1,12 @@
 package de.bankdesk.ui;
 
+import de.bankdesk.domain.Psd2PsuType;
 import de.bankdesk.service.BankAccessForm;
 import de.bankdesk.service.BankAccessService;
 import de.bankdesk.service.BankDirectory;
 import de.bankdesk.service.BankDirectoryEntry;
 import de.speedbanking.iban.IbanRegistry;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Label;
 import javafx.stage.Stage;
@@ -18,6 +20,7 @@ import org.testfx.util.WaitForAsyncUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -163,6 +166,9 @@ class EditDialogControllerTest {
         assertThat(form.name()).isEqualTo("ING Geschäft");
         assertThat(form.applicationId()).isEqualTo("app-123");
         assertThat(form.aspspName()).isEqualTo("ING");
+        // Vorgaben für neue Zugänge: Deutschland, Privatkonto
+        assertThat(form.aspspCountry()).isEqualTo("DE");
+        assertThat(form.psuType()).isEqualTo(Psd2PsuType.PERSONAL);
         assertThat(form.redirectUrl()).isEqualTo(BankAccessForm.DEFAULT_REDIRECT_URL);
         assertThat(form.privateKeyPem()).isNull();
         assertThat(form.toString()).doesNotContain("app-123");
@@ -185,5 +191,78 @@ class EditDialogControllerTest {
         assertThat(text(robot, "#applicationIdField")).isEqualTo("app-123");
         assertThat(text(robot, "#redirectUrlField")).isEqualTo("https://localhost:9999/cb");
         assertThat(robot.lookup("#keyStatus").queryAs(Label.class).getText()).contains("Schlüsselbund");
+        // Zugänge von vor der Auswahl: Deutschland, Geschäftskonto
+        assertThat(country(robot).getValue().code()).isEqualTo("DE");
+        assertThat(psuType(robot).getValue()).isEqualTo(Psd2PsuType.BUSINESS);
+    }
+
+    @Test
+    void bestehenderZugangZeigtLandUndKontoart(FxRobot robot) {
+        robot.interact(() -> controller.init(psd2Access("AT", Psd2PsuType.PERSONAL)));
+
+        assertThat(country(robot).getValue().toString()).isEqualTo("Österreich (AT)");
+        assertThat(psuType(robot).getValue()).isEqualTo(Psd2PsuType.PERSONAL);
+    }
+
+    @Test
+    void bankenlisteDesLandesBelegtKontoartVorUndLandwechselLeertSie(FxRobot robot) {
+        when(service.psd2Banks("app-123", null, "AT")).thenReturn(List.of(
+                new BankAccessService.Psd2Bank("PayPal", Set.of(Psd2PsuType.PERSONAL)),
+                new BankAccessService.Psd2Bank("Testbank", Set.of(Psd2PsuType.PERSONAL, Psd2PsuType.BUSINESS))));
+        robot.interact(() -> controller.init(psd2Access("AT", Psd2PsuType.BUSINESS)));
+
+        robot.interact(() -> robot.lookup("#loadBanksButton").queryButton().fire());
+        await(() -> !aspsps(robot).getItems().isEmpty());
+        robot.interact(() -> aspsps(robot).hide());
+        assertThat(aspsps(robot).getItems()).containsExactly("PayPal", "Testbank");
+
+        // Die eingetragene Bank (PayPal) bietet nur Privatkonten an: gleich vorbelegt.
+        assertThat(psuType(robot).getValue()).isEqualTo(Psd2PsuType.PERSONAL);
+        // Bietet eine Bank beides an, bleibt die Wahl.
+        robot.interact(() -> psuType(robot).setValue(Psd2PsuType.BUSINESS));
+        robot.interact(() -> aspsps(robot).setValue("Testbank"));
+        assertThat(psuType(robot).getValue()).isEqualTo(Psd2PsuType.BUSINESS);
+        robot.interact(() -> aspsps(robot).setValue("PayPal"));
+        assertThat(psuType(robot).getValue()).isEqualTo(Psd2PsuType.PERSONAL);
+
+        robot.interact(() -> country(robot).setValue(Psd2Country.of("DE")));
+        assertThat(aspsps(robot).getItems()).isEmpty();
+    }
+
+    private static de.bankdesk.domain.BankAccess psd2Access(String country, Psd2PsuType psuType) {
+        de.bankdesk.domain.BankAccess access = new de.bankdesk.domain.BankAccess();
+        access.setId(6L);
+        access.setName("PayPal");
+        access.setAccessType(de.bankdesk.domain.AccessType.PSD2);
+        access.setPsd2ApplicationId("app-123");
+        access.setPsd2AspspName("PayPal");
+        access.setPsd2AspspCountry(country);
+        access.setPsd2PsuType(psuType);
+        access.setPsd2RedirectUrl(BankAccessForm.DEFAULT_REDIRECT_URL);
+        return access;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ComboBox<Psd2Country> country(FxRobot robot) {
+        return robot.lookup("#countryBox").queryAs(ComboBox.class);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ComboBox<Psd2PsuType> psuType(FxRobot robot) {
+        return robot.lookup("#psuTypeBox").queryAs(ComboBox.class);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ComboBox<String> aspsps(FxRobot robot) {
+        return robot.lookup("#aspspBox").queryAs(ComboBox.class);
+    }
+
+    private static void await(java.util.function.BooleanSupplier condition) {
+        try {
+            WaitForAsyncUtils.waitFor(5, java.util.concurrent.TimeUnit.SECONDS, condition::getAsBoolean);
+        } catch (java.util.concurrent.TimeoutException e) {
+            throw new AssertionError("Bedingung nicht erfüllt", e);
+        }
+        WaitForAsyncUtils.waitForFxEvents();
     }
 }

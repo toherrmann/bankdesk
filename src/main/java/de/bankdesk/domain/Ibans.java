@@ -32,4 +32,29 @@ public final class Ibans {
         String formatted = Formatter.format(normalize(text));
         return formatted == null ? "" : formatted;
     }
+
+    /**
+     * Kontokennung für die Anzeige: IBANs und reine Ziffernfolgen (Konto- und Kartennummern) in Vierergruppen,
+     * andere Kennungen (PSD2-Konten ohne IBAN, z. B. die E-Mail-Adresse bei PayPal) unverändert;
+     * {@code null} ergibt "".
+     */
+    public static String formatIdentifier(String text) {
+        if (text == null) {
+            return "";
+        }
+        return isValid(text) || isDigits(text) ? format(text) : text.strip();
+    }
+
+    /** Kontokennung zum Kopieren: IBANs und Ziffernfolgen ohne Leerzeichen, andere Kennungen unverändert. */
+    public static String normalizeIdentifier(String text) {
+        if (text == null) {
+            return "";
+        }
+        return isValid(text) || isDigits(text) ? normalize(text) : text.strip();
+    }
+
+    /** Nur Ziffern (Leerraum erlaubt), z. B. eine Karten- oder Kontonummer. */
+    public static boolean isDigits(String text) {
+        return text != null && normalize(text).matches("\\d+");
+    }
 }

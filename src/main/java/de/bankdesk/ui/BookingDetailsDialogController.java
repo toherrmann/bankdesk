@@ -11,6 +11,7 @@ import de.bankdesk.service.RunningBalance;
 import de.bankdesk.service.filter.SepaPurpose;
 import javafx.fxml.FXML;
 import javafx.geometry.VPos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
@@ -23,6 +24,7 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -42,6 +44,8 @@ public class BookingDetailsDialogController {
     @FXML private TextField valueDateField;
     @FXML private TextField counterpartyField;
     @FXML private TextField counterpartyIbanField;
+    @FXML private Label counterpartyEmailLabel;
+    @FXML private TextField counterpartyEmailField;
     @FXML private TextArea purposeArea;
     @FXML private GridPane sepaGrid;
     @FXML private TextField categoryField;
@@ -82,6 +86,12 @@ public class BookingDetailsDialogController {
         set(counterpartyField, booking.counterparty());
         set(counterpartyIbanField, booking.counterpartyIban() == null || booking.counterpartyIban().isBlank()
                 ? null : Ibans.format(booking.counterpartyIban()));
+        boolean hasEmail = booking.counterpartyEmail() != null && !booking.counterpartyEmail().isBlank();
+        counterpartyEmailField.setText(hasEmail ? booking.counterpartyEmail() : "");
+        for (Node node : List.of(counterpartyEmailLabel, counterpartyEmailField)) {
+            node.setVisible(hasEmail);
+            node.setManaged(hasEmail);
+        }
         boolean editable = !booking.pending();
         if (editable) {
             purposeArea.setText(booking.displayPurpose() == null ? "" : booking.displayPurpose());

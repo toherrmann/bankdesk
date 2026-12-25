@@ -97,4 +97,17 @@ class RuleMatcherTest {
         assertThat(matches(RuleField.ANY_TEXT, RuleOperator.CONTAINS, "hausverwaltung miete dezember", booking)).isTrue();
         assertThat(matches(RuleField.PURPOSE, RuleOperator.CONTAINS, "SVWZ+", booking)).isTrue();
     }
+
+    @Test
+    void emailDerGegenpartei() {
+        BookingEntry entry = new BookingEntry();
+        entry.setAmount(new BigDecimal("-9.99"));
+        entry.setCounterparty("示例商店");
+        entry.setCounterpartyEmail("Billing@Musterdienst.example");
+        FilterableBooking shop = new FilterableBooking(entry);
+
+        assertThat(matches(RuleField.COUNTERPARTY_EMAIL, RuleOperator.CONTAINS, "musterdienst", shop)).isTrue();
+        assertThat(matches(RuleField.COUNTERPARTY_EMAIL, RuleOperator.CONTAINS, "musterdienst", rent)).isFalse();
+        assertThat(matches(RuleField.COUNTERPARTY, RuleOperator.CONTAINS, "musterdienst", shop)).isFalse();
+    }
 }

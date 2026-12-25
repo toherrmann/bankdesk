@@ -11,6 +11,7 @@ import de.bankdesk.bank.psd2.Psd2Connector.Authorization;
 import de.bankdesk.bank.psd2.Psd2Connector.Session;
 import de.bankdesk.bank.psd2.Psd2Credentials;
 import de.bankdesk.domain.BankAccess;
+import de.bankdesk.domain.Psd2PsuType;
 import de.bankdesk.repo.BankAccessRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -92,8 +93,9 @@ public class Psd2AuthorizationService {
             AuthorizationWait wait = new AuthorizationWait();
             CallbackServer server = psd2.needsBrowser() ? startServer(redirectUrl, wait) : null;
             try {
+                Psd2PsuType psuType = access.getPsd2PsuType() != null ? access.getPsd2PsuType() : Psd2PsuType.BUSINESS;
                 Authorization authorization = psd2.startAuthorization(credentials, aspsp, redirectUrl.toString(),
-                        clock.instant().plus(validity));
+                        clock.instant().plus(validity), psuType.apiValue());
                 wait.expect(authorization.state());
                 code = awaitCode(authorization, redirectUrl, wait, server);
             } finally {

@@ -83,6 +83,21 @@ class BookingDetailsDialogControllerTest {
     }
 
     @Test
+    void emailDerGegenparteiNurWennGeliefert(FxRobot robot) {
+        BookingRow plain = new BookingRow(2L, LocalDate.of(2026, 12, 3), null, new BigDecimal("-950.00"), "EUR",
+                "Hausverwaltung Schmidt", null, "Miete", null, null, null, null, BookingSource.BANK);
+        robot.interact(() -> controller.init(GIRO, plain));
+        assertThat(robot.lookup("#counterpartyEmailField").queryAs(TextField.class).isVisible()).isFalse();
+
+        BookingRow shop = new BookingRow(5L, LocalDate.of(2026, 12, 10), null, new BigDecimal("-9.99"), "USD",
+                "示例商店", null, null, null, null, null, null, BookingSource.BANK, false, null, null,
+                "billing@musterdienst.example");
+        robot.interact(() -> controller.init(GIRO, shop));
+        assertThat(robot.lookup("#counterpartyEmailField").queryAs(TextField.class).isVisible()).isTrue();
+        assertThat(text(robot, "#counterpartyEmailField")).isEqualTo("billing@musterdienst.example");
+    }
+
+    @Test
     void fehlendeWerteAlsStrich(FxRobot robot) {
         BookingRow row = new BookingRow(3L, LocalDate.of(2026, 12, 1), null, new BigDecimal("3200.00"), "EUR",
                 null, null, " ", null, null, "9999", null, BookingSource.IMPORT);
