@@ -68,6 +68,11 @@ class AmazonConnectorTest {
     private static final String ORDERS_2 = order("302-3333333-3333333", "18. Dezember 2026", "5,99 €", "Löffel")
             + order("302-4444444-4444444", "30. November 2026", "7,00 €", "Untersetzer") + "←Zurück\n1\n2\n";
 
+    /** Vor der ältesten Zahlung: eine Bestellung, eine stornierte. */
+    private static final String ORDERS_2023 = order("302-5555555-5555555", "3. März 2023", "12,50 €", "Kerze")
+            + "BESTELLUNG AUFGEGEBEN\n4. März 2023\nSUMME\n8,00 €\nBESTELLNR. 302-6666666-6666666"
+            + "\nBestelldetails anzeigen   Rechnung\nStorniert\n \nVase\nNochmals kaufen\n←Zurück\n1\n";
+
     /** Liefert erfundene Seiten; ohne Anmeldung landet jede Seite bei der Anmeldung. */
     private static class FakeBrowser implements AmazonBrowser {
         boolean signedIn;
@@ -77,6 +82,9 @@ class AmazonConnectorTest {
         boolean finished;
         /** „Weiter →“ unter den Bestellungen anklickbar. */
         boolean ordersByClick;
+        /** Beim Scrollen fällt oben weg, was unten dazukommt (Ausschnitt). */
+        boolean window;
+        List<String> yearOptions = List.of("last30", "year-2026", "year-2023");
         int transactionPage;
         final List<URI> opened = new ArrayList<>();
         final List<URI> logins = new ArrayList<>();
@@ -101,8 +109,9 @@ class AmazonConnectorTest {
         public Optional<AmazonPage> loadMore() {
             if (scrolling && transactionPage == 1) {
                 transactionPage = 2;
-                return Optional.of(new AmazonPage(AmazonConnector.TRANSACTIONS, "Ihre Zahlungen", PAGE_1 + PAGE_2,
-                        "div.a-box"));
+                // im Ausschnitt fällt die erste Zahlung weg, die zweite bleibt als Überschneidung
+                String text = window ? PAGE_1.substring(PAGE_1.indexOf("22. Dezember")) + PAGE_2 : PAGE_1 + PAGE_2;
+                return Optional.of(new AmazonPage(AmazonConnector.TRANSACTIONS, "Ihre Zahlungen", text, "div.a-box"));
             }
             return Optional.empty();
         }
@@ -110,6 +119,11 @@ class AmazonConnectorTest {
         @Override
         public void finish() {
             finished = true;
+        }
+
+        @Override
+        public List<String> selectOptions(String id) {
+            return id.equals(AmazonConnector.TIME_FILTER) ? yearOptions : List.of();
         }
 
         @Override
@@ -134,7 +148,8 @@ class AmazonConnectorTest {
                         "div.a-box\n  span.a-size-base");
             }
             String text = url.getQuery().contains("startIndex=10") ? ORDERS_2
-                    : url.getQuery().contains("year-2026") ? ORDERS_1 : "";
+                    : url.getQuery().contains("year-2026") ? ORDERS_1
+                    : url.getQuery().contains("year-2023") ? ORDERS_2023 : "";
             return new AmazonPage(url, "Meine Bestellungen", text, "");
         }
     }
@@ -164,15 +179,22 @@ class AmazonConnectorTest {
         assertThat(account.bookings()).extracting(BookingData::amount)
                 .usingElementComparator(java.math.BigDecimal::compareTo)
                 .containsExactly(new java.math.BigDecimal("-23.45"), new java.math.BigDecimal("10.00"),
-                        new java.math.BigDecimal("-5.99"), new java.math.BigDecimal("-7.00"));
+                        new java.math.BigDecimal("-5.99"), new java.math.BigDecimal("-7.00"),
+                        new java.math.BigDecimal("-12.50"));
+        BookingData old = account.bookings().getLast();
+        assertThat(old.bookingDate()).isEqualTo(LocalDate.of(2023, 3, 3));
+        assertThat(old.purpose()).isEqualTo("Bestellnr. 302-5555555-5555555");
+        assertThat(old.bankReference()).isEqualTo("302-5555555-5555555");
         BookingData first = account.bookings().getFirst();
         assertThat(first.bookingDate()).isEqualTo(LocalDate.of(2026, 12, 23));
         assertThat(first.counterpartyName()).isEqualTo("Amazon.de");
         assertThat(first.purpose()).isEqualTo("Bestellnr. 302-1111111-1111111 · Bankkonto •••4711");
         assertThat(first.bankReference()).isEqualTo("302-1111111-1111111");
         assertThat(result.orders()).extracting(AmazonOrderData::orderId).containsExactlyInAnyOrder(
-                "302-1111111-1111111", "302-2222222-2222222", "302-3333333-3333333", "302-4444444-4444444");
-        assertThat(browser.opened).contains(AmazonConnector.orders(2026, 10));
+                "302-1111111-1111111", "302-2222222-2222222", "302-3333333-3333333", "302-4444444-4444444",
+                "302-5555555-5555555", "302-6666666-6666666");
+        assertThat(browser.opened).contains(AmazonConnector.orders(2026, 10), AmazonConnector.orders(2023, 0))
+                .doesNotContain(AmazonConnector.orders(2025, 0));
         assertThat(result.sync().warnings()).isEmpty();
 
         connector(browser).synchronize(SyncRequest.withBookings(Map.of()));
@@ -189,9 +211,51 @@ class AmazonConnectorTest {
 
         assertThat(result.sync().accounts().getFirst().bookings()).extracting(BookingData::bankReference)
                 .containsExactly("302-1111111-1111111", "302-2222222-2222222", "302-3333333-3333333",
-                        "302-4444444-4444444");
+                        "302-4444444-4444444", "302-5555555-5555555");
         assertThat(result.sync().warnings()).isEmpty();
         assertThat(browser.finished).isTrue();
+    }
+
+    @Test
+    void ausschnittBeimScrollenZaehltJedeZahlungEinmal() {
+        FakeBrowser browser = new FakeBrowser();
+        browser.signedIn = true;
+        browser.scrolling = true;
+        browser.window = true;
+
+        AmazonResult result = connector(browser).synchronize(SyncRequest.withBookings(Map.of()));
+
+        assertThat(result.sync().accounts().getFirst().bookings()).extracting(BookingData::bankReference)
+                .startsWith("302-1111111-1111111", "302-2222222-2222222", "302-3333333-3333333",
+                        "302-4444444-4444444")
+                .doesNotHaveDuplicates();
+    }
+
+    @Test
+    void ueberschneidungAmEndeDerVorigenSeite() {
+        AmazonTransaction a = transaction(23);
+        AmazonTransaction b = transaction(22);
+        AmazonTransaction c = transaction(21);
+        AmazonTransaction d = transaction(20);
+
+        assertThat(AmazonConnector.fresh(List.of(), List.of(a, b))).containsExactly(a, b);
+        assertThat(AmazonConnector.fresh(List.of(a, b), List.of(a, b, c))).containsExactly(c); // gewachsen
+        assertThat(AmazonConnector.fresh(List.of(a, b, c), List.of(b, c, d))).containsExactly(d); // Ausschnitt
+        assertThat(AmazonConnector.fresh(List.of(a, b), List.of(c, d))).containsExactly(c, d); // umgeblättert
+        assertThat(AmazonConnector.fresh(List.of(a, b), List.of(a, b))).isEmpty();
+    }
+
+    private static AmazonTransaction transaction(int day) {
+        return new AmazonTransaction(LocalDate.of(2026, 12, day), "Amazon.de", null, List.of(),
+                new java.math.BigDecimal("-1.00"), "EUR", "Berechnet");
+    }
+
+    @Test
+    void jahreAusDerZeitraumAuswahl() {
+        assertThat(AmazonConnector.orderYears(List.of("last30", "months-3", "year-2024", "year-2002", "year-2026"),
+                2026)).containsExactly(2026, 2024, 2002);
+        assertThat(AmazonConnector.orderYears(List.of(), 2026)).hasSize(2026 - AmazonConnector.FIRST_YEAR + 1)
+                .startsWith(2026).endsWith(AmazonConnector.FIRST_YEAR);
     }
 
     @Test
@@ -202,7 +266,7 @@ class AmazonConnectorTest {
 
         AmazonResult result = connector(browser).synchronize(SyncRequest.withBookings(Map.of()));
 
-        assertThat(result.orders()).hasSize(4);
+        assertThat(result.orders()).hasSize(6);
         assertThat(browser.opened).doesNotContain(AmazonConnector.orders(2026, 10));
     }
 

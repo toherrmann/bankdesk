@@ -44,8 +44,10 @@ import java.util.concurrent.TimeoutException;
 @Profile("fints")
 public class FxAmazonBrowser implements AmazonBrowser {
 
-    /** Wartezeit nach dem Laden, damit nachgeladene Inhalte (Skripte) da sind. UNGEPRÜFT, ob das reicht. */
-    private static final Duration SETTLE = Duration.seconds(2);
+    /** Abstand der Prüfungen, ob nachgeladene Inhalte (Skripte) da sind. */
+    private static final Duration SETTLE = Duration.millis(500);
+    /** Höchstens so viele Prüfungen (rund 16 s), dann gilt die Seite als fertig. */
+    private static final int SETTLE_MAX = 32;
     private static final long LOAD_TIMEOUT_SECONDS = 90;
 
     /** DOM-Gerüst ohne Text für die Strukturprobe: Tags, IDs, Klassen, Links ohne Parameter, Formularfelder. */
@@ -238,14 +240,15 @@ public class FxAmazonBrowser implements AmazonBrowser {
 
     /**
      * Amazon lädt Listen nach dem Laden der Seite per JavaScript nach: fertig ist die Seite erst, wenn ihr Text bei
-     * zwei Prüfungen im Abstand von {@link #SETTLE} gleich bleibt (höchstens 8 Prüfungen, also rund 16 s).
+     * zwei Prüfungen im Abstand von {@link #SETTLE} gleich bleibt (höchstens {@link #SETTLE_MAX} Prüfungen). Vorher
+     * 2 s Abstand; ein vollständiger Abruf dauerte damit über 10 Minuten (25.12.2026).
      */
     private void whenStable(CompletableFuture<AmazonPage> result, String previous, int attempt) {
         PauseTransition settle = new PauseTransition(SETTLE);
         settle.setOnFinished(e -> {
             try {
                 String current = text();
-                if (current.equals(previous) || attempt >= 8) {
+                if ((!current.isBlank() && current.equals(previous)) || attempt >= SETTLE_MAX) {
                     result.complete(page());
                 } else {
                     whenStable(result, current, attempt + 1);
@@ -347,6 +350,32 @@ public class FxAmazonBrowser implements AmazonBrowser {
             throw new UserCancelledException();
         }
         return page;
+    }
+
+    @Override
+    public List<String> selectOptions(String id) {
+        CompletableFuture<List<String>> values = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            try {
+                Object result = engine == null ? null : engine.executeScript(
+                        "(function(id){var s=document.getElementById(id);if(!s||!s.options)return '';"
+                                + "var v=[];for(var i=0;i<s.options.length;i++)v.push(s.options[i].value);"
+                                + "return v.join('\\n');})('" + id.replace("'", "") + "')");
+                String text = result == null ? "" : result.toString();
+                values.complete(text.isBlank() ? List.of() : List.of(text.split("\n")));
+            } catch (RuntimeException e) {
+                values.completeExceptionally(e);
+            }
+        });
+        try {
+            return values.get(LOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Abruf wurde unterbrochen.", e);
+        } catch (ExecutionException | TimeoutException e) {
+            log.info("Amazon: Zeitraum-Auswahl nicht lesbar ({}).", e.getClass().getSimpleName());
+            return List.of();
+        }
     }
 
     @Override

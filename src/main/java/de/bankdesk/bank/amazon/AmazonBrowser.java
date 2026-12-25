@@ -33,9 +33,18 @@ public interface AmazonBrowser {
 
     /**
      * Scrollt ans Ende der Seite, damit sie weitere Einträge nachlädt (endloses Scrollen, z. B. „Ihre Zahlungen“), und
-     * liefert die gewachsene Seite (alte und neue Einträge). Leer, wenn nichts mehr nachkommt.
+     * liefert die Seite danach: alte und neue Einträge, oder nur ein Ausschnitt, wenn oben Einträge wegfallen (die
+     * Zahlungsliste von amazon.de). Leer, wenn nichts mehr nachkommt.
      */
     Optional<AmazonPage> loadMore();
+
+    /**
+     * Werte ({@code value}) der Optionen der Auswahl mit dieser ID auf der aktuellen Seite, z. B. {@code year-2024} aus
+     * {@code time-filter} unter „Meine Bestellungen“. Leer, wenn es sie nicht gibt.
+     */
+    default List<String> selectOptions(String id) {
+        return List.of();
+    }
 
     /** Am Ende eines Abrufs: Fenster schließen (die Anmeldung bleibt bis zum Programmende im Speicher). */
     default void finish() {

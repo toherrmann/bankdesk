@@ -18,18 +18,22 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Abruf der Amazon-Bestellungen über einen {@link AmazonBrowser}, in dem sich der Benutzer selbst anmeldet.
  * <ol>
  *   <li>„Ihre Zahlungen › Transaktionen“: je Zahlung ein Umsatz (neueste zuerst), geblättert bis zum Startdatum des
  *       Kontos ({@link SyncRequest#sinceFor}), beim ersten Abruf bis zum Ende.</li>
- *   <li>„Meine Bestellungen“ je Jahr der neuen Zahlungen: Artikel zu den Bestellnummern, geblättert bis alle gefunden
- *       sind oder es nicht weitergeht.</li>
+ *   <li>„Meine Bestellungen“: beim ersten (vollständigen) Abruf alle Jahre der Zeitraum-Auswahl; Bestellungen vor der
+ *       ältesten Zahlung werden selbst zu Umsätzen (die Zahlungsseite reicht nur einige Jahre zurück). Danach nur die
+ *       Jahre der neuen Zahlungen, geblättert bis alle Bestellnummern gefunden sind oder es nicht weitergeht.</li>
  * </ol>
  * Zwischen zwei Seiten wartet der Abruf kurz, damit Amazon keine Captchas schickt; erscheint trotzdem eins, zeigt der
  * Browser das Fenster wie zur Anmeldung. Logs nennen nur Anzahlen und Zeiträume, nie Artikel, Beträge oder Nummern.
@@ -47,6 +51,11 @@ public class AmazonConnector {
     static final List<String> NEXT_ORDERS = List.of("Weiter→", "Weiter →", "Weiter");
     static final int MAX_PAGES = 100;
     static final int ORDERS_PER_PAGE = 10;
+    /** ID der Zeitraum-Auswahl unter „Meine Bestellungen“ (laut Benutzer, 25.12.2026), Werte {@code year-JJJJ}. */
+    static final String TIME_FILTER = "time-filter";
+    private static final Pattern YEAR_OPTION = Pattern.compile("year-(\\d{4})");
+    /** Ohne Zeitraum-Auswahl: so weit zurück (amazon.de seit 1998). */
+    static final int FIRST_YEAR = 1998;
 
     private final AmazonBrowser browser;
     private final AmazonProbe probe;
@@ -55,7 +64,7 @@ public class AmazonConnector {
 
     @Autowired
     public AmazonConnector(AmazonBrowser browser, AmazonProbe probe, Clock clock,
-                           @Value("${bankdesk.amazon.pause-ms:1000}") long pauseMillis) {
+                           @Value("${bankdesk.amazon.pause-ms:500}") long pauseMillis) {
         this(browser, probe, clock, Duration.ofMillis(pauseMillis));
     }
 
@@ -99,9 +108,13 @@ public class AmazonConnector {
         for (AmazonTransaction transaction : transactions) {
             (transaction.booked() ? booked : pending).add(booking(transaction));
         }
-        List<AmazonOrderData> orders = orders(transactions, warnings);
-        log.info("Amazon: {} Zahlungen ({} offen), {} Bestellungen{}.", booked.size(), pending.size(), orders.size(),
-                transactions.isEmpty() ? "" : " vom " + transactions.getLast().date() + " bis "
+        boolean full = since == null;
+        List<AmazonOrderData> orders = full ? allOrders(transactions, warnings) : orders(transactions, warnings);
+        List<BookingData> unpaid = full ? unpaidBookings(transactions, orders) : List.of();
+        booked.addAll(unpaid);
+        log.info("Amazon: {} Zahlungen ({} offen), {} Bestellungen, davon {} vor der ersten Zahlung{}.",
+                booked.size() - unpaid.size(), pending.size(), orders.size(), unpaid.size(),
+                transactions.isEmpty() ? "" : ", Zahlungen vom " + transactions.getLast().date() + " bis "
                         + transactions.getFirst().date());
         if (probe.isEnabled()) {
             warnings.add("Strukturprobe geschrieben nach " + probe.dir() + ".");
@@ -119,11 +132,15 @@ public class AmazonConnector {
         List<AmazonTransaction> result = new ArrayList<>();
         List<AmazonTransaction> previous = List.of();
         int unreadable = 0;
+        int withoutOverlap = 0;
         AmazonPage page = signedIn(TRANSACTIONS);
         for (int number = 1; number <= MAX_PAGES; number++) {
             probe.write("transaktionen-" + number, page);
             AmazonTextParser.Transactions parsed = AmazonTextParser.transactions(page.text());
             List<AmazonTransaction> fresh = fresh(previous, parsed.transactions());
+            if (!previous.isEmpty() && !fresh.isEmpty() && fresh.size() == parsed.transactions().size()) {
+                withoutOverlap++;
+            }
             unreadable = fresh.size() < parsed.transactions().size() ? Math.max(unreadable, parsed.unreadable())
                     : unreadable + parsed.unreadable();
             previous = parsed.transactions();
@@ -160,18 +177,25 @@ public class AmazonConnector {
         if (unreadable > 0) {
             warnings.add(unreadable + " Amazon-Zahlungen waren unlesbar und wurden übersprungen.");
         }
+        if (withoutOverlap > 0) {
+            log.info("Amazon: {} nachgeladene Seiten ohne Überschneidung mit der vorigen.", withoutOverlap);
+        }
         result.sort(Comparator.comparing(AmazonTransaction::date).reversed());
         return result;
     }
 
     /**
-     * Neue Einträge einer Seite: Wuchs die Seite (nachgeladen beim Scrollen), nur die angehängten, sonst alle
-     * (umgeblättert).
+     * Neue Einträge einer Seite: die, die nach der Überschneidung mit der vorigen Seite kommen. Die Zahlungsliste
+     * hält beim Scrollen nur einen Ausschnitt im Text (oben fallen Einträge weg, unten kommen neue dazu; beobachtet
+     * 25.12.2026, sonst zählte jede Zahlung bis zu viermal); wächst sie nur, ist die ganze vorige Seite die
+     * Überschneidung. Ohne Überschneidung (umgeblättert) sind alle neu.
      */
     static List<AmazonTransaction> fresh(List<AmazonTransaction> previous, List<AmazonTransaction> current) {
-        if (!previous.isEmpty() && current.size() >= previous.size()
-                && current.subList(0, previous.size()).equals(previous)) {
-            return current.subList(previous.size(), current.size());
+        int p = previous.size();
+        for (int k = Math.min(p, current.size()); k > 0; k--) {
+            if (previous.subList(p - k, p).equals(current.subList(0, k))) {
+                return current.subList(k, current.size());
+            }
         }
         return current;
     }
@@ -194,31 +218,108 @@ public class AmazonConnector {
         for (int year : years) {
             AmazonPage page = signedIn(orders(year, 0));
             probe.write("bestellungen-" + year, page);
-            for (int start = 0; start < MAX_PAGES * ORDERS_PER_PAGE; start += ORDERS_PER_PAGE) {
-                if (start > 0) {
-                    // „Weiter →“ unten auf der Seite; sonst die Adresse mit startIndex (UNGEPRÜFT)
-                    pause();
-                    int index = start;
-                    page = browser.click(NEXT_ORDERS).orElseGet(() -> signedIn(orders(year, index)));
-                }
-                AmazonTextParser.Orders parsed = AmazonTextParser.orders(page.text());
-                boolean anyNew = false;
-                for (AmazonOrderData order : parsed.orders()) {
-                    anyNew |= found.putIfAbsent(order.orderId(), order) == null;
-                }
-                if (found.keySet().containsAll(wanted) || !anyNew || !parsed.hasNext()) {
-                    break;
-                }
-            }
+            readYear(year, page, found, wanted);
             if (found.keySet().containsAll(wanted)) {
                 break;
             }
         }
+        warnMissing(wanted, found, warnings);
+        return found.values().stream().filter(order -> wanted.contains(order.orderId())).toList();
+    }
+
+    /**
+     * Vollständiger Abruf: alle Bestellungen aller Jahre, die „Meine Bestellungen“ anbietet (Auswahl
+     * {@code time-filter}), auch die vor der ältesten Zahlung (die Zahlungsseite reicht nicht so weit zurück).
+     */
+    private List<AmazonOrderData> allOrders(List<AmazonTransaction> transactions, List<String> warnings) {
+        Set<String> wanted = new HashSet<>();
+        transactions.forEach(transaction -> wanted.addAll(transaction.orderIds()));
+        int thisYear = LocalDate.now(clock).getYear();
+        AmazonPage first = signedIn(orders(thisYear, 0));
+        List<Integer> years = orderYears(browser.selectOptions(TIME_FILTER), thisYear);
+        log.info("Amazon: Bestellungen aus {} Jahren werden gelesen.", years.size());
+        Map<String, AmazonOrderData> found = new LinkedHashMap<>();
+        for (int year : years) {
+            AmazonPage page = year == thisYear ? first : signedIn(orders(year, 0));
+            probe.write("bestellungen-" + year, page);
+            readYear(year, page, found, null);
+        }
+        warnMissing(wanted, found, warnings);
+        return List.copyOf(found.values());
+    }
+
+    /** Jahre aus den Werten der Zeitraum-Auswahl ({@code year-2024}), neuestes zuerst; ohne Auswahl bis 1998. */
+    static List<Integer> orderYears(List<String> options, int thisYear) {
+        Set<Integer> years = new TreeSet<>(Comparator.reverseOrder());
+        for (String option : options) {
+            Matcher matcher = YEAR_OPTION.matcher(option);
+            if (matcher.matches()) {
+                years.add(Integer.parseInt(matcher.group(1)));
+            }
+        }
+        if (years.isEmpty()) {
+            for (int year = thisYear; year >= FIRST_YEAR; year--) {
+                years.add(year);
+            }
+        }
+        return List.copyOf(years);
+    }
+
+    /**
+     * Liest die Seiten eines Jahres ab {@code page}; hört auf, wenn es nicht weitergeht, nichts Neues kommt oder (mit
+     * {@code wanted}) alle gesuchten gefunden sind.
+     */
+    private void readYear(int year, AmazonPage page, Map<String, AmazonOrderData> found, Set<String> wanted) {
+        for (int start = 0; start < MAX_PAGES * ORDERS_PER_PAGE; start += ORDERS_PER_PAGE) {
+            if (start > 0) {
+                // „Weiter →“ unten auf der Seite; sonst die Adresse mit startIndex (UNGEPRÜFT)
+                pause();
+                int index = start;
+                page = browser.click(NEXT_ORDERS).orElseGet(() -> signedIn(orders(year, index)));
+            }
+            AmazonTextParser.Orders parsed = AmazonTextParser.orders(page.text());
+            boolean anyNew = false;
+            for (AmazonOrderData order : parsed.orders()) {
+                anyNew |= found.putIfAbsent(order.orderId(), order) == null;
+            }
+            if ((wanted != null && found.keySet().containsAll(wanted)) || !anyNew || !parsed.hasNext()) {
+                return;
+            }
+        }
+    }
+
+    private static void warnMissing(Set<String> wanted, Map<String, AmazonOrderData> found, List<String> warnings) {
         long missing = wanted.stream().filter(id -> !found.containsKey(id)).count();
         if (missing > 0) {
             warnings.add(missing + " Amazon-Bestellungen ohne Artikel (nicht in „Meine Bestellungen“ gefunden).");
         }
-        return found.values().stream().filter(order -> wanted.contains(order.orderId())).toList();
+    }
+
+    /**
+     * Umsätze für Bestellungen vor der ältesten Zahlung, die keiner Zahlung zugeordnet sind: Betrag = Summe der
+     * Bestellung am Bestelltag, Zweck nur die Bestellnummer (stabil für den Fingerprint). Ohne Zahlungen keine, sonst
+     * kämen dieselben Bestellungen später noch einmal als Zahlung. Stornierte und Bestellungen ohne Summe fehlen.
+     */
+    static List<BookingData> unpaidBookings(List<AmazonTransaction> transactions, List<AmazonOrderData> orders) {
+        if (transactions.isEmpty()) {
+            return List.of();
+        }
+        LocalDate firstPayment = transactions.stream().map(AmazonTransaction::date).min(Comparator.naturalOrder())
+                .orElseThrow();
+        Set<String> paid = new HashSet<>();
+        transactions.forEach(transaction -> paid.addAll(transaction.orderIds()));
+        List<BookingData> result = new ArrayList<>();
+        for (AmazonOrderData order : orders) {
+            boolean cancelled = order.status() != null && order.status().toLowerCase(Locale.ROOT).contains("storniert");
+            if (order.orderDate() == null || !order.orderDate().isBefore(firstPayment) || paid.contains(order.orderId())
+                    || cancelled || order.total() == null || order.total().signum() == 0) {
+                continue;
+            }
+            result.add(new BookingData(order.orderDate(), order.orderDate(), order.total().negate(),
+                    order.currency(), "Amazon.de", null, "Bestellnr. " + order.orderId(), order.orderId(), null));
+        }
+        result.sort(Comparator.comparing(BookingData::bookingDate).reversed());
+        return result;
     }
 
     /**

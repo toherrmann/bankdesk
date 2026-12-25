@@ -11,14 +11,16 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
 /**
  * Amazon ohne Netz für Entwicklung, Tests und Demo: erfundene Seiten im Aufbau der echten (Strukturprobe vom
- * 25.12.2026), immer „angemeldet“. Zehn Bestellungen der letzten Wochen, eine davon erstattet; die Zahlungsseite lädt
- * wie bei Amazon beim Scrollen nach (je fünf).
+ * 25.12.2026), immer „angemeldet“. Zehn Bestellungen der letzten Wochen, eine davon erstattet, dazu eine vor drei
+ * Jahren, die wie bei Amazon nicht mehr auf der Zahlungsseite steht; die Zahlungsseite lädt wie bei Amazon beim
+ * Scrollen nach (je fünf).
  */
 @Component
 @Profile("!fints")
@@ -48,7 +50,7 @@ public class MockAmazonBrowser implements AmazonBrowser {
     }
 
     private record Order(String id, LocalDate date, BigDecimal amount, String article, int quantity,
-                         boolean refunded) {
+                         boolean refunded, boolean paid) {
     }
 
     private List<Order> orders() {
@@ -58,8 +60,10 @@ public class MockAmazonBrowser implements AmazonBrowser {
             LocalDate day = today.minusDays(1 + 4L * i);
             BigDecimal amount = new BigDecimal(9 + 7 * i + ".99");
             result.add(new Order(String.format("302-%07d-%07d", 1000 + i, 5000 + i), day, amount, ARTICLES[i][0],
-                    Integer.parseInt(ARTICLES[i][1]), i == 3));
+                    Integer.parseInt(ARTICLES[i][1]), i == 3, true));
         }
+        result.add(new Order("302-0000999-0000999", today.minusYears(3), new BigDecimal("24.90"),
+                "Wörterbuch Englisch–Deutsch", 1, false, false));
         return result;
     }
 
@@ -88,29 +92,44 @@ public class MockAmazonBrowser implements AmazonBrowser {
 
     @Override
     public Optional<AmazonPage> loadMore() {
-        // je Bestellung eine Zahlung, dazu eine Erstattung
-        if (transactionPage * PER_PAGE < orders().size() + 1) {
+        if (transactionPage * PER_PAGE < entries().size()) {
             transactionPage++;
             return Optional.of(transactions());
         }
         return Optional.empty();
     }
 
-    /** Je Bestellung eine Zahlung, die erstattete zusätzlich mit Erstattung zwei Tage später. */
+    @Override
+    public List<String> selectOptions(String id) {
+        List<String> values = new ArrayList<>(List.of("last30", "months-3"));
+        orders().stream().map(order -> "year-" + order.date().getYear()).distinct().sorted(Comparator.reverseOrder())
+                .forEach(values::add);
+        return values;
+    }
+
     private AmazonPage transactions() {
+        List<String> entries = entries();
+        List<String> loaded = entries.subList(0, Math.min(transactionPage * PER_PAGE, entries.size()));
+        String text = "Hallo, Erika\nKonto und Listen\n\nAnsicht Geschenkgutschein-Aktivität\n"
+                + String.join("", loaded) + "Zurück zum Seitenanfang\n";
+        return new AmazonPage(URI.create("https://www.amazon.de/cpe/yourpayments/transactions"), "Ihre Zahlungen",
+                text, "");
+    }
+
+    /** Je bezahlter Bestellung eine Zahlung, die erstattete zusätzlich mit Erstattung zwei Tage später. */
+    private List<String> entries() {
         List<String> entries = new ArrayList<>();
         for (Order order : orders()) {
+            if (!order.paid()) {
+                continue;
+            }
             if (order.refunded()) {
                 entries.add(entry(order.date().plusDays(2), "Amazon.de", order.id(), "+€" + order.amount(),
                         "Erstattet"));
             }
             entries.add(entry(order.date(), "AMZN Mktp DE", order.id(), "-€" + order.amount(), "Berechnet"));
         }
-        List<String> loaded = entries.subList(0, Math.min(transactionPage * PER_PAGE, entries.size()));
-        String text = "Hallo, Erika\nKonto und Listen\n\nAnsicht Geschenkgutschein-Aktivität\n"
-                + String.join("", loaded) + "Zurück zum Seitenanfang\n";
-        return new AmazonPage(URI.create("https://www.amazon.de/cpe/yourpayments/transactions"), "Ihre Zahlungen",
-                text, "");
+        return entries;
     }
 
     private static String entry(LocalDate day, String merchant, String orderId, String amount, String status) {

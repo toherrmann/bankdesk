@@ -83,20 +83,21 @@ class AccountSyncServiceAmazonTest {
         SyncSummary first = service.synchronize(access.getId(), PinEntry.stored(), true);
         SyncSummary second = service.synchronize(access.getId(), PinEntry.stored(), true);
 
-        assertThat(first.newBookings()).isEqualTo(11); // zehn Zahlungen, eine Erstattung
+        assertThat(first.newBookings()).isEqualTo(12); // zehn Zahlungen, eine Erstattung, eine alte Bestellung
         assertThat(second.newBookings()).isZero();
         long accountId = accountRepository.findByBankAccessIdAndAccountNumber(access.getId(),
                 AmazonConnector.ACCOUNT_ID).orElseThrow().getId();
         List<BookingEntry> bookings = bookingRepository.findByAccountIdOrderByBookingDateDescIdDesc(accountId);
-        assertThat(bookings).hasSize(11);
+        assertThat(bookings).hasSize(12);
         assertThat(bookings).allSatisfy(b -> {
             assertThat(b.getPurpose()).startsWith("Bestellnr. 302-");
             assertThat(b.getBankReference()).matches("302-\\d{7}-\\d{7}");
             assertThat(b.isPurposeEdited()).isFalse();
         });
         assertThat(bookings).extracting(BookingEntry::getDisplayPurpose)
-                .contains("2× USB-C-Ladekabel, 2 m", "Erstattung: Pfeffermühle aus Holz", "Pfeffermühle aus Holz");
-        assertThat(orderRepository.findAll()).hasSize(10)
+                .contains("2× USB-C-Ladekabel, 2 m", "Erstattung: Pfeffermühle aus Holz", "Pfeffermühle aus Holz",
+                        "Wörterbuch Englisch–Deutsch");
+        assertThat(orderRepository.findAll()).hasSize(11)
                 .allSatisfy(order -> assertThat(order.getItems()).hasSize(1));
     }
 
@@ -130,6 +131,6 @@ class AccountSyncServiceAmazonTest {
 
         SyncSummary again = service.synchronize(access.getId(), PinEntry.stored(), true);
 
-        assertThat(again.newBookings()).isEqualTo(11);
+        assertThat(again.newBookings()).isEqualTo(12);
     }
 }
