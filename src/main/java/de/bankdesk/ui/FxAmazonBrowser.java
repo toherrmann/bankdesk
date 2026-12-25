@@ -24,6 +24,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -65,6 +66,8 @@ public class FxAmazonBrowser implements AmazonBrowser {
             if(document.body)walk(document.body,0);return out.join('\\n');})()""";
 
     private final AmazonProbe probe;
+    /** Hintergrund-Browser für {@link #openAll}, nur im FX-Thread benutzt. */
+    private final List<WebEngine> background = new ArrayList<>();
     private Stage stage;
     private WebEngine engine;
     private Label title;
@@ -192,7 +195,11 @@ public class FxAmazonBrowser implements AmazonBrowser {
     }
 
     private String text() {
-        Object text = engine.executeScript("document.body ? document.body.innerText : ''");
+        return text(engine);
+    }
+
+    private static String text(WebEngine webEngine) {
+        Object text = webEngine.executeScript("document.body ? document.body.innerText : ''");
         return text == null ? "" : text.toString();
     }
 
@@ -244,14 +251,18 @@ public class FxAmazonBrowser implements AmazonBrowser {
      * 2 s Abstand; ein vollständiger Abruf dauerte damit über 10 Minuten (25.12.2026).
      */
     private void whenStable(CompletableFuture<AmazonPage> result, String previous, int attempt) {
+        whenStable(engine, result, previous, attempt);
+    }
+
+    private void whenStable(WebEngine webEngine, CompletableFuture<AmazonPage> result, String previous, int attempt) {
         PauseTransition settle = new PauseTransition(SETTLE);
         settle.setOnFinished(e -> {
             try {
-                String current = text();
+                String current = text(webEngine);
                 if ((!current.isBlank() && current.equals(previous)) || attempt >= SETTLE_MAX) {
-                    result.complete(page());
+                    result.complete(page(webEngine));
                 } else {
-                    whenStable(result, current, attempt + 1);
+                    whenStable(webEngine, result, current, attempt + 1);
                 }
             } catch (RuntimeException ex) {
                 result.completeExceptionally(ex);
@@ -265,11 +276,59 @@ public class FxAmazonBrowser implements AmazonBrowser {
         return location != null && URI.create(location).getPath().startsWith(targetPath);
     }
 
-    private AmazonPage page() {
-        String location = engine.getLocation();
-        Object structure = probe.isEnabled() ? engine.executeScript(STRUCTURE_SCRIPT) : "";
-        return new AmazonPage(location == null ? null : URI.create(location), engine.getTitle(), text(),
+    private AmazonPage page(WebEngine webEngine) {
+        String location = webEngine.getLocation();
+        Object structure = probe.isEnabled() ? webEngine.executeScript(STRUCTURE_SCRIPT) : "";
+        return new AmazonPage(location == null ? null : URI.create(location), webEngine.getTitle(), text(webEngine),
                 structure == null ? "" : structure.toString());
+    }
+
+    /**
+     * Lädt die Seiten gleichzeitig in Hintergrund-Browsern ({@link WebEngine} ohne Fenster, je Seite einer). Sie teilen
+     * sich die Anmeldung mit dem Fenster, weil die WebView ihre Cookies im Speicher des Programms hält.
+     */
+    @Override
+    public List<AmazonPage> openAll(List<URI> urls) {
+        List<CompletableFuture<AmazonPage>> loaded = new ArrayList<>();
+        urls.forEach(url -> loaded.add(new CompletableFuture<>()));
+        Platform.runLater(() -> {
+            for (int i = 0; i < urls.size(); i++) {
+                CompletableFuture<AmazonPage> result = loaded.get(i);
+                try {
+                    while (background.size() <= i) {
+                        background.add(new WebEngine());
+                    }
+                    WebEngine webEngine = background.get(i);
+                    whenLoaded(webEngine, result);
+                    webEngine.load(urls.get(i).toString());
+                } catch (RuntimeException e) {
+                    result.completeExceptionally(e);
+                }
+            }
+        });
+        List<AmazonPage> pages = new ArrayList<>();
+        for (CompletableFuture<AmazonPage> page : loaded) {
+            pages.add(await(page, true));
+        }
+        return pages;
+    }
+
+    /** Wie {@link #whenLoaded(CompletableFuture, String)} für einen Hintergrund-Browser, ohne Zielpfad. */
+    private void whenLoaded(WebEngine webEngine, CompletableFuture<AmazonPage> result) {
+        ChangeListener<Worker.State> listener = new ChangeListener<>() {
+            @Override
+            public void changed(javafx.beans.value.ObservableValue<? extends Worker.State> o, Worker.State old,
+                                Worker.State state) {
+                if (state == Worker.State.FAILED || state == Worker.State.CANCELLED) {
+                    webEngine.getLoadWorker().stateProperty().removeListener(this);
+                    result.completeExceptionally(new IllegalStateException("Die Amazon-Seite ließ sich nicht laden."));
+                } else if (state == Worker.State.SUCCEEDED) {
+                    webEngine.getLoadWorker().stateProperty().removeListener(this);
+                    whenStable(webEngine, result, "", 0);
+                }
+            }
+        };
+        webEngine.getLoadWorker().stateProperty().addListener(listener);
     }
 
     private void ensureStage() {

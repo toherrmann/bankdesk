@@ -39,6 +39,15 @@ public interface AmazonBrowser {
     Optional<AmazonPage> loadMore();
 
     /**
+     * Lädt mehrere Seiten gleichzeitig (eigene Browser im Hintergrund mit derselben Anmeldung, die aktuelle Seite bleibt)
+     * und liefert sie in derselben Reihenfolge. Eine Seite, die zur Anmeldung führt, kommt so zurück; der Aufrufer
+     * öffnet sie dann mit {@link #open} und {@link #requestLogin}. Ohne eigene Umsetzung nacheinander.
+     */
+    default List<AmazonPage> openAll(List<URI> urls) {
+        return urls.stream().map(this::open).toList();
+    }
+
+    /**
      * Werte ({@code value}) der Optionen der Auswahl mit dieser ID auf der aktuellen Seite, z. B. {@code year-2024} aus
      * {@code time-filter} unter „Meine Bestellungen“. Leer, wenn es sie nicht gibt.
      */

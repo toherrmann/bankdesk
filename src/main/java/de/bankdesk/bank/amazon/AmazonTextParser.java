@@ -48,6 +48,7 @@ public final class AmazonTextParser {
             "^([+\\-−])?\\s*(?:€\\s*([\\d.,]+)|([\\d.,]+)\\s*€)$");
     /** „Weiter→“, „Weiter →“ oder „Weiter -&gt;“ unter „Meine Bestellungen“. */
     private static final Pattern NEXT = Pattern.compile("^Weiter\\s*(→|->)$");
+    private static final Pattern ORDER_COUNT = Pattern.compile("^(\\d+)\\s+Bestellung(?:en)?\\s+aufgegeben\\b.*");
     private static final Pattern MARKER = Pattern.compile("^\\s+(\\d*)\\s*$");
 
     private AmazonTextParser() {
@@ -57,8 +58,11 @@ public final class AmazonTextParser {
     public record Transactions(List<AmazonTransaction> transactions, int unreadable) {
     }
 
-    /** Bestellungen einer Seite; {@code hasNext}: „Weiter→“ vorhanden. */
-    public record Orders(List<AmazonOrderData> orders, boolean hasNext) {
+    /**
+     * Bestellungen einer Seite; {@code hasNext}: „Weiter→“ vorhanden; {@code count}: Zahl der Bestellungen im Zeitraum
+     * laut „98 Bestellungen aufgegeben in“, {@code null} ohne Angabe.
+     */
+    public record Orders(List<AmazonOrderData> orders, boolean hasNext, Integer count) {
     }
 
     public static Transactions transactions(String text) {
@@ -137,7 +141,9 @@ public final class AmazonTextParser {
                 break;
             }
         }
-        return new Orders(result, hasNext);
+        Integer count = lines.stream().map(line -> ORDER_COUNT.matcher(line.strip())).filter(Matcher::matches)
+                .findFirst().map(matcher -> Integer.parseInt(matcher.group(1))).orElse(null);
+        return new Orders(result, hasNext, count);
     }
 
     /** Beginn der Fußzeile: „←Zurück“, „← Zurück“ oder „&lt;- Zurück“. */
