@@ -79,7 +79,7 @@ public class StandingOrderService {
     /** FinTS-Konten mit IBAN, bei denen die Bank Daueraufträge oder Terminüberweisungen zulässt (unbekannt = ja). */
     public List<AccountView> accounts() {
         return tx.execute(s -> accountRepository.findAllByOrderByBankAccessNameAscNameAscIbanAsc().stream()
-                .filter(account -> !account.getBankAccess().isPsd2() && account.getIban() != null)
+                .filter(account -> account.getBankAccess().isFints() && account.getIban() != null)
                 .map(AccountView::of)
                 .filter(StandingOrderService::supportsOrders)
                 .toList());
@@ -112,7 +112,7 @@ public class StandingOrderService {
         try {
             Account account = loadAccount(accountId);
             BankAccess access = account.getBankAccess();
-            if (access.isPsd2() || !supportsOrders(AccountView.of(account))) {
+            if (!access.isFints() || !supportsOrders(AccountView.of(account))) {
                 throw new IllegalStateException(NO_ORDERS);
             }
             pin = pins.resolve(access, entry);
@@ -141,7 +141,7 @@ public class StandingOrderService {
         try {
             List<Account> accounts = tx.execute(s -> accountRepository.findByBankAccessIdOrderByNameAscIbanAsc(accessId)
                     .stream()
-                    .filter(account -> !account.getBankAccess().isPsd2() && account.getIban() != null)
+                    .filter(account -> account.getBankAccess().isFints() && account.getIban() != null)
                     .filter(account -> supportsOrders(AccountView.of(account)))
                     .toList());
             if (accounts.isEmpty()) {
@@ -232,7 +232,7 @@ public class StandingOrderService {
 
         if (account == null) {
             errors.add("Bitte ein Auftraggeberkonto wählen.");
-        } else if (account.getBankAccess().isPsd2() || account.getIban() == null) {
+        } else if (!account.getBankAccess().isFints() || account.getIban() == null) {
             errors.add(NO_ORDERS);
         } else if (edit && existing == null) {
             errors.add("Der Dauerauftrag ist nicht mehr gespeichert. Bitte neu abrufen.");
@@ -402,7 +402,7 @@ public class StandingOrderService {
         try {
             Account account = loadAccount(accountId);
             BankAccess access = account.getBankAccess();
-            if (access.isPsd2() || account.getIban() == null) {
+            if (!access.isFints() || account.getIban() == null) {
                 throw new IllegalStateException(NO_ORDERS);
             }
             // Vor dem Protokolleintrag: ohne PIN wird nichts versucht.

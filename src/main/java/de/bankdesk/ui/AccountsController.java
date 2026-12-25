@@ -373,6 +373,9 @@ public class AccountsController {
 
     /** Untertitel eines Zugangs: bei FinTS BLZ und Benutzerkennung, bei PSD2 die Bank (PSD2 hat beides nicht). */
     static String accessSubtitle(BankAccess access) {
+        if (access.isAmazon()) {
+            return "Amazon-Bestellungen · amazon.de";
+        }
         if (access.isPsd2()) {
             String bank = access.getPsd2AspspName();
             return "PSD2 über Enable Banking" + (bank == null || bank.isBlank() ? "" : " · " + bank);

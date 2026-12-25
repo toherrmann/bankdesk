@@ -1,0 +1,67 @@
+package de.bankdesk.service;
+
+import de.bankdesk.TestData;
+import de.bankdesk.bank.BankConnector;
+import de.bankdesk.bank.BankJobs;
+import de.bankdesk.bank.amazon.AmazonConnector;
+import de.bankdesk.bank.amazon.AmazonProbe;
+import de.bankdesk.bank.mock.MockAmazonBrowser;
+import de.bankdesk.bank.psd2.Psd2Connector;
+import de.bankdesk.domain.AccessType;
+import de.bankdesk.domain.BankAccess;
+import de.bankdesk.repo.AccountRepository;
+import de.bankdesk.repo.BankAccessRepository;
+import de.bankdesk.service.filter.ImportFilterChain;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+/** Amazon-Abruf über den {@link MockAmazonBrowser}: ohne PIN, Konto ohne IBAN, gespeichert wie bei den Banken. */
+@DataJpaTest
+@Import({AccountSyncService.class, DepotStore.class, BalanceHistory.class, AccountService.class, PinService.class,
+        PendingBookingService.class, AmazonConnector.class, MockAmazonBrowser.class, AmazonProbe.class,
+        ImportFilterChain.class, FixedClockConfig.class})
+class AccountSyncServiceAmazonTest {
+
+    @Autowired private AccountSyncService service;
+    @Autowired private AccountService accountService;
+    @Autowired private BankAccessRepository accessRepository;
+    @Autowired private AccountRepository accountRepository;
+    @MockitoBean private Psd2Connector psd2;
+    @MockitoBean private Psd2KeyStore keyStore;
+    @MockitoBean private BankConnector fints;
+    @MockitoBean private PinStore pinStore;
+
+    private BankAccess access;
+
+    @BeforeEach
+    void setUp() {
+        BankAccess amazon = TestData.access("Amazon");
+        amazon.setAccessType(AccessType.AMAZON);
+        amazon.setBankCode(null);
+        amazon.setUserId(null);
+        access = accessRepository.save(amazon);
+    }
+
+    @Test
+    void kontoOhneIbanOhnePinUndOhneAuftraege() {
+        SyncSummary first = service.synchronize(access.getId(), PinEntry.stored(), true);
+        SyncSummary second = service.synchronize(access.getId(), PinEntry.stored(), true);
+
+        assertThat(first.accounts()).isEqualTo(1);
+        assertThat(first.newAccounts()).isEqualTo(1);
+        assertThat(second.newAccounts()).isZero();
+        assertThat(accountRepository.findByBankAccessIdAndAccountNumber(access.getId(), AmazonConnector.ACCOUNT_ID))
+                .isPresent();
+        AccountView view = accountService.accounts(access.getId()).getFirst();
+        assertThat(view.iban()).isNull();
+        assertThat(view.allows(BankJobs.TRANSFER)).isFalse();
+        verifyNoInteractions(fints, pinStore, psd2);
+    }
+}

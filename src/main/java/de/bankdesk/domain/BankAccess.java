@@ -69,6 +69,15 @@ public class BankAccess {
         return accessType == AccessType.PSD2;
     }
 
+    public boolean isAmazon() {
+        return accessType == AccessType.AMAZON;
+    }
+
+    /** FinTS/HBCI: nur hier gibt es PIN, Passport, Überweisungen, Daueraufträge und Kontoauszüge. */
+    public boolean isFints() {
+        return accessType == null || accessType == AccessType.FINTS;
+    }
+
     /** BLZ für die Anzeige, z. B. "100 000 00". */
     public String getFormattedBankCode() {
         return formatBankCode(bankCode);

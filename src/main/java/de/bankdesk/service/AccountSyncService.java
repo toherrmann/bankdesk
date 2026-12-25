@@ -8,6 +8,7 @@ import de.bankdesk.bank.SyncResult;
 import de.bankdesk.bank.SyncResult.AccountData;
 import de.bankdesk.bank.SyncResult.BookingData;
 import de.bankdesk.bank.WrongPinException;
+import de.bankdesk.bank.amazon.AmazonConnector;
 import de.bankdesk.bank.psd2.ConsentRequiredException;
 import de.bankdesk.bank.psd2.Psd2Connector;
 import de.bankdesk.bank.psd2.Psd2Credentials;
@@ -61,6 +62,7 @@ public class AccountSyncService {
     private final PinService pins;
     private final Psd2Connector psd2;
     private final Psd2KeyStore psd2Keys;
+    private final AmazonConnector amazon;
     private final PendingBookingService pendingBookings;
     private final ImportFilterChain importFilters;
     private final DepotStore depots;
@@ -70,7 +72,8 @@ public class AccountSyncService {
 
     public AccountSyncService(BankAccessRepository accessRepository, AccountRepository accountRepository,
                               BookingRepository bookingRepository, BankConnector connector, PinService pins,
-                              Psd2Connector psd2, Psd2KeyStore psd2Keys, PendingBookingService pendingBookings, ImportFilterChain importFilters,
+                              Psd2Connector psd2, Psd2KeyStore psd2Keys, AmazonConnector amazon,
+                              PendingBookingService pendingBookings, ImportFilterChain importFilters,
                               DepotStore depots, BalanceHistory balanceHistory,
                               PlatformTransactionManager transactionManager, Clock clock) {
         this.accessRepository = accessRepository;
@@ -80,6 +83,7 @@ public class AccountSyncService {
         this.pins = pins;
         this.psd2 = psd2;
         this.psd2Keys = psd2Keys;
+        this.amazon = amazon;
         this.pendingBookings = pendingBookings;
         this.importFilters = importFilters;
         this.depots = depots;
@@ -104,6 +108,9 @@ public class AccountSyncService {
                     .orElseThrow(() -> new IllegalArgumentException("Zugang nicht gefunden.")));
             if (access.isPsd2()) {
                 return synchronizePsd2(access, withBookings);
+            }
+            if (access.isAmazon()) {
+                return synchronizeAmazon(access, withBookings);
             }
             pin = pins.resolve(access, entry);
             SyncRequest request = withBookings
@@ -179,6 +186,22 @@ public class AccountSyncService {
         } finally {
             credentials.wipe();
         }
+    }
+
+    /**
+     * Amazon: ohne PIN; angemeldet wird bei Bedarf im Browserfenster ({@link AmazonConnector}). Gespeichert wird wie
+     * bei den Banken (Fingerprint, Duplikaterkennung, Import-Filter).
+     */
+    private SyncSummary synchronizeAmazon(BankAccess access, boolean withBookings) {
+        long accessId = access.getId();
+        SyncRequest request = withBookings
+                ? SyncRequest.withBookings(tx.execute(s -> bookingsSince(accessId)))
+                : SyncRequest.accountsAndBalances();
+        SyncResult result = amazon.synchronize(request);
+        SyncSummary summary = tx.execute(s -> store(accessId, request, result));
+        log.info("Amazon-Abruf für Zugang {}: {} Konten ({} neu), {} neue Umsätze, {} Hinweise.", accessId,
+                summary.accounts(), summary.newAccounts(), summary.newBookings(), summary.warnings().size());
+        return summary;
     }
 
     /**

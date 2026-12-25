@@ -102,12 +102,15 @@ public class BankAccessController {
         var busy = actions.runningProperty();
         editButton.disableProperty().bind(noSelection);
         deleteButton.disableProperty().bind(noSelection.or(busy));
-        // Nicht während eines Bankaufrufs: die Passport-Datei ist dann in Benutzung.
-        resetButton.disableProperty().bind(noSelection.or(busy));
         var selectedPsd2 = javafx.beans.binding.Bindings.createBooleanBinding(
                 () -> selectedAccess() != null && selectedAccess().isPsd2(),
                 accessTable.getSelectionModel().selectedItemProperty());
-        forgetPinButton.disableProperty().bind(noSelection.or(selectedPsd2));
+        var selectedFints = javafx.beans.binding.Bindings.createBooleanBinding(
+                () -> selectedAccess() != null && selectedAccess().isFints(),
+                accessTable.getSelectionModel().selectedItemProperty());
+        // Nicht während eines Bankaufrufs: die Passport-Datei ist dann in Benutzung. Amazon hat keine lokalen Daten.
+        resetButton.disableProperty().bind(noSelection.or(busy).or(selectedFints.not().and(selectedPsd2.not())));
+        forgetPinButton.disableProperty().bind(selectedFints.not());
         renewConsentButton.disableProperty().bind(selectedPsd2.not().or(busy));
 
         accessTable.getSelectionModel().selectedItemProperty()
@@ -156,6 +159,9 @@ public class BankAccessController {
 
     /** Spalte „Zugang“: FinTS, bei PSD2 mit Ablauf der Freigabe. */
     static String describeType(BankAccess access) {
+        if (access.isAmazon()) {
+            return "Amazon";
+        }
         if (!access.isPsd2()) {
             return "FinTS/HBCI";
         }
@@ -258,6 +264,18 @@ public class BankAccessController {
             fintsUrlField.setText(describeType(access).substring("PSD2 · ".length()));
             detailInfo.setText("Der private Schlüssel liegt im Schlüsselbund des Systems, nie in der Datenbank. "
                     + "Per PSD2 ruft BankDesk nur ab; die Freigabe erneuerst du mit „Freigabe erneuern …“.");
+        } else if (hasSelection && access.isAmazon()) {
+            detailTitle.setText(access.getName());
+            detailSubtitle.setText("Amazon-Bestellungen · amazon.de");
+            nameField.setText(access.getName());
+            bankCodeLabel.setText("Anbieter");
+            bankCodeField.setText("amazon.de");
+            userIdLabel.setText("Anmeldung");
+            userIdField.setText("im Browserfenster beim Abruf");
+            fintsUrlLabel.setText("Gespeichert");
+            fintsUrlField.setText("nichts (kein Passwort, Anmeldung bis Programmende)");
+            detailInfo.setText("BankDesk liest beim Abruf die Seiten „Ihre Zahlungen“ und „Meine Bestellungen“ in "
+                    + "einem eigenen Browserfenster, in dem du dich selbst anmeldest.");
         } else if (hasSelection) {
             detailTitle.setText(access.getName());
             detailSubtitle.setText("Bank-Zugang · FinTS/HBCI");

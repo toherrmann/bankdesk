@@ -72,6 +72,8 @@ public class EditDialogController {
     @FXML private VBox typeBox;
     @FXML private RadioButton fintsRadio;
     @FXML private RadioButton psd2Radio;
+    @FXML private RadioButton amazonRadio;
+    @FXML private Label amazonHint;
     @FXML private VBox fintsBox;
     @FXML private VBox psd2Box;
     @FXML private TextField applicationIdField;
@@ -102,7 +104,8 @@ public class EditDialogController {
     @FXML
     private void initialize() {
         bankCodeField.textProperty().addListener((obs, oldText, text) -> onBankCodeChanged(text));
-        psd2Radio.selectedProperty().addListener((obs, old, psd2) -> showType(psd2));
+        psd2Radio.selectedProperty().addListener((obs, old, psd2) -> showType());
+        amazonRadio.selectedProperty().addListener((obs, old, amazon) -> showType());
         redirectUrlField.setText(BankAccessForm.DEFAULT_REDIRECT_URL);
         countryBox.getItems().setAll(Psd2Country.all());
         countryBox.getSelectionModel().select(Psd2Country.of(BankAccessService.DEFAULT_COUNTRY));
@@ -124,11 +127,17 @@ public class EditDialogController {
         saveButton.disableProperty().bind(runner.runningProperty().and(psd2Radio.selectedProperty()));
     }
 
-    private void showType(boolean psd2) {
-        fintsBox.setVisible(!psd2);
-        fintsBox.setManaged(!psd2);
-        psd2Box.setVisible(psd2);
-        psd2Box.setManaged(psd2);
+    private void showType() {
+        boolean psd2 = psd2Radio.isSelected();
+        boolean amazon = amazonRadio.isSelected();
+        show(fintsBox, !psd2 && !amazon);
+        show(psd2Box, psd2);
+        show(amazonHint, amazon);
+    }
+
+    private static void show(javafx.scene.Node node, boolean visible) {
+        node.setVisible(visible);
+        node.setManaged(visible);
     }
 
     /** Wird vom {@link DialogService} nach dem Laden der FXML-Datei aufgerufen. */
@@ -151,6 +160,12 @@ public class EditDialogController {
             redirectUrlField.setText(existing.getPsd2RedirectUrl());
             keyStatus.setText("Im Schlüsselbund gespeichert. Erneut laden bei einem neuen Schlüssel oder wenn BankDesk "
                     + "ihn im Schlüsselbund nicht findet.");
+        } else if (existing.isAmazon()) {
+            titleLabel.setText("Bank-Zugang bearbeiten");
+            typeBox.setVisible(false);
+            typeBox.setManaged(false);
+            amazonRadio.setSelected(true);
+            nameField.setText(existing.getName());
         } else {
             titleLabel.setText("Bank-Zugang bearbeiten");
             typeBox.setVisible(false);
@@ -174,7 +189,8 @@ public class EditDialogController {
 
     @FXML
     private void onSave() {
-        BankAccessForm form = psd2Radio.isSelected()
+        BankAccessForm form = amazonRadio.isSelected() ? BankAccessForm.amazon(nameField.getText())
+                : psd2Radio.isSelected()
                 ? BankAccessForm.psd2(nameField.getText(), applicationIdField.getText(), redirectUrlField.getText(),
                         countryBox.getValue() == null ? null : countryBox.getValue().code(),
                         aspspBox.getEditor().getText(), psuTypeBox.getValue(), privateKey)

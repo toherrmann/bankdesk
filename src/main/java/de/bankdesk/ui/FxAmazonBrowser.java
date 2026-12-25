@@ -1,0 +1,210 @@
+package de.bankdesk.ui;
+
+import de.bankdesk.bank.UserCancelledException;
+import de.bankdesk.bank.amazon.AmazonBrowser;
+import de.bankdesk.bank.amazon.AmazonPage;
+import de.bankdesk.bank.amazon.AmazonProbe;
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.concurrent.Worker;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.web.WebEngine;
+import javafx.scene.web.WebView;
+import javafx.stage.Stage;
+import javafx.util.Duration;
+import lombok.extern.slf4j.Slf4j;
+import org.kordamp.ikonli.javafx.FontIcon;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Component;
+
+import java.net.URI;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/**
+ * {@link AmazonBrowser} mit einer WebView in einem eigenen Fenster. Das Fenster bleibt unsichtbar, solange BankDesk
+ * nur Seiten liest; zur Anmeldung (oder bei einem Captcha) erscheint es, der Benutzer meldet sich selbst an.
+ * BankDesk liest keine Eingabefelder. Die Anmeldung (Cookies) liegt nur im Speicher der WebView und gilt bis zum
+ * Programmende; nichts davon wird gespeichert oder geloggt.
+ *
+ * <p>Nicht in Tests: Die WebView läuft auf der Headless-Plattform nicht. Die Logik steckt im {@code AmazonConnector}.
+ */
+@Slf4j
+@Component
+@Profile("fints")
+public class FxAmazonBrowser implements AmazonBrowser {
+
+    /** Wartezeit nach dem Laden, damit nachgeladene Inhalte (Skripte) da sind. UNGEPRÜFT, ob das reicht. */
+    private static final Duration SETTLE = Duration.seconds(2);
+    private static final long LOAD_TIMEOUT_SECONDS = 90;
+
+    /** DOM-Gerüst ohne Text für die Strukturprobe: Tags, IDs, Klassen, Links ohne Parameter, Formularfelder. */
+    private static final String STRUCTURE_SCRIPT = """
+            (function(){var out=[];function walk(n,d){if(d>40||n.nodeType!==1)return;
+            var t=n.tagName.toLowerCase();if(t==='script'||t==='style'||t==='noscript'||t==='svg')return;
+            var s=t;if(n.id)s+='#'+n.id;
+            if(typeof n.className==='string'&&n.className.trim())s+='.'+n.className.trim().split(/\\s+/).join('.');
+            if(t==='a'&&n.getAttribute('href'))s+=' href='+n.getAttribute('href').split('?')[0];
+            if(t==='form'&&n.getAttribute('action'))s+=' action='+n.getAttribute('action').split('?')[0];
+            if(t==='input'||t==='button'||t==='select'){if(n.getAttribute('name'))s+=' name='+n.getAttribute('name');
+            if(n.getAttribute('type'))s+=' type='+n.getAttribute('type');}
+            out.push(new Array(d+1).join('  ')+s);
+            for(var c=n.firstElementChild;c;c=c.nextElementSibling)walk(c,d+1);}
+            if(document.body)walk(document.body,0);return out.join('\\n');})()""";
+
+    private final AmazonProbe probe;
+    private Stage stage;
+    private WebEngine engine;
+
+    public FxAmazonBrowser(AmazonProbe probe) {
+        this.probe = probe;
+    }
+
+    @Override
+    public AmazonPage open(URI url) {
+        CompletableFuture<AmazonPage> loaded = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            try {
+                ensureStage();
+                whenLoaded(loaded, null);
+                engine.load(url.toString());
+            } catch (RuntimeException e) {
+                loaded.completeExceptionally(e);
+            }
+        });
+        return await(loaded, true);
+    }
+
+    @Override
+    public AmazonPage requestLogin(URI target) {
+        CompletableFuture<AmazonPage> done = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            try {
+                ensureStage();
+                whenLoaded(done, target.getPath());
+                stage.setOnCloseRequest(e -> done.completeExceptionally(new UserCancelledException()));
+                stage.show();
+                stage.toFront();
+            } catch (RuntimeException e) {
+                done.completeExceptionally(e);
+            }
+        });
+        // Kein Zeitlimit: Anmeldung mit 2FA dauert so lange, wie der Benutzer braucht.
+        try {
+            return await(done, false);
+        } finally {
+            Platform.runLater(() -> {
+                if (stage != null) {
+                    stage.setOnCloseRequest(null);
+                    stage.hide();
+                }
+            });
+        }
+    }
+
+    /**
+     * Vervollständigt {@code result}, sobald eine Seite fertig geladen ist (mit {@code targetPath}: erst eine Seite
+     * unter diesem Pfad, Zwischenseiten der Anmeldung zählen nicht).
+     */
+    private void whenLoaded(CompletableFuture<AmazonPage> result, String targetPath) {
+        ChangeListener<Worker.State> listener = new ChangeListener<>() {
+            @Override
+            public void changed(javafx.beans.value.ObservableValue<? extends Worker.State> o, Worker.State old,
+                                Worker.State state) {
+                if (result.isDone()) {
+                    engine.getLoadWorker().stateProperty().removeListener(this);
+                    return;
+                }
+                if (state == Worker.State.FAILED && targetPath == null) {
+                    engine.getLoadWorker().stateProperty().removeListener(this);
+                    result.completeExceptionally(new IllegalStateException("Die Amazon-Seite ließ sich nicht laden."));
+                } else if (state == Worker.State.SUCCEEDED && (targetPath == null || onTarget(targetPath))) {
+                    engine.getLoadWorker().stateProperty().removeListener(this);
+                    PauseTransition settle = new PauseTransition(SETTLE);
+                    settle.setOnFinished(e -> {
+                        try {
+                            result.complete(page());
+                        } catch (RuntimeException ex) {
+                            result.completeExceptionally(ex);
+                        }
+                    });
+                    settle.play();
+                }
+            }
+        };
+        engine.getLoadWorker().stateProperty().addListener(listener);
+    }
+
+    private boolean onTarget(String targetPath) {
+        String location = engine.getLocation();
+        return location != null && URI.create(location).getPath().startsWith(targetPath);
+    }
+
+    private AmazonPage page() {
+        String location = engine.getLocation();
+        Object text = engine.executeScript("document.body ? document.body.innerText : ''");
+        Object structure = probe.isEnabled() ? engine.executeScript(STRUCTURE_SCRIPT) : "";
+        return new AmazonPage(location == null ? null : URI.create(location), engine.getTitle(),
+                text == null ? "" : text.toString(), structure == null ? "" : structure.toString());
+    }
+
+    private void ensureStage() {
+        if (stage != null) {
+            return;
+        }
+        WebView view = new WebView();
+        engine = view.getEngine();
+
+        Label title = new Label("Bei Amazon anmelden");
+        title.getStyleClass().add("dialog-title");
+        Label hint = new Label("Bitte melde dich hier selbst bei Amazon an. BankDesk liest danach nur deine "
+                + "Zahlungen und Bestellungen; Passwort und Anmeldung werden nicht gespeichert.");
+        hint.getStyleClass().add("muted-small");
+        hint.setWrapText(true);
+        HBox.setHgrow(hint, Priority.ALWAYS);
+        HBox header = new HBox(new FontIcon("fab-amazon"), new javafx.scene.layout.VBox(4, title, hint));
+        header.getStyleClass().add("dialog-header");
+
+        Button cancel = new Button("Abbrechen", new FontIcon("fas-times"));
+        cancel.setCancelButton(true);
+        cancel.setOnAction(e -> {
+            if (stage.getOnCloseRequest() != null) {
+                stage.getOnCloseRequest().handle(null);
+            }
+            stage.hide();
+        });
+        HBox buttons = new HBox(cancel);
+        buttons.getStyleClass().add("dialog-buttons");
+
+        BorderPane root = new BorderPane(view, header, null, buttons, null);
+        Scene scene = new Scene(root, 1000, 760);
+        scene.getStylesheets().add(getClass().getResource("/css/bankdesk.css").toExternalForm());
+        stage = new Stage();
+        stage.setTitle("Amazon – Anmeldung");
+        stage.setScene(scene);
+    }
+
+    private static AmazonPage await(CompletableFuture<AmazonPage> future, boolean withTimeout) {
+        try {
+            return withTimeout ? future.get(LOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS) : future.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Abruf wurde unterbrochen.", e);
+        } catch (TimeoutException e) {
+            throw new IllegalStateException("Amazon antwortet nicht (Zeitüberschreitung).", e);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException("Die Amazon-Seite ließ sich nicht laden.", e.getCause());
+        }
+    }
+}

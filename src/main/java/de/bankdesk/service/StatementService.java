@@ -72,7 +72,7 @@ public class StatementService {
     /** FinTS-Konten mit IBAN, bei denen die Bank elektronische Kontoauszüge zulässt (unbekannt = ja). */
     public List<AccountView> accounts() {
         return tx.execute(s -> accountRepository.findAllByOrderByBankAccessNameAscNameAscIbanAsc().stream()
-                .filter(account -> !account.getBankAccess().isPsd2())
+                .filter(account -> account.getBankAccess().isFints())
                 .map(AccountView::of)
                 .filter(StatementService::supportsStatements)
                 .toList());
@@ -130,7 +130,7 @@ public class StatementService {
             Account account = tx.execute(s -> accountRepository.findWithBankAccessById(accountId)
                     .orElseThrow(() -> new IllegalArgumentException("Konto nicht gefunden.")));
             BankAccess access = account.getBankAccess();
-            if (access.isPsd2() || !supportsStatements(AccountView.of(account))) {
+            if (!access.isFints() || !supportsStatements(AccountView.of(account))) {
                 throw new IllegalStateException(NO_STATEMENTS);
             }
             List<byte[]> pendingReceipts = tx.execute(s -> statementRepository
@@ -163,7 +163,7 @@ public class StatementService {
         try {
             List<Account> accounts = tx.execute(s -> accountRepository.findByBankAccessIdOrderByNameAscIbanAsc(accessId)
                     .stream()
-                    .filter(account -> !account.getBankAccess().isPsd2())
+                    .filter(account -> account.getBankAccess().isFints())
                     .filter(account -> supportsStatements(AccountView.of(account)))
                     .toList());
             if (accounts.isEmpty()) {
