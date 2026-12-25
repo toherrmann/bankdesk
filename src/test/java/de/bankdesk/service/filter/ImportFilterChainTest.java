@@ -40,7 +40,8 @@ class ImportFilterChainTest {
         Map<String, Integer> changed = chain.apply(List.of(entry), CONTEXT);
 
         assertThat(calls).containsExactly("a", "b", "c");
-        assertThat(changed).containsExactly(Map.entry("a", 1), Map.entry("c", 1));
+        // „a“ und „c“ ändern denselben Umsatz: gezählt einmal, beim letzten
+        assertThat(changed).containsExactly(Map.entry("a", 0), Map.entry("c", 1));
         assertThat(entry.getLedgerAccountNumber()).isEqualTo("11");
     }
 
@@ -50,5 +51,32 @@ class ImportFilterChainTest {
         new ImportFilterChain(List.of(new Recording("a", calls, false))).apply(List.of(), CONTEXT);
 
         assertThat(calls).isEmpty();
+    }
+
+    /** Setzt den Zweck immer auf denselben Text, wie „Verwendungszweck aufbereiten“ und die Amazon-Artikel. */
+    private record Setting(String id, String text) implements ImportFilter {
+        @Override
+        public String name() {
+            return id;
+        }
+
+        @Override
+        public int apply(List<FilterableBooking> bookings, ImportFilterContext context) {
+            bookings.forEach(b -> b.setDisplayPurpose(text));
+            return bookings.size();
+        }
+    }
+
+    @Test
+    void filterDieSichAbwechselndUeberschreibenZaehlenBeimErneutenLaufNicht() {
+        ImportFilterChain chain = new ImportFilterChain(List.of(new Setting("aufbereiten", "Bestellnr. 302"),
+                new Setting("amazon", "Kabel · Bestellnr. 302")));
+        BookingEntry entry = new BookingEntry();
+
+        assertThat(chain.apply(List.of(entry), CONTEXT))
+                .containsExactly(Map.entry("aufbereiten", 0), Map.entry("amazon", 1));
+        assertThat(chain.apply(List.of(entry), CONTEXT))
+                .containsExactly(Map.entry("aufbereiten", 0), Map.entry("amazon", 0));
+        assertThat(entry.getDisplayPurpose()).isEqualTo("Kabel · Bestellnr. 302");
     }
 }

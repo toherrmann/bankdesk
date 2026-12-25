@@ -118,6 +118,15 @@ public final class FilterableBooking {
         return value == null || value.length() <= max ? value : value.substring(0, max);
     }
 
+    /** Alles, was Filter schreiben dürfen; zum Vergleich vor und nach einem Filterlauf. */
+    public State state() {
+        return new State(purposeDetails(), entry.isPurposeEdited(), entry.getLedgerAccountNumber());
+    }
+
+    /** Schreibbarer Zustand eines Umsatzes (siehe {@link #state()}). */
+    public record State(SepaPurpose purpose, boolean purposeEdited, String ledgerAccountNumber) {
+    }
+
     public String ledgerAccountNumber() {
         return entry.getLedgerAccountNumber();
     }

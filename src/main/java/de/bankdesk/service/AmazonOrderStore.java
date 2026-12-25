@@ -23,14 +23,21 @@ import java.util.stream.Collectors;
 public class AmazonOrderStore {
 
     private final AmazonOrderRepository repository;
+    private final AmazonPaymentMatcher matcher;
     private final Clock clock;
 
-    public AmazonOrderStore(AmazonOrderRepository repository, Clock clock) {
+    public AmazonOrderStore(AmazonOrderRepository repository, AmazonPaymentMatcher matcher, Clock clock) {
         this.repository = repository;
+        this.matcher = matcher;
         this.clock = clock;
     }
 
-    /** @return Anzahl neuer Bestellungen */
+    /**
+     * Speichert die Bestellungen und ergänzt danach ihre Artikel bei Umsätzen anderer Konten, in denen ihre
+     * Bestellnummer steht ({@link AmazonPaymentMatcher}).
+     *
+     * @return Anzahl neuer Bestellungen
+     */
     public int store(BankAccess access, List<AmazonOrderData> orders) {
         if (orders.isEmpty()) {
             return 0;
@@ -59,6 +66,8 @@ public class AmazonOrderStore {
             }
             repository.save(order);
         }
+        repository.flush();
+        matcher.rematch(orders.stream().map(AmazonOrderData::orderId).collect(Collectors.toSet()));
         return added;
     }
 

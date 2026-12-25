@@ -4,6 +4,7 @@ import de.bankdesk.domain.Amounts;
 import de.bankdesk.domain.Ibans;
 import de.bankdesk.service.AccountView;
 import de.bankdesk.service.BookingEditService;
+import de.bankdesk.service.AmazonOrderQueryService;
 import de.bankdesk.service.BookingRow;
 import de.bankdesk.service.LedgerAccountService;
 import de.bankdesk.service.ValidationException;
@@ -60,14 +61,17 @@ public class BookingDetailsDialogController {
 
     private final BookingEditService editService;
     private final LedgerAccountService ledgerAccountService;
+    private final AmazonOrderQueryService amazonOrders;
 
     private BookingRow booking;
     private Long chartId;
     private BookingRow saved;
 
-    public BookingDetailsDialogController(BookingEditService editService, LedgerAccountService ledgerAccountService) {
+    public BookingDetailsDialogController(BookingEditService editService, LedgerAccountService ledgerAccountService,
+                                          AmazonOrderQueryService amazonOrders) {
         this.editService = editService;
         this.ledgerAccountService = ledgerAccountService;
+        this.amazonOrders = amazonOrders;
     }
 
     /** @param account Bankkonto des Umsatzes oder {@code null}, falls nicht mehr vorhanden */
@@ -99,6 +103,7 @@ public class BookingDetailsDialogController {
             set(purposeArea, booking.displayPurpose());
         }
         showSepaDetails(booking);
+        showAmazonOrders(booking);
         set(categoryField, booking.category());
         set(bankReferenceField, booking.bankReference());
         set(sourceField, booking.pending() ? PENDING_SOURCE
@@ -179,6 +184,46 @@ public class BookingDetailsDialogController {
         boolean any = !sepaGrid.getChildren().isEmpty();
         sepaGrid.setVisible(any);
         sepaGrid.setManaged(any);
+    }
+
+    /** Bestellungen mit Artikeln, wenn der Umsatz eine bekannte Amazon-Bestellnummer hat (Feature 29b). */
+    private void showAmazonOrders(BookingRow booking) {
+        if (booking.pending()) {
+            return;
+        }
+        List<AmazonOrderQueryService.AmazonOrderView> orders = amazonOrders.ordersFor(booking.id());
+        if (orders.isEmpty()) {
+            return;
+        }
+        TextArea area = new TextArea(amazonText(orders));
+        area.setId("amazonOrderArea");
+        area.setEditable(false);
+        area.setWrapText(true);
+        area.setPrefRowCount(Math.min(8, (int) area.getText().lines().count()));
+        area.getStyleClass().add("readonly");
+        addRow(orders.size() == 1 ? "Amazon-Bestellung" : "Amazon-Bestellungen", area);
+        sepaGrid.setVisible(true);
+        sepaGrid.setManaged(true);
+    }
+
+    /** „Bestellnr. … vom 03.03.2024 · 23,45 €“, darunter je Artikel eine eingerückte Zeile. */
+    static String amazonText(List<AmazonOrderQueryService.AmazonOrderView> orders) {
+        StringBuilder text = new StringBuilder();
+        for (AmazonOrderQueryService.AmazonOrderView order : orders) {
+            if (!text.isEmpty()) {
+                text.append('\n');
+            }
+            text.append("Bestellnr. ").append(order.orderId());
+            if (order.orderDate() != null) {
+                text.append(" vom ").append(date(order.orderDate()));
+            }
+            if (order.total() != null) {
+                text.append(" · ").append(Amounts.format(order.total(),
+                        order.currency() == null ? "EUR" : order.currency()));
+            }
+            order.articles().forEach(article -> text.append("\n  ").append(article));
+        }
+        return text.toString();
     }
 
     private void addRow(String label, String value) {

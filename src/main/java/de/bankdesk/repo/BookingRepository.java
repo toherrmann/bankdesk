@@ -15,6 +15,16 @@ public interface BookingRepository extends JpaRepository<BookingEntry, Long> {
 
     List<BookingEntry> findByAccountIdOrderByBookingDateDescIdDesc(Long accountId);
 
+    /**
+     * Umsätze anderer Konten als Amazon, in denen eine Amazon-Bestellnummer stehen kann (Bestellnummer-Form oder
+     * „Amazon“/„AMZN“ im Zweck oder bei der Gegenpartei); genau prüft der Aufrufer.
+     */
+    @Query("select b from BookingEntry b where b.account.bankAccess.accessType <> :amazon and ("
+            + "b.purpose like '%-_______-_______%' or upper(b.purpose) like '%AMAZON%' "
+            + "or upper(b.purpose) like '%AMZN%' or upper(b.counterparty) like '%AMAZON%') "
+            + "order by b.account.id, b.bookingDate desc, b.id desc")
+    List<BookingEntry> findAmazonCandidates(@Param("amazon") de.bankdesk.domain.AccessType amazon);
+
     @Query("select b.fingerprint from BookingEntry b where b.account.id = :accountId")
     Set<String> findFingerprintsByAccountId(@Param("accountId") Long accountId);
 
