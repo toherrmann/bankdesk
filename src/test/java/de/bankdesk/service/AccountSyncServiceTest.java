@@ -74,6 +74,7 @@ class AccountSyncServiceTest {
     @MockitoBean private PinStore pinStore;
     @MockitoBean private de.bankdesk.bank.psd2.Psd2Connector psd2Connector;
     @MockitoBean private de.bankdesk.bank.amazon.AmazonConnector amazonConnector;
+    @MockitoBean private AmazonOrderStore amazonOrderStore;
     @MockitoBean private Psd2KeyStore psd2KeyStore;
 
     private BankAccess access;

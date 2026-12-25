@@ -73,6 +73,16 @@ public final class FilterableBooking {
         return entry.getDisplayPurpose();
     }
 
+    /** Buchungsreferenz der Bank (bei Amazon die Bestellnummern), sonst {@code null}. */
+    public String bankReference() {
+        return entry.getBankReference();
+    }
+
+    /** Setzt nur den aufbereiteten Verwendungszweck (nicht als von Hand bearbeitet; auf 2000 Zeichen gekürzt). */
+    public void setDisplayPurpose(String text) {
+        entry.setDisplayPurpose(cut(text, 2000));
+    }
+
     /** Verwendungszweck von Hand bearbeitet: Filter lassen den aufbereiteten Text unverändert. */
     public boolean purposeEdited() {
         return entry.isPurposeEdited();

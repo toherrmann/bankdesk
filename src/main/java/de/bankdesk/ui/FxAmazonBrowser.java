@@ -24,6 +24,8 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
+import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -110,6 +112,82 @@ public class FxAmazonBrowser implements AmazonBrowser {
         }
     }
 
+    @Override
+    public Optional<AmazonPage> click(List<String> labels) {
+        CompletableFuture<Optional<AmazonPage>> changed = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            try {
+                String before = text();
+                Object outcome = engine.executeScript(clickScript(labels));
+                if (!"clicked".equals(outcome)) {
+                    changed.complete(Optional.empty());
+                    return;
+                }
+                waitForChange(before, changed, 0);
+            } catch (RuntimeException e) {
+                changed.completeExceptionally(e);
+            }
+        });
+        try {
+            return changed.get(LOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Abruf wurde unterbrochen.", e);
+        } catch (TimeoutException e) {
+            throw new IllegalStateException("Amazon antwortet nicht (Zeitüberschreitung).", e);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException("Die Amazon-Seite ließ sich nicht laden.", e.getCause());
+        }
+    }
+
+    /** Prüft alle 0,5 s, ob die Seite fertig geladen ist und einen anderen Text zeigt; nach 30 s: unverändert. */
+    private void waitForChange(String before, CompletableFuture<Optional<AmazonPage>> changed, int attempt) {
+        PauseTransition poll = new PauseTransition(Duration.millis(500));
+        poll.setOnFinished(e -> {
+            try {
+                boolean loading = engine.getLoadWorker().isRunning();
+                if (!loading && !text().equals(before)) {
+                    PauseTransition settle = new PauseTransition(SETTLE);
+                    settle.setOnFinished(done -> changed.complete(Optional.of(page())));
+                    settle.play();
+                } else if (attempt >= 60) {
+                    log.info("Amazon: Seite hat sich nach dem Blättern nicht geändert.");
+                    changed.complete(Optional.empty());
+                } else {
+                    waitForChange(before, changed, attempt + 1);
+                }
+            } catch (RuntimeException ex) {
+                changed.completeExceptionally(ex);
+            }
+        });
+        poll.play();
+    }
+
+    private String text() {
+        Object text = engine.executeScript("document.body ? document.body.innerText : ''");
+        return text == null ? "" : text.toString();
+    }
+
+    /** Klickt das erste nicht gesperrte Element mit einem der Texte; liefert "clicked", "disabled" oder "none". */
+    static String clickScript(List<String> labels) {
+        StringBuilder array = new StringBuilder("[");
+        for (String label : labels) {
+            array.append(array.length() > 1 ? "," : "").append('\'')
+                    .append(label.replace("\\", "\\\\").replace("'", "\\'")).append('\'');
+        }
+        array.append(']');
+        return "(function(labels){var els=document.querySelectorAll("
+                + "'a,button,input[type=submit],input[type=button],span.a-button-text,[role=button]');"
+                + "for(var i=0;i<els.length;i++){var e=els[i];var t=(e.innerText||e.value||'').trim();"
+                + "if(labels.indexOf(t)<0)continue;"
+                + "var p=e.closest?e.closest('.a-disabled,[aria-disabled=true]'):null;"
+                + "if(e.disabled||p)return 'disabled';e.click();return 'clicked';}return 'none';})("
+                + array + ")";
+    }
+
     /**
      * Vervollständigt {@code result}, sobald eine Seite fertig geladen ist (mit {@code targetPath}: erst eine Seite
      * unter diesem Pfad, Zwischenseiten der Anmeldung zählen nicht).
@@ -150,10 +228,9 @@ public class FxAmazonBrowser implements AmazonBrowser {
 
     private AmazonPage page() {
         String location = engine.getLocation();
-        Object text = engine.executeScript("document.body ? document.body.innerText : ''");
         Object structure = probe.isEnabled() ? engine.executeScript(STRUCTURE_SCRIPT) : "";
-        return new AmazonPage(location == null ? null : URI.create(location), engine.getTitle(),
-                text == null ? "" : text.toString(), structure == null ? "" : structure.toString());
+        return new AmazonPage(location == null ? null : URI.create(location), engine.getTitle(), text(),
+                structure == null ? "" : structure.toString());
     }
 
     private void ensureStage() {

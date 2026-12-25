@@ -1,6 +1,8 @@
 package de.bankdesk.bank.amazon;
 
 import java.net.URI;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * Browser, in dem der Benutzer bei Amazon angemeldet ist ({@code ui/FxAmazonBrowser} mit einer WebView, in Tests und
@@ -21,4 +23,11 @@ public interface AmazonBrowser {
      * @throws de.bankdesk.bank.UserCancelledException Fenster geschlossen oder „Abbrechen“
      */
     AmazonPage requestLogin(URI target);
+
+    /**
+     * Klickt auf der aktuellen Seite das erste Element (Link, Button) mit einem der Texte und liefert die Seite, sobald
+     * sie sich geändert hat (neu geladen oder nachgeladen). Leer, wenn es kein solches Element gibt oder es gesperrt
+     * ist (letzte Seite).
+     */
+    Optional<AmazonPage> click(List<String> labels);
 }

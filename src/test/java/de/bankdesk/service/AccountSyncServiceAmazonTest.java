@@ -11,13 +11,22 @@ import de.bankdesk.domain.AccessType;
 import de.bankdesk.domain.BankAccess;
 import de.bankdesk.repo.AccountRepository;
 import de.bankdesk.repo.BankAccessRepository;
+import de.bankdesk.domain.BookingEntry;
+import de.bankdesk.repo.AmazonOrderRepository;
+import de.bankdesk.repo.BookingRepository;
+import de.bankdesk.service.filter.AmazonOrderFilter;
+import de.bankdesk.service.filter.FilterableBooking;
 import de.bankdesk.service.filter.ImportFilterChain;
+import de.bankdesk.service.filter.ImportFilterContext;
+import de.bankdesk.service.filter.PurposeCleanupFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -26,13 +35,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @DataJpaTest
 @Import({AccountSyncService.class, DepotStore.class, BalanceHistory.class, AccountService.class, PinService.class,
         PendingBookingService.class, AmazonConnector.class, MockAmazonBrowser.class, AmazonProbe.class,
-        ImportFilterChain.class, FixedClockConfig.class})
+        AmazonOrderStore.class, ImportFilterChain.class, PurposeCleanupFilter.class, AmazonOrderFilter.class,
+        FixedClockConfig.class})
 class AccountSyncServiceAmazonTest {
 
     @Autowired private AccountSyncService service;
     @Autowired private AccountService accountService;
     @Autowired private BankAccessRepository accessRepository;
     @Autowired private AccountRepository accountRepository;
+    @Autowired private BookingRepository bookingRepository;
+    @Autowired private AmazonOrderRepository orderRepository;
+    @Autowired private AmazonOrderFilter filter;
     @MockitoBean private Psd2Connector psd2;
     @MockitoBean private Psd2KeyStore keyStore;
     @MockitoBean private BankConnector fints;
@@ -63,5 +76,46 @@ class AccountSyncServiceAmazonTest {
         assertThat(view.iban()).isNull();
         assertThat(view.allows(BankJobs.TRANSFER)).isFalse();
         verifyNoInteractions(fints, pinStore, psd2);
+    }
+
+    @Test
+    void zahlungenMitArtikelnOhneDuplikate() {
+        SyncSummary first = service.synchronize(access.getId(), PinEntry.stored(), true);
+        SyncSummary second = service.synchronize(access.getId(), PinEntry.stored(), true);
+
+        assertThat(first.newBookings()).isEqualTo(11); // zehn Zahlungen, eine Erstattung
+        assertThat(second.newBookings()).isZero();
+        long accountId = accountRepository.findByBankAccessIdAndAccountNumber(access.getId(),
+                AmazonConnector.ACCOUNT_ID).orElseThrow().getId();
+        List<BookingEntry> bookings = bookingRepository.findByAccountIdOrderByBookingDateDescIdDesc(accountId);
+        assertThat(bookings).hasSize(11);
+        assertThat(bookings).allSatisfy(b -> {
+            assertThat(b.getPurpose()).startsWith("Bestellnr. 302-");
+            assertThat(b.getBankReference()).matches("302-\\d{7}-\\d{7}");
+            assertThat(b.isPurposeEdited()).isFalse();
+        });
+        assertThat(bookings).extracting(BookingEntry::getDisplayPurpose)
+                .contains("2× USB-C-Ladekabel, 2 m", "Erstattung: Pfeffermühle aus Holz", "Pfeffermühle aus Holz");
+        assertThat(orderRepository.findAll()).hasSize(10)
+                .allSatisfy(order -> assertThat(order.getItems()).hasSize(1));
+    }
+
+    @Test
+    void bearbeiteterZweckBleibt() {
+        service.synchronize(access.getId(), PinEntry.stored(), true);
+        long accountId = accountRepository.findByBankAccessIdAndAccountNumber(access.getId(),
+                AmazonConnector.ACCOUNT_ID).orElseThrow().getId();
+        BookingEntry entry = bookingRepository.findByAccountIdOrderByBookingDateDescIdDesc(accountId).getFirst();
+        entry.setDisplayPurpose("Geschenk für Max");
+        entry.setPurposeEdited(true);
+        BookingEntry other = bookingRepository.findByAccountIdOrderByBookingDateDescIdDesc(accountId).get(1);
+        other.setDisplayPurpose(null);
+
+        int changed = filter.apply(List.of(new FilterableBooking(entry), new FilterableBooking(other)),
+                new ImportFilterContext(accountId, ImportFilterContext.Trigger.REAPPLY));
+
+        assertThat(changed).isEqualTo(1);
+        assertThat(entry.getDisplayPurpose()).isEqualTo("Geschenk für Max");
+        assertThat(other.getDisplayPurpose()).isNotBlank();
     }
 }

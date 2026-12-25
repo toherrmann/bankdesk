@@ -3,6 +3,7 @@ package de.bankdesk.bank.amazon;
 import de.bankdesk.bank.SyncRequest;
 import de.bankdesk.bank.SyncResult;
 import de.bankdesk.bank.SyncResult.AccountData;
+import de.bankdesk.bank.SyncResult.BookingData;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -12,15 +13,25 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
- * Abruf der Amazon-Bestellungen über einen {@link AmazonBrowser}, in dem sich der Benutzer selbst anmeldet. Liest
- * „Ihre Zahlungen › Transaktionen“ (je Zahlung ein Umsatz) und „Meine Bestellungen“ (Artikel je Bestellung).
- *
- * <p>UNGEPRÜFT: Aufbau der Seiten. Bis zur Strukturprobe ({@link AmazonProbe}) navigiert der Abruf nur und liefert das
- * Konto ohne Umsätze.
+ * Abruf der Amazon-Bestellungen über einen {@link AmazonBrowser}, in dem sich der Benutzer selbst anmeldet.
+ * <ol>
+ *   <li>„Ihre Zahlungen › Transaktionen“: je Zahlung ein Umsatz (neueste zuerst), geblättert bis zum Startdatum des
+ *       Kontos ({@link SyncRequest#sinceFor}), beim ersten Abruf bis zum Ende.</li>
+ *   <li>„Meine Bestellungen“ je Jahr der neuen Zahlungen: Artikel zu den Bestellnummern, geblättert bis alle gefunden
+ *       sind oder es nicht weitergeht.</li>
+ * </ol>
+ * Zwischen zwei Seiten wartet der Abruf kurz, damit Amazon keine Captchas schickt; erscheint trotzdem eins, zeigt der
+ * Browser das Fenster wie zur Anmeldung. Logs nennen nur Anzahlen und Zeiträume, nie Artikel, Beträge oder Nummern.
  */
 @Slf4j
 @Component
@@ -29,6 +40,10 @@ public class AmazonConnector {
     /** Kennung des Amazon-Kontos ({@code Account.accountNumber}), ein Konto je Zugang. */
     public static final String ACCOUNT_ID = "amazon.de";
     static final URI TRANSACTIONS = URI.create("https://www.amazon.de/cpe/yourpayments/transactions");
+    /** Beschriftung des Blätterns auf der Zahlungsseite. UNGEPRÜFT: welche Amazon zeigt. */
+    static final List<String> NEXT_TRANSACTIONS = List.of("Nächste Seite", "Weiter", "Weiter→", "Weitere anzeigen");
+    static final int MAX_PAGES = 100;
+    static final int ORDERS_PER_PAGE = 10;
 
     private final AmazonBrowser browser;
     private final AmazonProbe probe;
@@ -47,29 +62,136 @@ public class AmazonConnector {
         this.pause = pause;
     }
 
-    /** Bestellungen eines Jahres in „Meine Bestellungen“. */
-    static URI orders(int year) {
-        return URI.create("https://www.amazon.de/your-orders/orders?timeFilter=year-" + year);
+    /**
+     * Bestellungen eines Jahres in „Meine Bestellungen“, ab der {@code start}-ten.
+     * UNGEPRÜFT: Blättern über {@code startIndex}.
+     */
+    static URI orders(int year, int start) {
+        return URI.create("https://www.amazon.de/your-orders/orders?timeFilter=year-" + year
+                + (start > 0 ? "&startIndex=" + start : ""));
     }
 
     /** Blockiert (Seiten laden, ggf. Anmeldung im Fenster); nicht im JavaFX-Thread aufrufen. */
-    public SyncResult synchronize(SyncRequest request) {
+    public AmazonResult synchronize(SyncRequest request) {
+        if (!request.bookings()) {
+            // Amazon hat keinen Saldo; ohne Umsätze gibt es nichts abzurufen.
+            return new AmazonResult(new SyncResult(List.of(account(null, null)), List.of(), null), List.of());
+        }
         List<String> warnings = new ArrayList<>();
-        AmazonPage transactions = signedIn(TRANSACTIONS);
-        probe.write("transaktionen-1", transactions);
-        int year = LocalDate.now(clock).getYear();
-        AmazonPage orders = signedIn(orders(year));
-        probe.write("bestellungen-" + year, orders);
-        log.info("Amazon: Zahlungen und Bestellungen {} gelesen.", year);
+        LocalDate since = request.sinceFor(ACCOUNT_ID);
+        List<AmazonTransaction> transactions = transactions(since, warnings);
 
+        List<BookingData> booked = new ArrayList<>();
+        List<BookingData> pending = new ArrayList<>();
+        for (AmazonTransaction transaction : transactions) {
+            (transaction.booked() ? booked : pending).add(booking(transaction));
+        }
+        List<AmazonOrderData> orders = orders(transactions, warnings);
+        log.info("Amazon: {} Zahlungen ({} offen), {} Bestellungen{}.", booked.size(), pending.size(), orders.size(),
+                transactions.isEmpty() ? "" : " vom " + transactions.getLast().date() + " bis "
+                        + transactions.getFirst().date());
         if (probe.isEnabled()) {
             warnings.add("Strukturprobe geschrieben nach " + probe.dir() + ".");
-        } else {
-            warnings.add("Amazon: Umsätze und Artikel werden noch nicht gelesen (in Arbeit).");
         }
-        AccountData account = new AccountData(null, null, "Amazon-Bestellungen", "Amazon", "EUR", null, null,
-                request.bookings() ? List.of() : null, request.bookings() ? List.of() : null, Set.of(), ACCOUNT_ID);
-        return new SyncResult(List.of(account), warnings, null);
+        return new AmazonResult(new SyncResult(List.of(account(booked, pending)), warnings, null), orders);
+    }
+
+    private static AccountData account(List<BookingData> booked, List<BookingData> pending) {
+        return new AccountData(null, null, "Amazon-Bestellungen", "Amazon", "EUR", null, null, booked, pending,
+                Set.of(), ACCOUNT_ID);
+    }
+
+    /** Zahlungen ab {@code since} (ganze Tage; {@code null} = alle), neueste zuerst. */
+    private List<AmazonTransaction> transactions(LocalDate since, List<String> warnings) {
+        List<AmazonTransaction> result = new ArrayList<>();
+        int unreadable = 0;
+        AmazonPage page = signedIn(TRANSACTIONS);
+        for (int number = 1; number <= MAX_PAGES; number++) {
+            probe.write("transaktionen-" + number, page);
+            AmazonTextParser.Transactions parsed = AmazonTextParser.transactions(page.text());
+            unreadable += parsed.unreadable();
+            boolean reachedStart = false;
+            for (AmazonTransaction transaction : parsed.transactions()) {
+                if (since != null && transaction.date().isBefore(since)) {
+                    reachedStart = true;
+                } else {
+                    result.add(transaction);
+                }
+            }
+            if (reachedStart || parsed.transactions().isEmpty()) {
+                break;
+            }
+            pause();
+            Optional<AmazonPage> next = browser.click(NEXT_TRANSACTIONS);
+            if (next.isEmpty()) {
+                break;
+            }
+            page = next.get();
+        }
+        if (unreadable > 0) {
+            warnings.add(unreadable + " Amazon-Zahlungen waren unlesbar und wurden übersprungen.");
+        }
+        result.sort(Comparator.comparing(AmazonTransaction::date).reversed());
+        return result;
+    }
+
+    /**
+     * Bestellungen zu den Bestellnummern der Zahlungen aus „Meine Bestellungen“: je Jahr der Zahlungen (im Januar auch
+     * das Vorjahr, Bestellung und Zahlung liegen oft Tage auseinander), neuestes zuerst.
+     */
+    private List<AmazonOrderData> orders(List<AmazonTransaction> transactions, List<String> warnings) {
+        Set<String> wanted = new HashSet<>();
+        Set<Integer> years = new TreeSet<>(Comparator.reverseOrder());
+        for (AmazonTransaction transaction : transactions) {
+            wanted.addAll(transaction.orderIds());
+            years.add(transaction.date().getYear());
+            if (transaction.date().getMonthValue() == 1) {
+                years.add(transaction.date().getYear() - 1);
+            }
+        }
+        Map<String, AmazonOrderData> found = new LinkedHashMap<>();
+        for (int year : years) {
+            for (int start = 0; start < MAX_PAGES * ORDERS_PER_PAGE; start += ORDERS_PER_PAGE) {
+                AmazonPage page = signedIn(orders(year, start));
+                if (start == 0) {
+                    probe.write("bestellungen-" + year, page);
+                }
+                AmazonTextParser.Orders parsed = AmazonTextParser.orders(page.text());
+                boolean anyNew = false;
+                for (AmazonOrderData order : parsed.orders()) {
+                    anyNew |= found.putIfAbsent(order.orderId(), order) == null;
+                }
+                if (found.keySet().containsAll(wanted) || !anyNew || !parsed.hasNext()) {
+                    break;
+                }
+            }
+            if (found.keySet().containsAll(wanted)) {
+                break;
+            }
+        }
+        long missing = wanted.stream().filter(id -> !found.containsKey(id)).count();
+        if (missing > 0) {
+            warnings.add(missing + " Amazon-Bestellungen ohne Artikel (nicht in „Meine Bestellungen“ gefunden).");
+        }
+        return found.values().stream().filter(order -> wanted.contains(order.orderId())).toList();
+    }
+
+    /**
+     * Umsatz einer Zahlung. Der Verwendungszweck enthält nur Stabiles (Bestellnummer, Zahlungsmittel), weil er in den
+     * Fingerprint eingeht; die Artikel setzt der Import-Filter als aufbereiteten Zweck.
+     */
+    static BookingData booking(AmazonTransaction transaction) {
+        String orders = String.join(", ", transaction.orderIds());
+        StringBuilder purpose = new StringBuilder();
+        if (!orders.isEmpty()) {
+            purpose.append("Bestellnr. ").append(orders);
+        }
+        if (transaction.paymentMethod() != null) {
+            purpose.append(purpose.isEmpty() ? "" : " · ").append(transaction.paymentMethod());
+        }
+        return new BookingData(transaction.date(), transaction.date(), transaction.amount(), transaction.currency(),
+                transaction.merchant(), null, purpose.isEmpty() ? null : purpose.toString(),
+                orders.isEmpty() ? null : orders, null);
     }
 
     /** Lädt die Seite; landet der Browser bei Anmeldung oder Captcha, meldet sich der Benutzer im Fenster an. */
@@ -84,8 +206,8 @@ public class AmazonConnector {
     }
 
     /**
-     * Anmeldung (`/ap/signin`, 2FA `/ap/mfa`, Prüfung `/ap/cvf`) oder Captcha (`/errors/validateCaptcha`)?
-     * UNGEPRÜFT: weitere Zwischenseiten.
+     * Anmeldung ({@code /ap/signin}, 2FA {@code /ap/mfa}, Prüfung {@code /ap/cvf}) oder Captcha
+     * ({@code /errors/validateCaptcha})? UNGEPRÜFT: weitere Zwischenseiten.
      */
     static boolean needsLogin(AmazonPage page) {
         String path = page.url() == null || page.url().getPath() == null ? "" : page.url().getPath();

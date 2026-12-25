@@ -1,7 +1,8 @@
 package de.bankdesk.bank.amazon;
 
 import de.bankdesk.bank.SyncRequest;
-import de.bankdesk.bank.SyncResult;
+import de.bankdesk.bank.SyncResult.AccountData;
+import de.bankdesk.bank.SyncResult.BookingData;
 import de.bankdesk.bank.UserCancelledException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -12,23 +13,66 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+/** Erfundene Seiten im Aufbau der Strukturprobe (amazon.de, 25.12.2026). */
 class AmazonConnectorTest {
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-24T10:00:00Z"), ZoneId.of("Europe/Berlin"));
     private static final URI SIGN_IN = URI.create("https://www.amazon.de/ap/signin?openid.return_to=x");
 
+    private static final String PAGE_1 = """
+            Hallo, Erika
+            23. Dezember 2026·Amazon.de
+            Bankkonto•••4711
+            Bestellnummer 302-1111111-1111111
+            -€23.45
+            Berechnet
+            22. Dezember 2026·Amazon.de
+            Bankkonto•••4711
+            Bestellnummer 302-2222222-2222222
+            +€10.00
+            Erstattet
+            Nächste Seite
+            """;
+    private static final String PAGE_2 = """
+            20. Dezember 2026·AMZN Mktp DE
+            Girokonto•••0815
+            Bestellnummer 302-3333333-3333333
+            -€5.99
+            Berechnet
+            1. Dezember 2026·AMZN Mktp DE
+            Girokonto•••0815
+            Bestellnummer 302-4444444-4444444
+            -€7.00
+            Berechnet
+            """;
+
+    private static String order(String id, String day, String total, String article) {
+        return "BESTELLUNG AUFGEGEBEN\n" + day + "\nSUMME\n" + total + "\nBESTELLNR. " + id
+                + "\nBestelldetails anzeigen   Rechnung\nZugestellt: 24. Dezember\n \n" + article
+                + "\nNochmals kaufen\n";
+    }
+
+    private static final String ORDERS_1 = order("302-1111111-1111111", "21. Dezember 2026", "23,45 €", "Teekanne")
+            + order("302-2222222-2222222", "19. Dezember 2026", "10,00 €", "Tasse")
+            + "←Zurück\n1\n2\nWeiter→\n";
+    private static final String ORDERS_2 = order("302-3333333-3333333", "18. Dezember 2026", "5,99 €", "Löffel")
+            + order("302-4444444-4444444", "30. November 2026", "7,00 €", "Untersetzer") + "←Zurück\n1\n2\n";
+
     /** Liefert erfundene Seiten; ohne Anmeldung landet jede Seite bei der Anmeldung. */
     private static final class FakeBrowser implements AmazonBrowser {
         boolean signedIn;
         boolean cancelLogin;
+        int transactionPage;
         final List<URI> opened = new ArrayList<>();
         final List<URI> logins = new ArrayList<>();
 
@@ -48,9 +92,25 @@ class AmazonConnectorTest {
             return page(target);
         }
 
-        private static AmazonPage page(URI url) {
-            return new AmazonPage(url, "Ihre Zahlungen", "24. Dezember 2026\nBestellnr. 302-1234567-7654321\n"
-                    + "-23,45 €\nerika@example.org", "div.a-box\n  span.a-size-base");
+        @Override
+        public Optional<AmazonPage> click(List<String> labels) {
+            if (transactionPage == 1 && labels.contains("Nächste Seite")) {
+                transactionPage = 2;
+                return Optional.of(new AmazonPage(AmazonConnector.TRANSACTIONS, "Ihre Zahlungen", PAGE_2,
+                        "div.a-box"));
+            }
+            return Optional.empty();
+        }
+
+        private AmazonPage page(URI url) {
+            if (url.equals(AmazonConnector.TRANSACTIONS)) {
+                transactionPage = 1;
+                return new AmazonPage(url, "Ihre Zahlungen", PAGE_1 + "erika@example.org\n",
+                        "div.a-box\n  span.a-size-base");
+            }
+            String text = url.getQuery().contains("startIndex=10") ? ORDERS_2
+                    : url.getQuery().contains("year-2026") ? ORDERS_1 : "";
+            return new AmazonPage(url, "Meine Bestellungen", text, "");
         }
     }
 
@@ -58,33 +118,61 @@ class AmazonConnectorTest {
         return new AmazonConnector(browser, probe, CLOCK, Duration.ZERO);
     }
 
-    @Test
-    void anmeldungImFensterNurWennNoetig() {
-        FakeBrowser browser = new FakeBrowser();
-        AmazonConnector connector = connector(browser, new AmazonProbe(false, "unbenutzt"));
+    private static AmazonConnector connector(FakeBrowser browser) {
+        return connector(browser, new AmazonProbe(false, "unbenutzt"));
+    }
 
-        SyncResult first = connector.synchronize(SyncRequest.withBookings(Map.of()));
+    @Test
+    void ersterAbrufBlaettertBisZumEndeUndFindetAlleBestellungen() {
+        FakeBrowser browser = new FakeBrowser();
+
+        AmazonResult result = connector(browser).synchronize(SyncRequest.withBookings(Map.of()));
 
         assertThat(browser.logins).containsExactly(AmazonConnector.TRANSACTIONS);
-        assertThat(browser.opened).containsExactly(AmazonConnector.TRANSACTIONS, AmazonConnector.orders(2026));
-        assertThat(first.accounts()).singleElement().satisfies(account -> {
-            assertThat(account.iban()).isNull();
-            assertThat(account.accountNumber()).isEqualTo(AmazonConnector.ACCOUNT_ID);
-            assertThat(account.allowedJobs()).isEmpty();
-            assertThat(account.balance()).isNull();
-        });
+        AccountData account = result.sync().accounts().getFirst();
+        assertThat(account.iban()).isNull();
+        assertThat(account.accountNumber()).isEqualTo(AmazonConnector.ACCOUNT_ID);
+        assertThat(account.allowedJobs()).isEmpty();
+        assertThat(account.balance()).isNull();
+        assertThat(account.bookings()).extracting(BookingData::amount)
+                .usingElementComparator(java.math.BigDecimal::compareTo)
+                .containsExactly(new java.math.BigDecimal("-23.45"), new java.math.BigDecimal("10.00"),
+                        new java.math.BigDecimal("-5.99"), new java.math.BigDecimal("-7.00"));
+        BookingData first = account.bookings().getFirst();
+        assertThat(first.bookingDate()).isEqualTo(LocalDate.of(2026, 12, 23));
+        assertThat(first.counterpartyName()).isEqualTo("Amazon.de");
+        assertThat(first.purpose()).isEqualTo("Bestellnr. 302-1111111-1111111 · Bankkonto •••4711");
+        assertThat(first.bankReference()).isEqualTo("302-1111111-1111111");
+        assertThat(result.orders()).extracting(AmazonOrderData::orderId).containsExactlyInAnyOrder(
+                "302-1111111-1111111", "302-2222222-2222222", "302-3333333-3333333", "302-4444444-4444444");
+        assertThat(browser.opened).contains(AmazonConnector.orders(2026, 10));
+        assertThat(result.sync().warnings()).isEmpty();
 
-        connector.synchronize(SyncRequest.withBookings(Map.of()));
+        connector(browser).synchronize(SyncRequest.withBookings(Map.of()));
         assertThat(browser.logins).hasSize(1);
+    }
+
+    @Test
+    void folgeabrufEndetAmStartdatum() {
+        FakeBrowser browser = new FakeBrowser();
+        browser.signedIn = true;
+
+        AmazonResult result = connector(browser).synchronize(
+                SyncRequest.withBookings(Map.of(AmazonConnector.ACCOUNT_ID, LocalDate.of(2026, 12, 22))));
+
+        assertThat(result.sync().accounts().getFirst().bookings()).hasSize(2);
+        assertThat(browser.transactionPage).isEqualTo(2); // Seite 1 reicht noch nicht vor das Startdatum
+        assertThat(result.orders()).extracting(AmazonOrderData::orderId)
+                .containsExactlyInAnyOrder("302-1111111-1111111", "302-2222222-2222222");
+        assertThat(browser.opened).doesNotContain(AmazonConnector.orders(2026, 10));
     }
 
     @Test
     void abbruchDerAnmeldung() {
         FakeBrowser browser = new FakeBrowser();
         browser.cancelLogin = true;
-        AmazonConnector connector = connector(browser, new AmazonProbe(false, "unbenutzt"));
 
-        assertThatThrownBy(() -> connector.synchronize(SyncRequest.withBookings(Map.of())))
+        assertThatThrownBy(() -> connector(browser).synchronize(SyncRequest.withBookings(Map.of())))
                 .isInstanceOf(UserCancelledException.class);
     }
 
@@ -101,15 +189,16 @@ class AmazonConnectorTest {
     void strukturprobeOhneZiffernUndEmail(@TempDir Path dir) throws Exception {
         FakeBrowser browser = new FakeBrowser();
         browser.signedIn = true;
-        AmazonConnector connector = connector(browser, new AmazonProbe(true, dir.toString()));
 
-        SyncResult result = connector.synchronize(SyncRequest.withBookings(Map.of()));
+        AmazonResult result = connector(browser, new AmazonProbe(true, dir.toString()))
+                .synchronize(SyncRequest.withBookings(Map.of()));
 
-        assertThat(result.warnings()).anyMatch(w -> w.startsWith("Strukturprobe geschrieben"));
+        assertThat(result.sync().warnings()).anyMatch(w -> w.startsWith("Strukturprobe geschrieben"));
         String probe = Files.readString(dir.resolve("transaktionen-1.txt"));
-        assertThat(probe).contains("99. Dezember 9999", "Bestellnr. 999-9999999-9999999", "-99,99 €", "x@x",
+        assertThat(probe).contains("99. Dezember 9999", "Bestellnummer 999-9999999-9999999", "-€99.99", "x@x",
                 "span.a-size-base");
-        assertThat(probe).doesNotContain("302-1234567", "erika@example.org", "23,45");
+        assertThat(probe).doesNotContain("302-1111111", "erika@example.org", "23.45");
+        assertThat(dir.resolve("transaktionen-2.txt")).exists();
         assertThat(dir.resolve("bestellungen-2026.txt")).exists();
     }
 }

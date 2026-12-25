@@ -9,6 +9,7 @@ import de.bankdesk.bank.SyncResult.AccountData;
 import de.bankdesk.bank.SyncResult.BookingData;
 import de.bankdesk.bank.WrongPinException;
 import de.bankdesk.bank.amazon.AmazonConnector;
+import de.bankdesk.bank.amazon.AmazonResult;
 import de.bankdesk.bank.psd2.ConsentRequiredException;
 import de.bankdesk.bank.psd2.Psd2Connector;
 import de.bankdesk.bank.psd2.Psd2Credentials;
@@ -63,6 +64,7 @@ public class AccountSyncService {
     private final Psd2Connector psd2;
     private final Psd2KeyStore psd2Keys;
     private final AmazonConnector amazon;
+    private final AmazonOrderStore amazonOrders;
     private final PendingBookingService pendingBookings;
     private final ImportFilterChain importFilters;
     private final DepotStore depots;
@@ -72,7 +74,7 @@ public class AccountSyncService {
 
     public AccountSyncService(BankAccessRepository accessRepository, AccountRepository accountRepository,
                               BookingRepository bookingRepository, BankConnector connector, PinService pins,
-                              Psd2Connector psd2, Psd2KeyStore psd2Keys, AmazonConnector amazon,
+                              Psd2Connector psd2, Psd2KeyStore psd2Keys, AmazonConnector amazon, AmazonOrderStore amazonOrders,
                               PendingBookingService pendingBookings, ImportFilterChain importFilters,
                               DepotStore depots, BalanceHistory balanceHistory,
                               PlatformTransactionManager transactionManager, Clock clock) {
@@ -84,6 +86,7 @@ public class AccountSyncService {
         this.psd2 = psd2;
         this.psd2Keys = psd2Keys;
         this.amazon = amazon;
+        this.amazonOrders = amazonOrders;
         this.pendingBookings = pendingBookings;
         this.importFilters = importFilters;
         this.depots = depots;
@@ -197,8 +200,12 @@ public class AccountSyncService {
         SyncRequest request = withBookings
                 ? SyncRequest.withBookings(tx.execute(s -> bookingsSince(accessId)))
                 : SyncRequest.accountsAndBalances();
-        SyncResult result = amazon.synchronize(request);
-        SyncSummary summary = tx.execute(s -> store(accessId, request, result));
+        AmazonResult result = amazon.synchronize(request);
+        // Bestellungen zuerst: der Import-Filter „Amazon-Artikel“ setzt daraus den Zweck der neuen Umsätze.
+        SyncSummary summary = tx.execute(s -> {
+            amazonOrders.store(accessRepository.findById(accessId).orElseThrow(), result.orders());
+            return store(accessId, request, result.sync());
+        });
         log.info("Amazon-Abruf für Zugang {}: {} Konten ({} neu), {} neue Umsätze, {} Hinweise.", accessId,
                 summary.accounts(), summary.newAccounts(), summary.newBookings(), summary.warnings().size());
         return summary;
