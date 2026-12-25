@@ -62,7 +62,7 @@ class AmazonConnectorTest {
                 + "\nNochmals kaufen\n";
     }
 
-    private static final String ORDERS_1 = order("302-1111111-1111111", "21. Dezember 2026", "23,45 €", "Teekanne")
+    private static final String ORDERS_1 = "12 Bestellungen aufgegeben in\n2026\n" + order("302-1111111-1111111", "21. Dezember 2026", "23,45 €", "Teekanne")
             + order("302-2222222-2222222", "19. Dezember 2026", "10,00 €", "Tasse")
             + "←Zurück\n1\n2\nWeiter→\n";
     private static final String ORDERS_2 = order("302-3333333-3333333", "18. Dezember 2026", "5,99 €", "Löffel")
@@ -82,6 +82,8 @@ class AmazonConnectorTest {
         boolean finished;
         /** „Weiter →“ unter den Bestellungen anklickbar. */
         boolean ordersByClick;
+        /** Amazon liefert über die Adresse einer Bestellseite immer die erste. */
+        boolean directIgnored;
         /** Beim Scrollen fällt oben weg, was unten dazukommt (Ausschnitt). */
         boolean window;
         List<String> yearOptions = List.of("last30", "year-2026", "year-2023");
@@ -131,7 +133,7 @@ class AmazonConnectorTest {
         public Optional<AmazonPage> click(List<String> labels) {
             if (ordersByClick && labels.contains("Weiter →")) {
                 ordersByClick = false;
-                return Optional.of(new AmazonPage(AmazonConnector.orders(2026, 0), "Meine Bestellungen", ORDERS_2,
+                return Optional.of(new AmazonPage(AmazonConnector.ordersPage(2026, 2), "Meine Bestellungen", ORDERS_2,
                         ""));
             }
             if (!scrolling && transactionPage == 1 && labels.contains("Nächste Seite")) {
@@ -148,7 +150,7 @@ class AmazonConnectorTest {
                 return new AmazonPage(url, "Ihre Zahlungen", PAGE_1 + "erika@example.org\n",
                         "div.a-box\n  span.a-size-base");
             }
-            String text = url.getQuery().contains("startIndex=10") ? ORDERS_2
+            String text = url.getQuery().contains("startIndex=10") && !directIgnored ? ORDERS_2
                     : url.getQuery().contains("year-2026") ? ORDERS_1
                     : url.getQuery().contains("year-2023") ? ORDERS_2023 : "";
             return new AmazonPage(url, "Meine Bestellungen", text, "");
@@ -194,8 +196,8 @@ class AmazonConnectorTest {
         assertThat(result.orders()).extracting(AmazonOrderData::orderId).containsExactlyInAnyOrder(
                 "302-1111111-1111111", "302-2222222-2222222", "302-3333333-3333333", "302-4444444-4444444",
                 "302-5555555-5555555", "302-6666666-6666666");
-        assertThat(browser.opened).contains(AmazonConnector.orders(2026, 10), AmazonConnector.orders(2023, 0))
-                .doesNotContain(AmazonConnector.orders(2025, 0));
+        assertThat(browser.opened).contains(AmazonConnector.ordersPage(2026, 2), AmazonConnector.orders(2023))
+                .doesNotContain(AmazonConnector.orders(2025));
         assertThat(result.sync().warnings()).isEmpty();
 
         connector(browser).synchronize(SyncRequest.withBookings(Map.of()));
@@ -262,7 +264,7 @@ class AmazonConnectorTest {
     }
 
     @Test
-    void bestellungenBlaetternMitWeiter() {
+    void bestellseitenUeberIhreAdresse() {
         FakeBrowser browser = new FakeBrowser();
         browser.signedIn = true;
         browser.ordersByClick = true;
@@ -270,7 +272,42 @@ class AmazonConnectorTest {
         AmazonResult result = connector(browser).synchronize(SyncRequest.withBookings(Map.of()));
 
         assertThat(result.orders()).hasSize(6);
-        assertThat(browser.opened).doesNotContain(AmazonConnector.orders(2026, 10));
+        assertThat(browser.opened).contains(AmazonConnector.ordersPage(2026, 2));
+        assertThat(browser.ordersByClick).isTrue(); // nicht geklickt
+    }
+
+    @Test
+    void bestellungenPerWeiterWennDieAdresseNichtGeht() {
+        FakeBrowser browser = new FakeBrowser();
+        browser.signedIn = true;
+        browser.ordersByClick = true;
+        browser.directIgnored = true;
+
+        AmazonResult result = connector(browser).synchronize(SyncRequest.withBookings(Map.of()));
+
+        assertThat(result.orders()).hasSize(6);
+        assertThat(browser.ordersByClick).isFalse(); // geklickt
+    }
+
+    @Test
+    void nacheinanderPerWeiterOhneParallelesLaden() {
+        FakeBrowser browser = new FakeBrowser();
+        browser.signedIn = true;
+        browser.ordersByClick = true;
+
+        AmazonResult result = new AmazonConnector(browser, new AmazonProbe(false, "unbenutzt"), CLOCK, Duration.ZERO,
+                1).synchronize(SyncRequest.withBookings(Map.of()));
+
+        assertThat(result.orders()).hasSize(6);
+        assertThat(browser.opened).doesNotContain(AmazonConnector.ordersPage(2026, 2));
+    }
+
+    @Test
+    void adresseDerBestellseiteWieDieLinksDerSeite() {
+        assertThat(AmazonConnector.ordersPage(2026, 1))
+                .hasToString("https://www.amazon.de/your-orders/orders?timeFilter=year-2026");
+        assertThat(AmazonConnector.ordersPage(2026, 3)).hasToString("https://www.amazon.de/your-orders/orders"
+                + "?timeFilter=year-2026&page=2&startIndex=20&ref_=ppx_yo2ov_dt_b_pagination_2_3");
     }
 
     @Test
@@ -285,7 +322,7 @@ class AmazonConnectorTest {
         assertThat(browser.transactionPage).isEqualTo(2); // Seite 1 reicht noch nicht vor das Startdatum
         assertThat(result.orders()).extracting(AmazonOrderData::orderId)
                 .containsExactlyInAnyOrder("302-1111111-1111111", "302-2222222-2222222");
-        assertThat(browser.opened).doesNotContain(AmazonConnector.orders(2026, 10));
+        assertThat(browser.opened).doesNotContain(AmazonConnector.ordersPage(2026, 2));
     }
 
     @Test

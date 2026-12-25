@@ -111,6 +111,7 @@ class AmazonTextParserTest {
         AmazonTextParser.Orders parsed = AmazonTextParser.orders(ORDERS);
 
         assertThat(parsed.hasNext()).isTrue();
+        assertThat(parsed.count()).isEqualTo(12);
         assertThat(parsed.orders()).extracting(AmazonOrderData::orderId)
                 .containsExactly("302-1111111-2222222", "D01-5555555-6666666", "302-9999999-0000000");
         AmazonOrderData voucher = parsed.orders().getFirst();
@@ -159,5 +160,11 @@ class AmazonTextParserTest {
         AmazonTextParser.Orders parsed = AmazonTextParser.orders(text);
 
         assertThat(parsed.orders().getFirst().items().getFirst().title()).isEqualTo("Funkkopfhörer, großer Akku");
+    }
+
+    @Test
+    void anzahlDerBestellungenImZeitraum() {
+        assertThat(AmazonTextParser.orders("1 Bestellung aufgegeben in\n2003\n").count()).isEqualTo(1);
+        assertThat(AmazonTextParser.orders("BESTELLUNG AUFGEGEBEN\n").count()).isNull();
     }
 }

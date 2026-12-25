@@ -4,6 +4,7 @@ import de.bankdesk.bank.SyncRequest;
 import de.bankdesk.bank.SyncResult;
 import de.bankdesk.bank.SyncResult.AccountData;
 import de.bankdesk.bank.SyncResult.BookingData;
+import de.bankdesk.bank.UserCancelledException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -62,27 +63,49 @@ public class AmazonConnector {
     private final AmazonProbe probe;
     private final Clock clock;
     private final Duration pause;
+    /** So viele Bestellseiten lädt der Browser gleichzeitig (1 = nacheinander per „Weiter →“). */
+    private final int parallelPages;
+    /** Ob Amazon Bestellseiten über ihre Adresse liefert; {@code null} = noch nicht versucht (je Programmlauf). */
+    private volatile Boolean directPages;
 
     @Autowired
     public AmazonConnector(AmazonBrowser browser, AmazonProbe probe, Clock clock,
-                           @Value("${bankdesk.amazon.pause-ms:500}") long pauseMillis) {
-        this(browser, probe, clock, Duration.ofMillis(pauseMillis));
+                           @Value("${bankdesk.amazon.pause-ms:500}") long pauseMillis,
+                           @Value("${bankdesk.amazon.parallel-pages:3}") int parallelPages) {
+        this(browser, probe, clock, Duration.ofMillis(pauseMillis), parallelPages);
     }
 
     AmazonConnector(AmazonBrowser browser, AmazonProbe probe, Clock clock, Duration pause) {
+        this(browser, probe, clock, pause, 3);
+    }
+
+    AmazonConnector(AmazonBrowser browser, AmazonProbe probe, Clock clock, Duration pause, int parallelPages) {
         this.browser = browser;
         this.probe = probe;
         this.clock = clock;
         this.pause = pause;
+        this.parallelPages = Math.max(1, parallelPages);
+    }
+
+    /** Erste Seite der Bestellungen eines Jahres in „Meine Bestellungen“. */
+    static URI orders(int year) {
+        return ordersPage(year, 1);
     }
 
     /**
-     * Bestellungen eines Jahres in „Meine Bestellungen“, ab der {@code start}-ten.
-     * UNGEPRÜFT: Blättern über {@code startIndex}.
+     * Seite {@code page} (ab 1) der Bestellungen eines Jahres. Aufbau wie die Links unter der Liste (laut Benutzer,
+     * 25.12.2026: {@code page=1&ref_=…pagination_1_2} führt auf Seite 2, {@code page} zählt also ab 0); dazu
+     * {@code startIndex} der früheren Seiten. UNGEPRÜFT: ob Amazon die Seite ohne Klick so liefert – sonst blättert der
+     * Abruf per „Weiter →“.
      */
-    static URI orders(int year, int start) {
-        return URI.create("https://www.amazon.de/your-orders/orders?timeFilter=year-" + year
-                + (start > 0 ? "&startIndex=" + start : ""));
+    static URI ordersPage(int year, int page) {
+        String base = "https://www.amazon.de/your-orders/orders?timeFilter=year-" + year;
+        if (page <= 1) {
+            return URI.create(base);
+        }
+        int index = page - 1;
+        return URI.create(base + "&page=" + index + "&startIndex=" + index * ORDERS_PER_PAGE
+                + "&ref_=ppx_yo2ov_dt_b_pagination_" + index + "_" + page);
     }
 
     /** Blockiert (Seiten laden, ggf. Anmeldung im Fenster); nicht im JavaFX-Thread aufrufen. */
@@ -219,7 +242,7 @@ public class AmazonConnector {
         }
         Map<String, AmazonOrderData> found = new LinkedHashMap<>();
         for (int year : years) {
-            AmazonPage page = signedIn(orders(year, 0));
+            AmazonPage page = signedIn(orders(year));
             probe.write("bestellungen-" + year, page);
             readYear(year, page, found, wanted);
             if (found.keySet().containsAll(wanted)) {
@@ -238,12 +261,12 @@ public class AmazonConnector {
         Set<String> wanted = new HashSet<>();
         transactions.forEach(transaction -> wanted.addAll(transaction.orderIds()));
         int thisYear = LocalDate.now(clock).getYear();
-        AmazonPage first = signedIn(orders(thisYear, 0));
+        AmazonPage first = signedIn(orders(thisYear));
         List<Integer> years = orderYears(browser.selectOptions(TIME_FILTER), thisYear);
         log.info("Amazon: Bestellungen aus {} Jahren werden gelesen.", years.size());
         Map<String, AmazonOrderData> found = new LinkedHashMap<>();
         for (int year : years) {
-            AmazonPage page = year == thisYear ? first : signedIn(orders(year, 0));
+            AmazonPage page = year == thisYear ? first : signedIn(orders(year));
             probe.write("bestellungen-" + year, page);
             readYear(year, page, found, null);
         }
@@ -269,26 +292,106 @@ public class AmazonConnector {
     }
 
     /**
-     * Liest die Seiten eines Jahres ab {@code page}; hört auf, wenn es nicht weitergeht, nichts Neues kommt oder (mit
-     * {@code wanted}) alle gesuchten gefunden sind.
+     * Liest die Seiten eines Jahres ab der ersten ({@code first}, im Browser geöffnet); hört auf, wenn es nicht
+     * weitergeht oder (mit {@code wanted}) alle gesuchten gefunden sind. Mit der Zahl der Bestellungen laut Seite lädt
+     * es die übrigen Seiten zu mehreren gleichzeitig über ihre Adresse, sonst nacheinander per „Weiter →“.
      */
-    private void readYear(int year, AmazonPage page, Map<String, AmazonOrderData> found, Set<String> wanted) {
-        for (int start = 0; start < MAX_PAGES * ORDERS_PER_PAGE; start += ORDERS_PER_PAGE) {
-            if (start > 0) {
-                // „Weiter →“ unten auf der Seite; sonst die Adresse mit startIndex (UNGEPRÜFT)
-                pause();
-                int index = start;
-                page = browser.click(NEXT_ORDERS).orElseGet(() -> signedIn(orders(year, index)));
+    private void readYear(int year, AmazonPage first, Map<String, AmazonOrderData> found, Set<String> wanted) {
+        AmazonTextParser.Orders parsed = AmazonTextParser.orders(first.text());
+        addAll(parsed, found);
+        if (done(parsed, found, wanted)) {
+            return;
+        }
+        if (parallelPages > 1 && parsed.count() != null && !Boolean.FALSE.equals(directPages)
+                && readPagesDirectly(year, parsed.count(), found, wanted)) {
+            return;
+        }
+        readPagesByClick(year, parsed, found, wanted);
+    }
+
+    /**
+     * Seiten 2 … n in Gruppen zu {@link #parallelPages} über ihre Adresse. {@code false}, wenn Amazon so nicht die
+     * gewünschte Seite liefert (keine neue Bestellung auf einer vollen Seite) oder das Laden scheitert; dann liest der
+     * Aufrufer per Klick weiter, das Gelesene bleibt.
+     */
+    private boolean readPagesDirectly(int year, int count, Map<String, AmazonOrderData> found, Set<String> wanted) {
+        int pages = Math.min(MAX_PAGES, (count + ORDERS_PER_PAGE - 1) / ORDERS_PER_PAGE);
+        for (int next = 2; next <= pages; next += parallelPages) {
+            List<URI> urls = new ArrayList<>();
+            for (int page = next; page < next + parallelPages && page <= pages; page++) {
+                urls.add(ordersPage(year, page));
             }
-            AmazonTextParser.Orders parsed = AmazonTextParser.orders(page.text());
-            boolean anyNew = false;
-            for (AmazonOrderData order : parsed.orders()) {
-                anyNew |= found.putIfAbsent(order.orderId(), order) == null;
+            pause();
+            List<AmazonPage> loaded;
+            try {
+                loaded = browser.openAll(urls);
+            } catch (UserCancelledException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                log.info("Amazon: Bestellseiten ließen sich nicht gleichzeitig laden ({}), weiter per Klick.",
+                        e.getClass().getSimpleName());
+                directPages = false;
+                return false;
             }
-            if ((wanted != null && found.keySet().containsAll(wanted)) || !anyNew || !parsed.hasNext()) {
-                return;
+            for (int i = 0; i < loaded.size(); i++) {
+                AmazonPage page = needsLogin(loaded.get(i)) ? signedIn(urls.get(i)) : loaded.get(i);
+                AmazonTextParser.Orders parsed = AmazonTextParser.orders(page.text());
+                if (!addAll(parsed, found)) {
+                    log.info("Amazon: Bestellseiten lassen sich nicht über ihre Adresse laden, weiter per Klick.");
+                    directPages = false;
+                    return false;
+                }
+                if (done(parsed, found, wanted)) {
+                    break;
+                }
+            }
+            if (wanted != null && found.keySet().containsAll(wanted)) {
+                break;
             }
         }
+        if (directPages == null) {
+            log.info("Amazon: Bestellseiten werden zu {} gleichzeitig geladen.", parallelPages);
+            directPages = true;
+        }
+        return true;
+    }
+
+    /** Ab der ersten Seite (im Browser offen) per „Weiter →“, sonst über die Adresse der Seite. */
+    private void readPagesByClick(int year, AmazonTextParser.Orders first, Map<String, AmazonOrderData> found,
+                                  Set<String> wanted) {
+        Set<String> previous = ids(first);
+        for (int number = 2; number <= MAX_PAGES; number++) {
+            pause();
+            int page = number;
+            AmazonTextParser.Orders parsed = AmazonTextParser.orders(
+                    browser.click(NEXT_ORDERS).orElseGet(() -> signedIn(ordersPage(year, page))).text());
+            addAll(parsed, found);
+            Set<String> current = ids(parsed);
+            if (done(parsed, found, wanted) || current.isEmpty() || current.equals(previous)) {
+                return;
+            }
+            previous = current;
+        }
+    }
+
+    /** Übernimmt die Bestellungen der Seite; {@code true}, wenn eine neue dabei war oder die Seite keine hat. */
+    private static boolean addAll(AmazonTextParser.Orders parsed, Map<String, AmazonOrderData> found) {
+        boolean anyNew = parsed.orders().isEmpty();
+        for (AmazonOrderData order : parsed.orders()) {
+            anyNew |= found.putIfAbsent(order.orderId(), order) == null;
+        }
+        return anyNew;
+    }
+
+    private static boolean done(AmazonTextParser.Orders parsed, Map<String, AmazonOrderData> found,
+                                Set<String> wanted) {
+        return !parsed.hasNext() || (wanted != null && found.keySet().containsAll(wanted));
+    }
+
+    private static Set<String> ids(AmazonTextParser.Orders parsed) {
+        Set<String> ids = new HashSet<>();
+        parsed.orders().forEach(order -> ids.add(order.orderId()));
+        return ids;
     }
 
     private static void warnMissing(Set<String> wanted, Map<String, AmazonOrderData> found, List<String> warnings) {
