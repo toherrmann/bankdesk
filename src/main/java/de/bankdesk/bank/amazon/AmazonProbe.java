@@ -29,6 +29,9 @@ public class AmazonProbe {
 
     public AmazonProbe(@Value("${bankdesk.amazon.probe:false}") boolean enabled,
                        @Value("${bankdesk.amazon.probe-dir:data/amazon-probe}") String dir) {
+        if (enabled) {
+            log.info("Amazon-Strukturprobe aktiv, Ordner {}.", dir);
+        }
         this.enabled = enabled;
         this.dir = Path.of(dir).toAbsolutePath().normalize();
     }

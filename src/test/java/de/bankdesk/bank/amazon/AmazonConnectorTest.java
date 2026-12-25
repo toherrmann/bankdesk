@@ -69,7 +69,7 @@ class AmazonConnectorTest {
             + order("302-4444444-4444444", "30. November 2026", "7,00 €", "Untersetzer") + "←Zurück\n1\n2\n";
 
     /** Liefert erfundene Seiten; ohne Anmeldung landet jede Seite bei der Anmeldung. */
-    private static final class FakeBrowser implements AmazonBrowser {
+    private static class FakeBrowser implements AmazonBrowser {
         boolean signedIn;
         boolean cancelLogin;
         int transactionPage;
@@ -129,6 +129,8 @@ class AmazonConnectorTest {
         AmazonResult result = connector(browser).synchronize(SyncRequest.withBookings(Map.of()));
 
         assertThat(browser.logins).containsExactly(AmazonConnector.TRANSACTIONS);
+        // nach der Anmeldung frisch geladen, weil Amazon die Liste erst nachlädt
+        assertThat(browser.opened).startsWith(AmazonConnector.TRANSACTIONS, AmazonConnector.TRANSACTIONS);
         AccountData account = result.sync().accounts().getFirst();
         assertThat(account.iban()).isNull();
         assertThat(account.accountNumber()).isEqualTo(AmazonConnector.ACCOUNT_ID);
@@ -165,6 +167,23 @@ class AmazonConnectorTest {
         assertThat(result.orders()).extracting(AmazonOrderData::orderId)
                 .containsExactlyInAnyOrder("302-1111111-1111111", "302-2222222-2222222");
         assertThat(browser.opened).doesNotContain(AmazonConnector.orders(2026, 10));
+    }
+
+    @Test
+    void hinweisWennDieZahlungsseiteNichtsErkennenLaesst() {
+        FakeBrowser browser = new FakeBrowser() {
+            @Override
+            public AmazonPage open(URI url) {
+                return url.equals(AmazonConnector.TRANSACTIONS)
+                        ? new AmazonPage(url, "Ihre Zahlungen", "Hallo, Erika\nWird geladen …", "") : super.open(url);
+            }
+        };
+        browser.signedIn = true;
+
+        AmazonResult result = connector(browser).synchronize(SyncRequest.withBookings(Map.of()));
+
+        assertThat(result.sync().accounts().getFirst().bookings()).isEmpty();
+        assertThat(result.sync().warnings()).anyMatch(w -> w.contains("keine Zahlungen erkannt"));
     }
 
     @Test

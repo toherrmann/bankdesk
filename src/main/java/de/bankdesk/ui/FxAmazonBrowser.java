@@ -150,9 +150,15 @@ public class FxAmazonBrowser implements AmazonBrowser {
             try {
                 boolean loading = engine.getLoadWorker().isRunning();
                 if (!loading && !text().equals(before)) {
-                    PauseTransition settle = new PauseTransition(SETTLE);
-                    settle.setOnFinished(done -> changed.complete(Optional.of(page())));
-                    settle.play();
+                    CompletableFuture<AmazonPage> stable = new CompletableFuture<>();
+                    stable.whenComplete((page, error) -> {
+                        if (error != null) {
+                            changed.completeExceptionally(error);
+                        } else {
+                            changed.complete(Optional.of(page));
+                        }
+                    });
+                    whenStable(stable, "", 0);
                 } else if (attempt >= 60) {
                     log.info("Amazon: Seite hat sich nach dem Blättern nicht geändert.");
                     changed.complete(Optional.empty());
@@ -206,19 +212,32 @@ public class FxAmazonBrowser implements AmazonBrowser {
                     result.completeExceptionally(new IllegalStateException("Die Amazon-Seite ließ sich nicht laden."));
                 } else if (state == Worker.State.SUCCEEDED && (targetPath == null || onTarget(targetPath))) {
                     engine.getLoadWorker().stateProperty().removeListener(this);
-                    PauseTransition settle = new PauseTransition(SETTLE);
-                    settle.setOnFinished(e -> {
-                        try {
-                            result.complete(page());
-                        } catch (RuntimeException ex) {
-                            result.completeExceptionally(ex);
-                        }
-                    });
-                    settle.play();
+                    whenStable(result, "", 0);
                 }
             }
         };
         engine.getLoadWorker().stateProperty().addListener(listener);
+    }
+
+    /**
+     * Amazon lädt Listen nach dem Laden der Seite per JavaScript nach: fertig ist die Seite erst, wenn ihr Text bei
+     * zwei Prüfungen im Abstand von {@link #SETTLE} gleich bleibt (höchstens 8 Prüfungen, also rund 16 s).
+     */
+    private void whenStable(CompletableFuture<AmazonPage> result, String previous, int attempt) {
+        PauseTransition settle = new PauseTransition(SETTLE);
+        settle.setOnFinished(e -> {
+            try {
+                String current = text();
+                if (current.equals(previous) || attempt >= 8) {
+                    result.complete(page());
+                } else {
+                    whenStable(result, current, attempt + 1);
+                }
+            } catch (RuntimeException ex) {
+                result.completeExceptionally(ex);
+            }
+        });
+        settle.play();
     }
 
     private boolean onTarget(String targetPath) {

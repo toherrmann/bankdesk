@@ -118,7 +118,16 @@ public class AmazonConnector {
                     result.add(transaction);
                 }
             }
-            if (reachedStart || parsed.transactions().isEmpty()) {
+            if (parsed.transactions().isEmpty()) {
+                if (number == 1) {
+                    log.info("Amazon: keine Zahlungen auf der Zahlungsseite erkannt ({} Zeilen Text).",
+                            page.text().lines().count());
+                    warnings.add("Auf der Amazon-Zahlungsseite wurden keine Zahlungen erkannt. Bitte mit "
+                            + "bankdesk.amazon.probe=true erneut abrufen und die Probe ansehen.");
+                }
+                break;
+            }
+            if (reachedStart) {
                 break;
             }
             pause();
@@ -200,7 +209,13 @@ public class AmazonConnector {
         AmazonPage page = browser.open(url);
         if (needsLogin(page)) {
             log.info("Amazon: Anmeldung im Browserfenster nötig.");
-            page = browser.requestLogin(url);
+            browser.requestLogin(url);
+            // Nach der Anmeldung lädt Amazon die Liste der Seite erst nach; mit Sitzung frisch laden.
+            pause();
+            page = browser.open(url);
+            if (needsLogin(page)) {
+                throw new IllegalStateException("Die Anmeldung bei Amazon hat nicht geklappt.");
+            }
         }
         return page;
     }
