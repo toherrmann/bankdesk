@@ -173,9 +173,21 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
                 dialogs++;
                 initPhase = null;
             }
+            // Reihenfolge bei neuem Passport (HBCIUser.fetchSysId, dann sync): System-ID, TAN-Medien (HKTAB),
+            // UPD (eigener Dialog, wenn die Bank sie nicht schon mit der System-ID schickt), SEPA-Infos (HKSPA).
             case STATUS_INIT_SYSID -> initPhase = "System-ID";
             case STATUS_INIT_SYSID_DONE -> {
-                initPhase = "Benutzerdaten";
+                initPhase = "TAN-Medien";
+                if (passport != null && passport.getUPD() == null) {
+                    log.info("System-ID erhalten, Benutzerdaten (UPD) folgen in einem eigenen Dialog.");
+                }
+            }
+            case STATUS_INIT_UPD -> initPhase = "UPD";
+            case STATUS_INIT_UPD_DONE -> {
+                // kommt bei neuem Passport mit der System-ID oder nach dem UPD-Dialog, vor den SEPA-Infos
+                if (initPhase != null && !"System-ID".equals(initPhase)) {
+                    initPhase = "SEPA-Info";
+                }
                 skipSepaInfoIfIbansKnown(passport);
             }
             case STATUS_MSG_CREATE -> {
@@ -220,12 +232,13 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
      * (HKSPA) liefern IBAN und BIC je Konto. Stehen die IBANs schon in den UPD (HIUPD ab Version 6), die mit der
      * System-ID kamen, ist der Dialog überflüssig: hbci4j überspringt ihn, wenn der Merker
      * {@link HBCIUser#UPD_KEY_FETCH_SEPAINFO} gesetzt ist, die BIC ergänzt {@code FinTsBankConnector.completeBic}.
-     * Fehlen IBANs, läuft er wie bisher.
+     * Fehlen IBANs, läuft er wie bisher. Aufgerufen bei jedem {@code STATUS_INIT_UPD_DONE}; ist der Merker schon
+     * gesetzt (bestehender Passport), passiert nichts.
      *
      * <p>Beobachtet (Commerzbank photoTAN, Windows, 26.12.2026): erster Abruf eines neuen Zugangs mit drei
-     * photoTANs, zwei davon im Dialog 0 (vor dem Abruf). UNGEPRÜFT: dass die zweite der SEPA-Info-Dialog war
-     * (HKTAB für die TAN-Medien darf nach FinTS ohne starke Authentifizierung laufen) und die UPD der Commerzbank die
-     * IBAN enthalten.
+     * photoTANs, zwei davon im Dialog 0 (vor dem Abruf). Beobachtet (Commerzbank, Linux, 26.12.2026): die System-ID
+     * kommt ohne TAN und ohne UPD, beide TANs fielen danach an (TAN-Medien, UPD oder SEPA-Infos). UNGEPRÜFT: welche
+     * zwei es sind und ob die UPD der Commerzbank die IBAN enthalten.
      */
     static void skipSepaInfoIfIbansKnown(HBCIPassport passport) {
         Properties upd = passport == null ? null : passport.getUPD();

@@ -257,7 +257,7 @@ class BankDeskHbciCallbackTest {
     }
 
     @org.junit.jupiter.api.Test
-    void sepaInfoNachSystemIdUebersprungenWennIbansInDenUpd() {
+    void sepaInfoNachDenUpdUebersprungenWennIbansDarin() {
         org.kapott.hbci.passport.HBCIPassport passport = org.mockito.Mockito.mock(org.kapott.hbci.passport.HBCIPassport.class);
         java.util.Properties upd = new java.util.Properties();
         org.mockito.Mockito.when(passport.getUPD()).thenReturn(upd);
@@ -265,7 +265,7 @@ class BankDeskHbciCallbackTest {
                 .thenReturn(new org.kapott.hbci.structures.Konto[] {konto("1", IBAN)});
 
         new BankDeskHbciCallback(null, null, false)
-                .status(passport, org.kapott.hbci.callback.HBCICallback.STATUS_INIT_SYSID_DONE, null);
+                .status(passport, org.kapott.hbci.callback.HBCICallback.STATUS_INIT_UPD_DONE, null);
 
         assertThat(upd).containsKey(org.kapott.hbci.manager.HBCIUser.UPD_KEY_FETCH_SEPAINFO);
         org.mockito.Mockito.verify(passport).saveChanges();
@@ -280,9 +280,24 @@ class BankDeskHbciCallbackTest {
                 .thenReturn(new org.kapott.hbci.structures.Konto[] {konto("1", null)});
 
         new BankDeskHbciCallback(null, null, false)
-                .status(passport, org.kapott.hbci.callback.HBCICallback.STATUS_INIT_SYSID_DONE, null);
+                .status(passport, org.kapott.hbci.callback.HBCICallback.STATUS_INIT_UPD_DONE, null);
 
         assertThat(upd).doesNotContainKey(org.kapott.hbci.manager.HBCIUser.UPD_KEY_FETCH_SEPAINFO);
+        org.mockito.Mockito.verify(passport, org.mockito.Mockito.never()).saveChanges();
+    }
+
+    @org.junit.jupiter.api.Test
+    void bestehenderPassportMitMerkerBleibtUnveraendert() {
+        org.kapott.hbci.passport.HBCIPassport passport = org.mockito.Mockito.mock(org.kapott.hbci.passport.HBCIPassport.class);
+        java.util.Properties upd = new java.util.Properties();
+        upd.setProperty(org.kapott.hbci.manager.HBCIUser.UPD_KEY_FETCH_SEPAINFO, "früher");
+        org.mockito.Mockito.when(passport.getUPD()).thenReturn(upd);
+
+        new BankDeskHbciCallback(null, null, false)
+                .status(passport, org.kapott.hbci.callback.HBCICallback.STATUS_INIT_UPD_DONE, null);
+
+        assertThat(upd.getProperty(org.kapott.hbci.manager.HBCIUser.UPD_KEY_FETCH_SEPAINFO)).isEqualTo("früher");
+        org.mockito.Mockito.verify(passport, org.mockito.Mockito.never()).getAccounts();
         org.mockito.Mockito.verify(passport, org.mockito.Mockito.never()).saveChanges();
     }
 }
