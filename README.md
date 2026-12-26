@@ -110,7 +110,7 @@ FinTS-Produktregistrierung ist enthalten.
 
 | System | Datei | Hinweis |
 |---|---|---|
-| Windows (x64) | `BankDesk-…-windows-x64.msi` | Installiert ohne Administratorrechte für den angemeldeten Benutzer. Die Pakete sind nicht signiert: Bei „Der Computer wurde durch Windows geschützt“ auf „Weitere Informationen“ → „Trotzdem ausführen“. |
+| Windows (x64) | `BankDesk-…-windows-x64.msi` | Installiert ohne Administratorrechte für den angemeldeten Benutzer nach `%LOCALAPPDATA%\Programs\BankDesk` (ab 1.0.2). Die Pakete sind nicht signiert: Bei „Der Computer wurde durch Windows geschützt“ auf „Weitere Informationen“ → „Trotzdem ausführen“. |
 | macOS (Apple Silicon) | `BankDesk-…-macos-arm64.dmg` | Nicht signiert: Nach dem Kopieren nach „Programme“ einmal per Rechtsklick → „Öffnen“ starten oder im Terminal `xattr -dr com.apple.quarantine /Applications/BankDesk.app`. |
 | Linux (x64) | `BankDesk-…-linux-x64.deb` / `.rpm` | `sudo apt install ./BankDesk-…deb` bzw. `sudo dnf install ./BankDesk-…rpm`; Programm unter `/opt/bankdesk`. Zum Speichern der PIN braucht es einen Schlüsselbund (GNOME Keyring oder KWallet). |
 | alle | `…-portable.zip` / `.tar.gz` | Zum Entpacken ohne Installation, Start über `bin/BankDesk` (macOS: `BankDesk.app`). |
@@ -118,6 +118,11 @@ FinTS-Produktregistrierung ist enthalten.
 Die Pakete sind noch nicht signiert, haben aber einen Herkunftsnachweis von GitHub: `gh attestation verify
 BankDesk-….msi --repo toherrmann/bankdesk` bestätigt, dass die Datei unverändert aus diesem Repository und seinem
 Release-Workflow stammt. Prüfsummen stehen in `SHA256SUMS.txt`.
+
+> **Wichtig für Windows-Installationen von 1.0.0 und 1.0.1:** Diese Versionen lagen im selben Ordner wie die Daten
+> (`%LOCALAPPDATA%\BankDesk`), und das Deinstallieren bzw. ein Update auf 1.0.1 löscht diesen Ordner samt Datenbank.
+> **Nicht deinstallieren**, sondern direkt das MSI ab 1.0.2 installieren – es entfernt die alte Version, ohne die Daten
+> anzurühren. Wer sichergehen will, kopiert `%LOCALAPPDATA%\BankDesk` vorher an einen anderen Ort.
 
 Es gibt zwei Starter: **BankDesk** für deine echten Konten und **BankDesk Testbank** mit der eingebauten Test-Bank und
 erfundenen Daten (eigene Datenbank). Unter macOS startet die Test-Bank mit

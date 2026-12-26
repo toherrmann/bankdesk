@@ -68,7 +68,8 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             version="${GITHUB_REF_NAME#v}"
           elif [[ -z "$INPUT_VERSION" ]]; then
-            version="1.0.0"
+            # höher als jedes Release, damit der Upgrade-Test (windows-upgrade) ein Upgrade prüft
+            version="1.99.0"
           else
             version="$INPUT_VERSION"
           fi
@@ -108,9 +109,33 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Upgrade vom veröffentlichten MSI 1.0.1 und Deinstallation dürfen den Datenordner nicht löschen
+  # (Datenverlust beim Upgrade 1.0.0 → 1.0.1, siehe wixResources in build.gradle.kts).
+  windows-upgrade:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: pakete-Windows
+          path: neu
+      - name: Upgrade und Deinstallation behalten die Daten
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./src/packaging/windows/upgrade-test.ps1 -NewMsi (Get-ChildItem neu\*.msi | Select-Object -First 1).FullName
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: msi-protokolle
+          path: msi-logs/
+          retention-days: 7
+
   release:
     if: github.ref_type == 'tag'
-    needs: package
+    needs: [package, windows-upgrade]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
