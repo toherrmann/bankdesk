@@ -28,43 +28,65 @@
     </top>
 
     <center>
-        <HBox spacing="28">
+        <!-- Oben links Programm und Systemangaben, rechts gleich hoch die Unterstützung; darunter über die ganze Breite
+             Updates, Lizenz und Links. -->
+        <VBox spacing="14">
             <padding>
                 <Insets top="22" right="28" bottom="24" left="28"/>
             </padding>
 
-            <VBox spacing="14" HBox.hgrow="ALWAYS" minWidth="0">
-                <HBox spacing="14" alignment="CENTER_LEFT">
-                    <StackPane styleClass="about-logo">
-                        <FontIcon iconLiteral="fas-landmark"/>
-                    </StackPane>
-                    <VBox spacing="2">
-                        <Label text="BankDesk" styleClass="about-name"/>
-                        <Label fx:id="versionLabel" styleClass="muted"/>
-                    </VBox>
-                </HBox>
+            <HBox spacing="28">
+                <VBox spacing="14" HBox.hgrow="ALWAYS" minWidth="0">
+                    <HBox spacing="14" alignment="CENTER_LEFT">
+                        <StackPane styleClass="about-logo">
+                            <FontIcon iconLiteral="fas-landmark"/>
+                        </StackPane>
+                        <VBox spacing="2">
+                            <Label text="BankDesk" styleClass="about-name"/>
+                            <Label fx:id="versionLabel" styleClass="muted"/>
+                        </VBox>
+                    </HBox>
 
-                <Label wrapText="true" minHeight="-Infinity"
-                       text="Online-Banking für deutsche Banken über FinTS/HBCI und PSD2: Konten, Umsätze, Überweisungen, Daueraufträge, Depot und Kontoauszüge. Deine Daten bleiben auf deinem Rechner, ohne Cloud und ohne Konto bei einem Anbieter."/>
+                    <Label wrapText="true" minHeight="-Infinity"
+                           text="Online-Banking für deutsche Banken über FinTS/HBCI und PSD2: Konten, Umsätze, Überweisungen, Daueraufträge, Depot und Kontoauszüge. Deine Daten bleiben auf deinem Rechner, ohne Cloud und ohne Konto bei einem Anbieter."/>
 
-                <GridPane hgap="14" vgap="5">
-                    <columnConstraints>
-                        <ColumnConstraints minWidth="-Infinity"/>
-                        <ColumnConstraints hgrow="ALWAYS" minWidth="0"/>
-                    </columnConstraints>
-                    <Label text="Betriebsart" styleClass="field-label" GridPane.rowIndex="0"/>
-                    <Label fx:id="modeLabel" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
-                    <Label text="Java" styleClass="field-label" GridPane.rowIndex="1"/>
-                    <Label fx:id="javaLabel" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
-                    <Label text="JavaFX" styleClass="field-label" GridPane.rowIndex="2"/>
-                    <Label fx:id="javaFxLabel" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
-                    <Label text="Betriebssystem" styleClass="field-label" GridPane.rowIndex="3"/>
-                    <Label fx:id="osLabel" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
-                    <Label text="Datenordner" styleClass="field-label" GridPane.rowIndex="4"/>
-                    <Hyperlink fx:id="dataDirLink" onAction="#onDataDir" styleClass="about-link" GridPane.rowIndex="4" GridPane.columnIndex="1">
-                        <tooltip><Tooltip text="Datenordner öffnen"/></tooltip>
+                    <GridPane hgap="14" vgap="5">
+                        <columnConstraints>
+                            <ColumnConstraints minWidth="-Infinity"/>
+                            <ColumnConstraints hgrow="ALWAYS" minWidth="0"/>
+                        </columnConstraints>
+                        <Label text="Betriebsart" styleClass="field-label" GridPane.rowIndex="0"/>
+                        <Label fx:id="modeLabel" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+                        <Label text="Java" styleClass="field-label" GridPane.rowIndex="1"/>
+                        <Label fx:id="javaLabel" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                        <Label text="JavaFX" styleClass="field-label" GridPane.rowIndex="2"/>
+                        <Label fx:id="javaFxLabel" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+                        <Label text="Betriebssystem" styleClass="field-label" GridPane.rowIndex="3"/>
+                        <Label fx:id="osLabel" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
+                        <Label text="Datenordner" styleClass="field-label" GridPane.rowIndex="4"/>
+                        <Hyperlink fx:id="dataDirLink" onAction="#onDataDir" styleClass="about-link" GridPane.rowIndex="4" GridPane.columnIndex="1">
+                            <tooltip><Tooltip text="Datenordner öffnen"/></tooltip>
+                        </Hyperlink>
+                    </GridPane>
+                </VBox>
+
+                <!-- Unterstützung: QR-Code für die Handy-Kamera, daneben der Link für den Browser; so hoch wie die linke Seite -->
+                <VBox styleClass="about-support" spacing="10" alignment="CENTER" minWidth="260" prefWidth="260" maxWidth="260">
+                    <HBox spacing="8" alignment="CENTER">
+                        <FontIcon iconLiteral="fas-heart" styleClass="about-heart"/>
+                        <Label text="BankDesk unterstützen" styleClass="field-label-strong"/>
+                    </HBox>
+                    <Label wrapText="true" minHeight="-Infinity" textAlignment="CENTER" styleClass="muted-small"
+                           text="BankDesk ist kostenlos. Wenn es dir Arbeit abnimmt, freue ich mich über eine Spende per PayPal."/>
+                    <ImageView fx:id="qrImage" fitWidth="148" fitHeight="148" preserveRatio="true" smooth="true">
+                        <Image url="@/images/paypal-qr.png"/>
+                    </ImageView>
+                    <Label text="Mit der Handy-Kamera scannen" styleClass="muted-small"/>
+                    <Hyperlink fx:id="paypalLink" text="paypal.me/TorstenBankDesk" onAction="#onPaypal" styleClass="about-link">
+                        <graphic><FontIcon iconLiteral="fab-paypal"/></graphic>
                     </Hyperlink>
-                </GridPane>
+                </VBox>
+            </HBox>
 
                 <!-- Updates: Prüfung beim Start (abschaltbar), auf Knopfdruck, Installation mit Prüfsumme -->
                 <VBox fx:id="updateBox" spacing="8" styleClass="about-updates">
@@ -118,25 +140,7 @@
                         <graphic><FontIcon iconLiteral="fas-balance-scale"/></graphic>
                     </Hyperlink>
                 </FlowPane>
-            </VBox>
-
-            <!-- Unterstützung: QR-Code für die Handy-Kamera, daneben der Link für den Browser -->
-            <VBox styleClass="about-support" spacing="10" alignment="TOP_CENTER" minWidth="260" prefWidth="260" maxWidth="260">
-                <HBox spacing="8" alignment="CENTER">
-                    <FontIcon iconLiteral="fas-heart" styleClass="about-heart"/>
-                    <Label text="BankDesk unterstützen" styleClass="field-label-strong"/>
-                </HBox>
-                <Label wrapText="true" minHeight="-Infinity" textAlignment="CENTER" styleClass="muted-small"
-                       text="BankDesk ist kostenlos. Wenn es dir Arbeit abnimmt, freue ich mich über eine Spende per PayPal."/>
-                <ImageView fx:id="qrImage" fitWidth="148" fitHeight="148" preserveRatio="true" smooth="true">
-                    <Image url="@/images/paypal-qr.png"/>
-                </ImageView>
-                <Label text="Mit der Handy-Kamera scannen" styleClass="muted-small"/>
-                <Hyperlink fx:id="paypalLink" text="paypal.me/TorstenBankDesk" onAction="#onPaypal" styleClass="about-link">
-                    <graphic><FontIcon iconLiteral="fab-paypal"/></graphic>
-                </Hyperlink>
-            </VBox>
-        </HBox>
+        </VBox>
     </center>
 
     <bottom>
