@@ -65,4 +65,4 @@ Das Programmsymbol (`src/packaging/icons`, `src/main/resources/icons`) zeigt das
 Grund; Änderung: Farbe, Hintergrund und Größen.
 
 Nur in Tests verwendet und nicht ausgeliefert: JUnit 5 (EPL 2.0), Mockito (MIT), AssertJ (Apache 2.0), TestFX
-(EUPL 1.1).
+(EUPL 1.1), ZXing (Apache 2.0, erzeugt den PayPal-QR-Code `src/main/resources/images/paypal-qr.png` einmalig).

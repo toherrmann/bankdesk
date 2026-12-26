@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.image.Image?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<!-- „Über BankDesk“ (Klick auf das Logo): Version, Systemangaben, Lizenz, Links; rechts Unterstützung per PayPal mit QR-Code. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="de.bankdesk.ui.AboutDialogController"
+            prefWidth="820">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css"/>
+    </stylesheets>
+
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-info-circle"/>
+            <VBox spacing="2">
+                <Label text="Über BankDesk" styleClass="dialog-title"/>
+                <Label text="Online-Banking @Home" styleClass="muted-small"/>
+            </VBox>
+        </HBox>
+    </top>
+
+    <center>
+        <HBox spacing="28">
+            <padding>
+                <Insets top="22" right="28" bottom="24" left="28"/>
+            </padding>
+
+            <VBox spacing="14" HBox.hgrow="ALWAYS" minWidth="0">
+                <HBox spacing="14" alignment="CENTER_LEFT">
+                    <StackPane styleClass="about-logo">
+                        <FontIcon iconLiteral="fas-landmark"/>
+                    </StackPane>
+                    <VBox spacing="2">
+                        <Label text="BankDesk" styleClass="about-name"/>
+                        <Label fx:id="versionLabel" styleClass="muted"/>
+                    </VBox>
+                </HBox>
+
+                <Label wrapText="true" minHeight="-Infinity"
+                       text="Online-Banking für deutsche Banken über FinTS/HBCI und PSD2: Konten, Umsätze, Überweisungen, Daueraufträge, Depot und Kontoauszüge. Deine Daten bleiben auf deinem Rechner, ohne Cloud und ohne Konto bei einem Anbieter."/>
+
+                <GridPane hgap="14" vgap="5">
+                    <columnConstraints>
+                        <ColumnConstraints minWidth="-Infinity"/>
+                        <ColumnConstraints hgrow="ALWAYS" minWidth="0"/>
+                    </columnConstraints>
+                    <Label text="Betriebsart" styleClass="field-label" GridPane.rowIndex="0"/>
+                    <Label fx:id="modeLabel" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+                    <Label text="Java" styleClass="field-label" GridPane.rowIndex="1"/>
+                    <Label fx:id="javaLabel" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                    <Label text="JavaFX" styleClass="field-label" GridPane.rowIndex="2"/>
+                    <Label fx:id="javaFxLabel" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+                    <Label text="Betriebssystem" styleClass="field-label" GridPane.rowIndex="3"/>
+                    <Label fx:id="osLabel" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
+                    <Label text="Datenordner" styleClass="field-label" GridPane.rowIndex="4"/>
+                    <Hyperlink fx:id="dataDirLink" onAction="#onDataDir" styleClass="about-link" GridPane.rowIndex="4" GridPane.columnIndex="1">
+                        <tooltip><Tooltip text="Datenordner öffnen"/></tooltip>
+                    </Hyperlink>
+                </GridPane>
+
+                <VBox spacing="3">
+                    <Label text="© 2026 Torsten Herrmann · freie Software unter der MIT-Lizenz" wrapText="true" minHeight="-Infinity"/>
+                    <Label styleClass="muted-small" wrapText="true" minHeight="-Infinity"
+                           text="Bankanbindung mit hbci4j (LGPL 2.1), Oberfläche mit JavaFX, Symbole von Font Awesome. BankDesk wird ohne Gewähr bereitgestellt."/>
+                </VBox>
+
+                <FlowPane hgap="4" vgap="2">
+                    <Hyperlink fx:id="websiteLink" text="Projektseite" onAction="#onWebsite" styleClass="about-link">
+                        <graphic><FontIcon iconLiteral="fas-home"/></graphic>
+                    </Hyperlink>
+                    <Hyperlink fx:id="repositoryLink" text="Quellcode" onAction="#onRepository" styleClass="about-link">
+                        <graphic><FontIcon iconLiteral="fas-code"/></graphic>
+                    </Hyperlink>
+                    <Hyperlink fx:id="issuesLink" text="Fehler melden" onAction="#onIssues" styleClass="about-link">
+                        <graphic><FontIcon iconLiteral="fas-bug"/></graphic>
+                    </Hyperlink>
+                    <Hyperlink fx:id="licensesLink" text="Lizenzen" onAction="#onLicenses" styleClass="about-link">
+                        <graphic><FontIcon iconLiteral="fas-balance-scale"/></graphic>
+                    </Hyperlink>
+                </FlowPane>
+            </VBox>
+
+            <!-- Unterstützung: QR-Code für die Handy-Kamera, daneben der Link für den Browser -->
+            <VBox styleClass="about-support" spacing="10" alignment="TOP_CENTER" minWidth="260" prefWidth="260" maxWidth="260">
+                <HBox spacing="8" alignment="CENTER">
+                    <FontIcon iconLiteral="fas-heart" styleClass="about-heart"/>
+                    <Label text="BankDesk unterstützen" styleClass="field-label-strong"/>
+                </HBox>
+                <Label wrapText="true" minHeight="-Infinity" textAlignment="CENTER" styleClass="muted-small"
+                       text="BankDesk ist kostenlos. Wenn es dir Arbeit abnimmt, freue ich mich über eine Spende per PayPal."/>
+                <ImageView fx:id="qrImage" fitWidth="148" fitHeight="148" preserveRatio="true" smooth="true">
+                    <Image url="@/images/paypal-qr.png"/>
+                </ImageView>
+                <Label text="Mit der Handy-Kamera scannen" styleClass="muted-small"/>
+                <Hyperlink fx:id="paypalLink" text="paypal.me/TorstenBankDesk" onAction="#onPaypal" styleClass="about-link">
+                    <graphic><FontIcon iconLiteral="fab-paypal"/></graphic>
+                </Hyperlink>
+            </VBox>
+        </HBox>
+    </center>
+
+    <bottom>
+        <HBox styleClass="dialog-buttons">
+            <Button fx:id="copyButton" text="Systemangaben kopieren" styleClass="secondary" minWidth="-Infinity" onAction="#onCopy">
+                <graphic><FontIcon iconLiteral="fas-copy"/></graphic>
+                <tooltip><Tooltip text="Version, Java und Betriebssystem in die Zwischenablage, z. B. für eine Fehlermeldung"/></tooltip>
+            </Button>
+            <Button fx:id="closeButton" text="Schließen" defaultButton="true" cancelButton="true" styleClass="primary" minWidth="-Infinity" onAction="#onClose">
+                <graphic><FontIcon iconLiteral="fas-check"/></graphic>
+            </Button>
+        </HBox>
+    </bottom>
+
+</BorderPane>

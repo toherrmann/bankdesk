@@ -136,6 +136,12 @@ public class DialogService {
         showAndWait(owner, root, "Kontenrundruf");
     }
 
+    /** „Über BankDesk“ (Klick auf das Logo in der Kopfzeile, nur Anzeige). */
+    public void showAbout(Window owner) {
+        FXMLLoader loader = loader("/fxml/about-dialog.fxml");
+        showAndWait(owner, load(loader), "Über BankDesk");
+    }
+
     /** Neuer Kontenplan ({@code existing == null}) oder umbenennen. Ergebnis ist die ID; leer = abgebrochen. */
     public Optional<Long> editChart(Window owner, ChartOfAccountsView existing) {
         FXMLLoader loader = loader("/fxml/chart-dialog.fxml");
