@@ -12,16 +12,19 @@ import org.kapott.hbci.GV.HBCIJobImpl;
 import org.kapott.hbci.GV_Result.GVRVoP;
 import org.kapott.hbci.callback.AbstractHBCICallback;
 import org.kapott.hbci.exceptions.HBCI_Exception;
+import org.kapott.hbci.manager.HBCIUser;
 import org.kapott.hbci.manager.MatrixCode;
 import org.kapott.hbci.manager.QRCode;
 import org.kapott.hbci.passport.AbstractHBCIPassport;
 import org.kapott.hbci.passport.AbstractPinTanPassport;
 import org.kapott.hbci.passport.HBCIPassport;
 import org.kapott.hbci.passport.HBCIPassportInternal;
+import org.kapott.hbci.structures.Konto;
 
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Properties;
 
 /**
  * Beantwortet die Rückfragen von hbci4j (Aufbau nach dem offiziellen Beispiel
@@ -50,6 +53,8 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     /** Die aktuelle Nachricht startet einen TAN-Prozess (HKTAN Prozess 4) bzw. sendet eine TAN (Prozess 2). */
     private boolean startsTanProcess;
     private boolean sendsTan;
+    /** Vorbereitung im Konstruktor von {@code HBCIHandler} (Dialog 0), z. B. „System-ID“; sonst {@code null}. */
+    private String initPhase;
 
     /**
      * @param transfer {@code true}, wenn die Sitzung eine Überweisung ausführt. Nur dann darf der
@@ -164,7 +169,15 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     @Override
     public void status(HBCIPassport passport, int statusTag, Object[] o) {
         switch (statusTag) {
-            case STATUS_DIALOG_INIT -> dialogs++;
+            case STATUS_DIALOG_INIT -> {
+                dialogs++;
+                initPhase = null;
+            }
+            case STATUS_INIT_SYSID -> initPhase = "System-ID";
+            case STATUS_INIT_SYSID_DONE -> {
+                initPhase = "Benutzerdaten";
+                skipSepaInfoIfIbansKnown(passport);
+            }
             case STATUS_MSG_CREATE -> {
                 currentMessage = o != null && o.length > 0 ? String.valueOf(o[0]) : null;
                 dropStaleChallenge(passport);
@@ -195,9 +208,67 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
      */
     private void traceTanRequest(String kind) {
         tanRequests++;
-        log.info("TAN-Abfrage {} dieser Sitzung ({}): Dialog {}, Nachricht {}, Aufträge {}.", tanRequests, kind,
+        log.info("TAN-Abfrage {} dieser Sitzung ({}): Dialog {}, Nachricht {}, Aufträge {}{}.", tanRequests, kind,
                 dialogs, currentMessage == null ? "?" : currentMessage,
-                currentTasks.isEmpty() ? "keine (Dialogaufbau)" : String.join(", ", currentTasks));
+                currentTasks.isEmpty() ? "keine (Dialogaufbau)" : String.join(", ", currentTasks),
+                initPhase == null ? "" : ", Vorbereitung " + initPhase);
+    }
+
+    /**
+     * Neuer Passport: hbci4j holt nach der System-ID in eigenen Dialogen noch TAN-Medien und SEPA-Infos
+     * ({@code HBCIUser.sync}); Banken wie die Commerzbank verlangen bei jedem Dialogaufbau eine TAN. Die SEPA-Infos
+     * (HKSPA) liefern IBAN und BIC je Konto. Stehen die IBANs schon in den UPD (HIUPD ab Version 6), die mit der
+     * System-ID kamen, ist der Dialog überflüssig: hbci4j überspringt ihn, wenn der Merker
+     * {@link HBCIUser#UPD_KEY_FETCH_SEPAINFO} gesetzt ist, die BIC ergänzt {@code FinTsBankConnector.completeBic}.
+     * Fehlen IBANs, läuft er wie bisher.
+     *
+     * <p>Beobachtet (Commerzbank photoTAN, Windows, 26.12.2026): erster Abruf eines neuen Zugangs mit drei
+     * photoTANs, zwei davon im Dialog 0 (vor dem Abruf). UNGEPRÜFT: dass die zweite der SEPA-Info-Dialog war
+     * (HKTAB für die TAN-Medien darf nach FinTS ohne starke Authentifizierung laufen) und die UPD der Commerzbank die
+     * IBAN enthalten.
+     */
+    static void skipSepaInfoIfIbansKnown(HBCIPassport passport) {
+        Properties upd = passport == null ? null : passport.getUPD();
+        if (upd == null || upd.containsKey(HBCIUser.UPD_KEY_FETCH_SEPAINFO)) {
+            return;
+        }
+        if (ibansKnown(passport.getAccounts())) {
+            upd.setProperty(HBCIUser.UPD_KEY_FETCH_SEPAINFO, "BankDesk: IBAN aus UPD");
+            passport.saveChanges();
+            log.info("SEPA-Infos übersprungen: IBANs stehen schon in den Benutzerdaten der Bank.");
+        } else {
+            log.info("SEPA-Infos werden abgerufen: IBANs fehlen in den Benutzerdaten der Bank.");
+        }
+    }
+
+    /**
+     * Haben alle Zahlungsverkehrskonten (Kontoart 1–29: Kontokorrent, Spar-, Festgeld; ohne Angabe ebenso) eine
+     * gültige IBAN, und gibt es mindestens eins? Depots, Kreditkarten usw. haben keine und brauchen sie nicht.
+     */
+    static boolean ibansKnown(Konto[] accounts) {
+        boolean any = false;
+        for (Konto konto : accounts == null ? new Konto[0] : accounts) {
+            if (!paymentAccount(konto)) {
+                continue;
+            }
+            if (konto.iban == null || konto.iban.isBlank() || !konto.checkIBAN()) {
+                return false;
+            }
+            any = true;
+        }
+        return any;
+    }
+
+    private static boolean paymentAccount(Konto konto) {
+        if (konto.acctype == null || konto.acctype.isBlank()) {
+            return true;
+        }
+        try {
+            int type = Integer.parseInt(konto.acctype.trim());
+            return type >= 1 && type <= 29;
+        } catch (NumberFormatException e) {
+            return true;
+        }
     }
 
     /**
