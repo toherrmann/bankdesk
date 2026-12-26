@@ -2,6 +2,8 @@
 
 **Online-Banking für den Desktop – alle Konten, Umsätze und Aufträge in einem Fenster, deine Daten auf deinem Rechner.**
 
+**Projektseite:** [toherrmann.github.io/bankdesk](https://toherrmann.github.io/bankdesk/) · **Download:** [Releases](https://github.com/toherrmann/bankdesk/releases)
+
 Wer unter Linux Online-Banking am Desktop machen will, findet kaum ein Programm, das es mit Windows-Klassikern wie
 StarMoney aufnehmen kann: Meist bleibt nur der Browser – für jede Bank ein eigenes Portal, eigene Logins, eigene
 Exporte. BankDesk will diese Lücke schließen: eine moderne, übersichtliche Anwendung, die alle Bankverbindungen
