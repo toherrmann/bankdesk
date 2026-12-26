@@ -350,7 +350,14 @@ val jpackageInstaller by tasks.registering {
                     // fest, damit eine neue Version die alte ersetzt
                     "--win-upgrade-uuid", "6f0f3c55-5a2e-4f3b-9d43-1b6c1c9a7e31")
             }
-            providers.exec { commandLine(args) }.result.get().assertNormalExitValue()
+            val run = providers.exec {
+                commandLine(args)
+                isIgnoreExitValue = true
+            }
+            if (run.result.get().exitValue != 0) {
+                throw GradleException("jpackage --type $type fehlgeschlagen:\n" +
+                    run.standardOutput.asText.get() + run.standardError.asText.get())
+            }
             val built = tmp.listFiles()!!.single { it.name.endsWith(".$type") }
             val target = releaseDir.get().file("BankDesk-$packageVersion-$packagingOs-$packagingArch.$type").asFile
             target.parentFile.mkdirs()
