@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BankDesk – Online-Banking für den Desktop</title>
+<meta name="description" content="BankDesk: freies Online-Banking für Linux, Windows und macOS. Alle Konten, Umsätze, Überweisungen, Depot und Kontoauszüge per FinTS – deine Daten bleiben auf deinem Rechner.">
+<meta property="og:title" content="BankDesk – Online-Banking für den Desktop">
+<meta property="og:description" content="Alle Konten, Umsätze und Aufträge in einem Fenster – per FinTS direkt mit deiner Bank, Open Source, für Linux, Windows und macOS.">
+<meta property="og:image" content="https://toherrmann.github.io/bankdesk/demo/02-kontenrundruf.gif">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<style>
+  /* Farben wie in der App (src/main/resources/css/bankdesk.css) */
+  :root {
+    --blue: #2087AB;
+    --blue-dark: #186A87;
+    --blue-deep: #0F4A5F;
+    --orange: #EE751C;
+    --orange-dark: #C95D0F;
+    --sand: #E1D9D1;
+    --sand-light: #EDE7E1;
+    --paper: #F7F4F0;
+    --line: #CFC6BD;
+    --text: #1B2430;
+    --muted: #4F5966;
+    --radius: 12px;
+    --shadow: 0 18px 50px rgba(15, 40, 55, .22);
+    --max: 1180px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body {
+    margin: 0;
+    font-family: "Inter", "Segoe UI", "Noto Sans", "DejaVu Sans", system-ui, -apple-system, sans-serif;
+    font-size: 17px;
+    line-height: 1.6;
+    color: var(--text);
+    background: var(--paper);
+  }
+  a { color: var(--blue-dark); }
+  img { max-width: 100%; display: block; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+  .skip { position: absolute; left: -999px; }
+  .skip:focus { left: 16px; top: 16px; background: #fff; padding: 8px 12px; z-index: 10; }
+
+  /* ---------- Kopf ---------- */
+  header.top {
+    position: sticky; top: 0; z-index: 5;
+    background: rgba(24, 106, 135, .96);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid rgba(255,255,255,.12);
+  }
+  header.top .wrap { display: flex; align-items: center; gap: 24px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 700; font-size: 20px; }
+  .brand img { width: 34px; height: 34px; }
+  nav.links { margin-left: auto; display: flex; gap: 22px; align-items: center; }
+  nav.links a { color: #fff; text-decoration: none; font-size: 15px; opacity: .9; }
+  nav.links a:hover { opacity: 1; text-decoration: underline; }
+  nav.links a.gh { border: 1px solid rgba(255,255,255,.5); border-radius: 8px; padding: 5px 12px; }
+  @media (max-width: 760px) { nav.links a:not(.gh):not(.dl) { display: none; } }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    background: radial-gradient(1200px 500px at 80% -10%, rgba(255,255,255,.14), transparent 60%),
+                linear-gradient(160deg, var(--blue) 0%, var(--blue-dark) 55%, var(--blue-deep) 100%);
+    color: #fff;
+    padding: 72px 0 0;
+    overflow: hidden;
+  }
+  .hero h1 { font-size: clamp(34px, 5vw, 58px); line-height: 1.1; margin: 0 0 18px; letter-spacing: -.5px; }
+  .hero p.lead { font-size: clamp(18px, 2vw, 22px); max-width: 760px; margin: 0 0 32px; opacity: .95; }
+  .hero .center { text-align: center; display: flex; flex-direction: column; align-items: center; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 13px 22px; border-radius: 10px; font-weight: 600; font-size: 16px;
+    text-decoration: none; border: 2px solid transparent; cursor: pointer;
+    transition: transform .12s ease, background .12s ease;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn svg { width: 20px; height: 20px; flex: none; }
+  .btn.primary { background: var(--orange); color: #fff; box-shadow: 0 8px 22px rgba(238,117,28,.35); }
+  .btn.primary:hover { background: var(--orange-dark); }
+  .btn.ghost { background: rgba(255,255,255,.1); color: #fff; border-color: rgba(255,255,255,.45); }
+  .btn.ghost:hover { background: rgba(255,255,255,.2); }
+  .hero .meta { margin-top: 16px; font-size: 14px; opacity: .85; }
+  .shot {
+    margin: 56px auto 0; max-width: 1060px;
+    border-radius: var(--radius) var(--radius) 0 0;
+    box-shadow: var(--shadow);
+    background: #fff;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.3); border-bottom: 0;
+  }
+  .shot .bar { height: 30px; background: #E9E4DE; display: flex; align-items: center; gap: 7px; padding: 0 12px; }
+  .shot .bar i { width: 11px; height: 11px; border-radius: 50%; background: #CFC6BD; }
+  .shot img { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+
+  /* ---------- Abschnitte ---------- */
+  section { padding: 88px 0; }
+  section.sand { background: var(--sand-light); }
+  h2 { font-size: clamp(28px, 3.4vw, 40px); line-height: 1.2; margin: 0 0 14px; letter-spacing: -.3px; }
+  .kicker { color: var(--orange-dark); font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px; font-size: 13px; margin: 0 0 8px; }
+  .intro { max-width: 720px; color: var(--muted); margin: 0 0 44px; font-size: 18px; }
+  .center-text { text-align: center; }
+  .center-text .intro { margin-left: auto; margin-right: auto; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }
+  .cards.four { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); margin-top: 36px; }
+  .tested { margin-top: 44px; }
+  .feature.after-steps { margin-top: 56px; }
+  .card {
+    background: #fff; border-radius: var(--radius); padding: 26px;
+    border: 1px solid var(--line); box-shadow: 0 2px 0 rgba(0,0,0,.03);
+  }
+  .card .ico {
+    width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center;
+    background: rgba(32,135,171,.12); color: var(--blue-dark); margin-bottom: 14px;
+  }
+  .card .ico svg { width: 24px; height: 24px; }
+  .card h3 { margin: 0 0 6px; font-size: 19px; }
+  .card p { margin: 0; color: var(--muted); font-size: 16px; }
+
+  .feature { display: grid; grid-template-columns: 5fr 7fr; gap: 56px; align-items: center; margin: 0 0 96px; }
+  .feature:last-child { margin-bottom: 0; }
+  .feature.flip { grid-template-columns: 7fr 5fr; }
+  .feature.flip .text { order: 2; }
+  .feature h3 { font-size: 26px; margin: 0 0 12px; line-height: 1.25; }
+  .feature p { color: var(--muted); margin: 0 0 12px; }
+  .feature ul { color: var(--muted); padding-left: 20px; margin: 0; }
+  .feature figure { margin: 0; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); background: #fff; }
+  .feature figure img { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  @media (max-width: 900px) {
+    .feature, .feature.flip { grid-template-columns: 1fr; gap: 24px; }
+    .feature.flip .text { order: 0; }
+  }
+
+  .banks { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 8px; }
+  .banks span { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 8px 18px; font-weight: 600; color: var(--blue-dark); }
+
+  .steps { counter-reset: step; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 22px; margin-top: 8px; }
+  .steps div { background: #fff; border-radius: var(--radius); border: 1px solid var(--line); padding: 22px 22px 22px 70px; position: relative; }
+  .steps div::before {
+    counter-increment: step; content: counter(step);
+    position: absolute; left: 20px; top: 20px; width: 34px; height: 34px; border-radius: 50%;
+    background: var(--orange); color: #fff; font-weight: 700; display: grid; place-items: center;
+  }
+  .steps h4 { margin: 0 0 4px; font-size: 17px; }
+  .steps p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  /* ---------- Download ---------- */
+  .downloads { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px; }
+  .os {
+    background: #fff; border: 2px solid var(--line); border-radius: var(--radius); padding: 26px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .os.current { border-color: var(--orange); box-shadow: 0 10px 30px rgba(238,117,28,.18); }
+  .os header { display: flex; align-items: center; gap: 12px; }
+  .os header svg { width: 34px; height: 34px; color: var(--blue-dark); }
+  .os h3 { margin: 0; font-size: 22px; }
+  .os .arch { color: var(--muted); font-size: 14px; }
+  .os .files { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 4px; }
+  .os .files .btn { justify-content: center; }
+  .os .files .btn.secondary { background: var(--sand-light); color: var(--text); border-color: var(--line); font-weight: 500; }
+  .os .note { font-size: 14px; color: var(--muted); margin: 0; }
+  .os code, .notes code { background: var(--sand-light); padding: 1px 5px; border-radius: 4px; font-size: 13px; overflow-wrap: anywhere; }
+  .release-info { text-align: center; color: var(--muted); margin: 0 0 30px; }
+  .notes { margin-top: 34px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; font-size: 15px; color: var(--muted); }
+  .notes h4 { color: var(--text); margin: 0 0 6px; font-size: 16px; }
+  .notes p { margin: 0; }
+
+  .status { background: #FFF4CE; border: 1px solid #E8D48A; color: #5C4400; border-radius: var(--radius); padding: 18px 22px; margin-top: 36px; font-size: 15px; }
+
+  /* ---------- Open Source ---------- */
+  .oss { background: linear-gradient(160deg, var(--blue-dark), var(--blue-deep)); color: #fff; }
+  .oss .intro { color: rgba(255,255,255,.85); }
+  .oss .kicker { color: #FFC08F; }
+
+  footer { background: #12303D; color: rgba(255,255,255,.75); padding: 44px 0; font-size: 14px; }
+  footer .cols { display: flex; flex-wrap: wrap; gap: 28px; justify-content: space-between; }
+  footer a, footer .name { color: #fff; }
+  footer p { margin: 0 0 8px; max-width: 640px; }
+</style>
+</head>
+<body>
+<a class="skip" href="#inhalt">Zum Inhalt</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="assets/bankdesk.png" alt="" width="34" height="34">BankDesk</a>
+    <nav class="links" aria-label="Hauptnavigation">
+      <a href="#funktionen">Funktionen</a>
+      <a href="#sicherheit">Sicherheit</a>
+      <a href="#buchhaltung">Buchhaltung</a>
+      <a class="dl" href="#download">Download</a>
+      <a class="gh" href="https://github.com/toherrmann/bankdesk">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="inhalt">
+<section class="hero" aria-labelledby="titel">
+  <div class="wrap center">
+    <h1 id="titel">Online-Banking für den Desktop</h1>
+    <p class="lead">Alle Konten, Umsätze und Aufträge in einem Fenster – per FinTS direkt mit deiner Bank.
+      Frei, quelloffen und für Linux, Windows und macOS. Deine Daten bleiben auf deinem Rechner.</p>
+    <div class="cta">
+      <a class="btn primary" id="hero-download" href="#download">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
+        <span>Kostenlos herunterladen</span>
+      </a>
+      <a class="btn ghost" href="https://github.com/toherrmann/bankdesk">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+        <span>Quellcode auf GitHub</span>
+      </a>
+    </div>
+    <p class="meta" id="hero-meta">Open Source unter MIT-Lizenz · kein Konto, kein Abo, keine Cloud</p>
+    <div class="shot">
+      <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
+      <img src="demo/02-kontenrundruf.gif" width="1920" height="1080"
+           alt="BankDesk ruft alle Bank-Zugänge nacheinander ab und zeigt je Konto Saldo und neue Umsätze">
+    </div>
+  </div>
+</section>
+
+<section id="warum" aria-labelledby="warum-titel">
+  <div class="wrap">
+    <div class="center-text">
+      <p class="kicker">Warum BankDesk?</p>
+      <h2 id="warum-titel">Wie die großen Banking-Programme – nur offen</h2>
+      <p class="intro">Statt für jede Bank ein eigenes Portal, eigene Logins und eigene Exporte: eine übersichtliche
+        Anwendung, die alle Bankverbindungen zusammenführt und direkt mit der Bank spricht – ohne Dienst dazwischen.</p>
+    </div>
+    <div class="cards">
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg></div>
+        <h3>Alle Banken auf einen Blick</h3>
+        <p>Girokonten, Kreditkarten und Depots verschiedener Banken in einer Anwendung, mit Summe aller Salden.</p>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg></div>
+        <h3>Ein Klick für alles</h3>
+        <p>Der Kontenrundruf holt Salden und Umsätze aller Zugänge und fasst das Ergebnis je Konto zusammen.</p>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+        <h3>Deine Daten bleiben bei dir</h3>
+        <p>Alles liegt in einer lokalen Datenbank auf deinem Rechner. Kein Konto bei einem Anbieter, kein Abo, kein Tracking.</p>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h13M13 3l4 4-4 4M20 17H7M11 13l-4 4 4 4"/></svg></div>
+        <h3>Mehr als Kontostand</h3>
+        <p>Überweisungen und Echtzeitüberweisungen, Daueraufträge, elektronische Kontoauszüge und Depot.</p>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg></div>
+        <h3>Buchhaltung inklusive</h3>
+        <p>Umsätze per Regel Sachkonten zuordnen und als DATEV-Buchungsstapel an den Steuerberater geben.</p>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
+        <h3>Mit echten Banken erprobt</h3>
+        <p>Konten, Umsätze, Depot und Kontoauszüge laufen mit echten Banken, Freigabe per pushTAN, photoTAN und BestSign.</p>
+      </article>
+    </div>
+    <div class="center-text tested">
+      <p class="kicker">Erprobt mit</p>
+      <div class="banks"><span>DKB</span><span>Deutsche Bank</span><span>Commerzbank</span><span>flatex</span><span>PayPal (PSD2)</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="sand" id="funktionen" aria-labelledby="funktionen-titel">
+  <div class="wrap">
+    <div class="center-text">
+      <p class="kicker">Funktionen</p>
+      <h2 id="funktionen-titel">Alles, was du für dein Geld brauchst</h2>
+      <p class="intro">Die Animationen zeigen BankDesk mit der eingebauten Test-Bank und erfundenen Daten – genau so kannst
+        du es ohne Bankverbindung ausprobieren.</p>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Bank-Zugang in einer Minute</h3>
+        <p>BLZ eingeben – Bankname und FinTS-Adresse schlägt BankDesk selbst vor. Die PIN merkt sich auf Wunsch der
+          Schlüsselbund deines Systems, nicht BankDesk.</p>
+        <p>Banken ohne FinTS, etwa PayPal, ruft BankDesk über PSD2 ab.</p>
+      </div>
+      <figure><img src="demo/01-bank-zugang-anlegen.gif" width="1920" height="1080" loading="lazy" alt="Einen Bank-Zugang anlegen: BLZ eingeben, Name und Adresse werden vorgeschlagen"></figure>
+    </div>
+
+    <div class="feature flip">
+      <div class="text">
+        <h3>Umsätze finden statt suchen</h3>
+        <p>Suche nach Gegenpartei oder Verwendungszweck, Filter nach Zeitraum, Betrag und Richtung, Summen für Eingänge
+          und Ausgänge.</p>
+        <ul>
+          <li>Verwendungszweck lesbar, ohne SEPA-Kürzel wie <code>SVWZ+</code></li>
+          <li>Vorgemerkte Umsätze gleich mit angezeigt</li>
+          <li>Laufender Saldo nach jeder Buchung</li>
+          <li>Ältere Umsätze per CSV-Import nachholen</li>
+        </ul>
+      </div>
+      <figure><img src="demo/03-umsaetze.gif" width="1920" height="1080" loading="lazy" alt="Umsätze durchsuchen und filtern, mit Summenzeile"></figure>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Überweisen – auch in Echtzeit</h3>
+        <p>Die IBAN wird schon beim Tippen geprüft. Vor dem Absenden zeigt eine Bestätigungsansicht alle Daten, dann
+          folgen Empfängerprüfung und TAN. Auf Wunsch als Echtzeitüberweisung, die in Sekunden ankommt, oder als
+          Terminüberweisung.</p>
+      </div>
+      <figure><img src="demo/04-echtzeitueberweisung.gif" width="1920" height="1080" loading="lazy" alt="Eine Echtzeitüberweisung mit Bestätigungsansicht und TAN"></figure>
+    </div>
+
+    <div class="feature flip">
+      <div class="text">
+        <h3>Daueraufträge verwalten</h3>
+        <p>Bestehende Daueraufträge abrufen, neue anlegen, ändern oder löschen – mit Turnus wie „monatlich am 1.“ oder
+          „vierteljährlich am Monatsletzten“. Vorgemerkte Terminüberweisungen stehen gleich darunter.</p>
+      </div>
+      <figure><img src="demo/06-dauerauftraege.gif" width="1920" height="1080" loading="lazy" alt="Daueraufträge anzeigen und einen neuen anlegen"></figure>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Depot im Blick</h3>
+        <p>Bestand mit Kurswerten und die Wertpapierumsätze, mit Historie je Stichtag.</p>
+      </div>
+      <figure><img src="demo/05-depot.gif" width="1920" height="1080" loading="lazy" alt="Depotbestand mit Kurswerten und Wertpapierumsätzen"></figure>
+    </div>
+
+    <div class="feature flip">
+      <div class="text">
+        <h3>Kontoauszüge automatisch archiviert</h3>
+        <p>Elektronische Kontoauszüge als PDF abrufen und geordnet nach Konto und Jahr ablegen – nichts doppelt, nichts
+          überschrieben. Ein Doppelklick öffnet den Auszug.</p>
+      </div>
+      <figure><img src="demo/07-kontoauszuege.gif" width="1920" height="1080" loading="lazy" alt="Kontoauszüge als PDF abrufen und öffnen"></figure>
+    </div>
+  </div>
+</section>
+
+<section id="buchhaltung" aria-labelledby="buchhaltung-titel">
+  <div class="wrap">
+    <div class="center-text">
+      <p class="kicker">Buchhaltung</p>
+      <h2 id="buchhaltung-titel">Vom Umsatz zum DATEV-Export</h2>
+      <p class="intro">Für Selbstständige, Vereine und alle, die ihre Finanzen sauber verbuchen wollen.</p>
+    </div>
+    <div class="steps">
+      <div><h4>Kontenplan importieren</h4><p>SKR03 oder SKR04 als CSV-Datei – oder ein eigener Plan.</p></div>
+      <div><h4>Regeln anlegen</h4><p>„Gegenpartei enthält Café, Ausgang → 4650 Bewirtung“. Neue Umsätze bekommen ihr Sachkonto beim Abruf.</p></div>
+      <div><h4>DATEV-Export</h4><p>Die verbuchten Umsätze eines Kontos als DATEV-Buchungsstapel für den Steuerberater.</p></div>
+    </div>
+    <div class="feature after-steps">
+      <div class="text">
+        <h3>Regeln erledigen die Arbeit</h3>
+        <p>Mehrere Bedingungen je Regel, für alle Konten oder nur eines. Regeln setzen das Sachkonto und machen auf Wunsch
+          auch den Verwendungszweck lesbar – per Text oder regulärem Ausdruck.</p>
+      </div>
+      <figure><img src="demo/09-regeln.gif" width="1920" height="1080" loading="lazy" alt="Eine Regel anlegen und auf vorhandene Umsätze anwenden"></figure>
+    </div>
+    <div class="feature flip">
+      <div class="text">
+        <h3>Ein Klick zum Steuerberater</h3>
+        <p>Beraternummer, Mandantennummer und Zeitraum – BankDesk prüft vor dem Export, ob jeder Umsatz ein Sachkonto hat,
+          und schreibt den Buchungsstapel im DATEV-Format.</p>
+      </div>
+      <figure><img src="demo/10-datev-export.gif" width="1920" height="1080" loading="lazy" alt="DATEV-Export der Umsätze eines Kontos"></figure>
+    </div>
+  </div>
+</section>
+
+<section class="sand" id="sicherheit" aria-labelledby="sicherheit-titel">
+  <div class="wrap">
+    <div class="center-text">
+      <p class="kicker">Sicherheit</p>
+      <h2 id="sicherheit-titel">Deine Bank, dein Rechner, deine Entscheidung</h2>
+    </div>
+    <div class="cards four">
+      <article class="card">
+        <h3>Direkt zur Bank</h3>
+        <p>BankDesk spricht per FinTS direkt mit deiner Bank. Kein Server eines Dritten sieht deine Daten.</p>
+      </article>
+      <article class="card">
+        <h3>PIN im Schlüsselbund</h3>
+        <p>Die PIN liegt nur im Schlüsselbund des Systems – Windows, macOS oder Linux –, nie in der Datenbank. TANs werden
+          nie gespeichert, PIN und TAN nie protokolliert.</p>
+      </article>
+      <article class="card">
+        <h3>Nichts geht ohne dich</h3>
+        <p>Jede Überweisung zeigt vorher alle Daten und braucht deine TAN. Weicht der Name des Empfängers ab, entscheidest du.</p>
+      </article>
+      <article class="card">
+        <h3>Ehrlich gesagt</h3>
+        <p>Die lokale Datenbank ist durch ein Masterpasswort geschützt, die Datei selbst aber (noch) nicht verschlüsselt.
+          Schütze deinen Rechner, etwa mit einer verschlüsselten Festplatte.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="download" aria-labelledby="download-titel">
+  <div class="wrap">
+    <div class="center-text">
+      <p class="kicker">Download</p>
+      <h2 id="download-titel">BankDesk installieren</h2>
+      <p class="intro">Die Pakete bringen ihre eigene Java-Laufzeit mit – du musst nichts weiter installieren.</p>
+    </div>
+    <p class="release-info" id="release-info">Alle Versionen findest du unter
+      <a href="https://github.com/toherrmann/bankdesk/releases">Releases auf GitHub</a>.</p>
+
+    <div class="downloads">
+      <article class="os" data-os="windows">
+        <header>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>
+          <div><h3>Windows</h3><div class="arch">Windows 10 und 11, 64 Bit</div></div>
+        </header>
+        <div class="files">
+          <a class="btn primary" data-asset="windows-x64.msi" href="https://github.com/toherrmann/bankdesk/releases">Installer (.msi)</a>
+          <a class="btn secondary" data-asset="windows-x64-portable.zip" href="https://github.com/toherrmann/bankdesk/releases">Portabel (.zip)</a>
+        </div>
+        <p class="note">Installiert ohne Administratorrechte. Noch nicht signiert: Bei „Der Computer wurde durch Windows
+          geschützt“ auf „Weitere Informationen“ und „Trotzdem ausführen“.</p>
+      </article>
+
+      <article class="os" data-os="macos">
+        <header>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9a4.8 4.8 0 0 0-3.8-2c-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9a5 5 0 0 0-4.2 2.6c-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.4.8 2.2-1.3 3.1-2.5a10.6 10.6 0 0 0 1.4-2.9 4.4 4.4 0 0 1-2.6-4.1ZM13.9 5.1A4.4 4.4 0 0 0 15 1.9a4.5 4.5 0 0 0-2.9 1.5 4.2 4.2 0 0 0-1 3.1 3.7 3.7 0 0 0 2.8-1.4Z"/></svg>
+          <div><h3>macOS</h3><div class="arch">Apple Silicon (M1 und neuer)</div></div>
+        </header>
+        <div class="files">
+          <a class="btn primary" data-asset="macos-arm64.dmg" href="https://github.com/toherrmann/bankdesk/releases">Disk-Image (.dmg)</a>
+          <a class="btn secondary" data-asset="macos-arm64-portable.zip" href="https://github.com/toherrmann/bankdesk/releases">Portabel (.zip)</a>
+        </div>
+        <p class="note">Noch nicht signiert: nach dem Kopieren nach „Programme“ einmal per Rechtsklick → „Öffnen“ starten
+          oder <code>xattr -dr com.apple.quarantine /Applications/BankDesk.app</code>.</p>
+      </article>
+
+      <article class="os" data-os="linux">
+        <header>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c-2.2 0-3.3 1.9-3.3 4.4 0 1.6-.6 2.9-1.6 4.4-1.3 1.9-2.6 4.2-2.1 6.4.3 1.4 1.6 2.3 3 2.3h8c1.4 0 2.7-.9 3-2.3.5-2.2-.8-4.5-2.1-6.4-1-1.5-1.6-2.8-1.6-4.4 0-2.5-1.1-4.4-3.3-4.4Z"/><path d="M10.5 7h.01M13.5 7h.01M10.8 9.2c.7.6 1.7.6 2.4 0"/></svg>
+          <div><h3>Linux</h3><div class="arch">64 Bit (x86_64)</div></div>
+        </header>
+        <div class="files">
+          <a class="btn primary" data-asset="linux-x64.deb" href="https://github.com/toherrmann/bankdesk/releases">Debian, Ubuntu (.deb)</a>
+          <a class="btn secondary" data-asset="linux-x64.rpm" href="https://github.com/toherrmann/bankdesk/releases">Fedora, openSUSE (.rpm)</a>
+          <a class="btn secondary" data-asset="linux-x64-portable.tar.gz" href="https://github.com/toherrmann/bankdesk/releases">Portabel (.tar.gz)</a>
+        </div>
+        <p class="note">Installation mit <code>sudo apt install ./BankDesk-…deb</code> bzw. <code>sudo dnf install ./BankDesk-…rpm</code>.
+          Zum Speichern der PIN braucht es GNOME Keyring oder KWallet.</p>
+      </article>
+    </div>
+
+    <div class="notes">
+      <div>
+        <h4>Erst ausprobieren</h4>
+        <p>Neben „BankDesk“ gibt es den Starter „BankDesk Testbank“: eine eingebaute Test-Bank mit erfundenen Daten und
+          eigener Datenbank.</p>
+      </div>
+      <div>
+        <h4>Echtheit prüfen</h4>
+        <p>Jedes Paket hat einen Herkunftsnachweis von GitHub:
+          <code>gh attestation verify &lt;Datei&gt; --repo toherrmann/bankdesk</code>. Prüfsummen stehen in
+          <code>SHA256SUMS.txt</code>.</p>
+      </div>
+      <div>
+        <h4>Aus dem Quellcode</h4>
+        <p>Mit JDK 27: <code>./gradlew bootRun</code> startet mit der Test-Bank. Details im
+          <a href="https://github.com/toherrmann/bankdesk#readme">README</a>.</p>
+      </div>
+    </div>
+
+    <div class="status">
+      <strong>Stand:</strong> BankDesk ist jung und wird aktiv entwickelt. Konten, Salden, Umsätze, Depot, Kreditkarten,
+      Kontoauszüge und die TAN-Freigabe sind mit echten Banken geprüft. Überweisungen und Daueraufträge sind umgesetzt,
+      aber noch nicht mit echten Banken erprobt – bitte zuerst mit kleinen Beträgen testen.
+    </div>
+  </div>
+</section>
+
+<section class="oss" aria-labelledby="oss-titel">
+  <div class="wrap center-text">
+    <p class="kicker">Open Source</p>
+    <h2 id="oss-titel">Frei, offen und zum Mitmachen</h2>
+    <p class="intro">BankDesk steht unter der MIT-Lizenz und baut auf hbci4j, JavaFX und Spring Boot. Fehler gefunden oder
+      eine Idee? Melde dich auf GitHub.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/toherrmann/bankdesk/issues">Fehler melden oder Idee teilen</a>
+      <a class="btn ghost" href="https://github.com/toherrmann/bankdesk">Quellcode ansehen</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap cols">
+    <div>
+      <p><strong class="name">BankDesk</strong> – ein privates Open-Source-Projekt ohne Gewähr
+        (<a href="https://github.com/toherrmann/bankdesk/blob/master/LICENSE">MIT-Lizenz</a>). Prüfe Aufträge vor der
+        Freigabe mit der TAN selbst.</p>
+      <p>BankDesk steht in keiner Verbindung zu den genannten Banken, zu DATEV, PayPal oder Enable Banking; genannte Namen
+        sind Marken ihrer Inhaber. Das Logo nutzt das Icon „landmark“ von
+        <a href="https://fontawesome.com">Font Awesome</a> (CC BY 4.0).</p>
+      <p>Diese Seite setzt keine Cookies und nutzt kein Tracking. Beim Laden fragt sie die öffentliche GitHub-Schnittstelle
+        nach der neuesten Version.</p>
+    </div>
+    <div>
+      <p><a href="https://github.com/toherrmann/bankdesk">GitHub</a></p>
+      <p><a href="https://github.com/toherrmann/bankdesk/releases">Releases</a></p>
+      <p><a href="https://github.com/toherrmann/bankdesk/blob/master/SECURITY.md">Sicherheitslücke melden</a></p>
+      <p><a href="https://github.com/toherrmann/bankdesk/blob/master/THIRD-PARTY-NOTICES.md">Lizenzen</a></p>
+    </div>
+  </div>
+</footer>
+
+<script>
+// Neuestes Release über die GitHub-API: Buttons direkt auf die Dateien verlinken und das eigene System hervorheben.
+// Ohne Release, ohne Netz oder ohne JavaScript bleiben die Links auf der Release-Seite.
+(function () {
+  var REPO = 'toherrmann/bankdesk';
+  var ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';
+  var os = /win/i.test(ua) ? 'windows' : /mac|iphone|ipad/i.test(ua) ? 'macos' : /linux|x11|cros/i.test(ua) ? 'linux' : null;
+  var names = { windows: 'Windows', macos: 'macOS', linux: 'Linux' };
+
+  if (os) {
+    var card = document.querySelector('.os[data-os="' + os + '"]');
+    if (card) {
+      card.classList.add('current');
+      card.parentNode.insertBefore(card, card.parentNode.firstChild);
+    }
+  }
+
+  function size(bytes) { return Math.round(bytes / 1048576) + ' MB'; }
+
+  fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(function (response) { if (!response.ok) { throw new Error(response.status); } return response.json(); })
+    .then(function (release) {
+      var assets = release.assets || [];
+      document.querySelectorAll('[data-asset]').forEach(function (link) {
+        var suffix = link.getAttribute('data-asset');
+        var asset = assets.filter(function (a) { return a.name.slice(-suffix.length - 1) === '-' + suffix; })[0];
+        if (asset) {
+          link.href = asset.browser_download_url;
+          link.title = asset.name + ' (' + size(asset.size) + ')';
+        }
+      });
+      var version = (release.tag_name || '').replace(/^v/, '');
+      var date = release.published_at ? new Date(release.published_at).toLocaleDateString('de-DE') : '';
+      var info = document.getElementById('release-info');
+      info.textContent = '';
+      info.append('Aktuelle Version ' + version + (date ? ' vom ' + date : '') + ' · ');
+      var notes = document.createElement('a');
+      notes.href = release.html_url;
+      notes.textContent = 'Was ist neu?';
+      info.append(notes);
+      info.append(' · ');
+      var all = document.createElement('a');
+      all.href = 'https://github.com/toherrmann/bankdesk/releases';
+      all.textContent = 'alle Versionen';
+      info.append(all);
+
+      var hero = document.getElementById('hero-download');
+      var primary = os && document.querySelector('.os[data-os="' + os + '"] .btn.primary');
+      if (primary && primary.href.indexOf('/releases/download/') > 0) {
+        hero.href = primary.href;
+        hero.querySelector('span').textContent = 'Für ' + names[os] + ' herunterladen';
+      }
+      document.getElementById('hero-meta').textContent =
+        'Version ' + version + ' · Open Source unter MIT-Lizenz · kein Konto, kein Abo, keine Cloud';
+    })
+    .catch(function () { /* Links bleiben auf der Release-Seite */ });
+})();
+</script>
+</body>
+</html>
