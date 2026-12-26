@@ -1,17 +1,21 @@
 spring:
   application:
     name: bankdesk
-  # Lokale Einstellungen (z. B. die FinTS-Produktregistrierung), steht in .gitignore
+  # Release-Angaben aus dem Build (Version, ggf. FinTS-Produktregistrierung), danach lokale Einstellungen im
+  # Datenordner (steht in .gitignore); spätere Importe gehen vor, die lokale Datei gewinnt also.
   config:
-    import: optional:file:./application-local.properties
+    import:
+      - optional:classpath:bankdesk-release.properties
+      - optional:file:${bankdesk.home:.}/application-local.properties
   main:
     web-application-type: none
     headless: false
 
-# H2 als Datei-Datenbank im Ordner ./data (lokal, nicht im Repository). Der Name hängt vom Modus ab:
+# H2 als Datei-Datenbank im Ordner data des Datenordners (bankdesk.home, AppHome; in der Entwicklung der
+# Projektordner, lokal, nicht im Repository). Der Name hängt vom Modus ab:
 # bankdesk-test mit der Mock-Bank, bankdesk mit Profil "fints" (bankdesk.db.name, DatabaseMode).
   datasource:
-    url: jdbc:h2:file:./data/${bankdesk.db.name};AUTO_SERVER=FALSE
+    url: jdbc:h2:file:${bankdesk.home:.}/data/${bankdesk.db.name};AUTO_SERVER=FALSE
     username: bankdesk
     # Aus BANKDESK_DB_PASSWORD; fehlt die Variable, fragt der Masterpasswort-Dialog beim Start (FxApplication)
     password: ${BANKDESK_DB_PASSWORD:}
@@ -27,15 +31,15 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
-# Logging über SLF4J/Logback (Spring-Boot-Standard): Konsole und Dateien unter ./log (steht in .gitignore).
+# Logging über SLF4J/Logback (Spring-Boot-Standard): Konsole und Dateien unter log im Datenordner (steht in .gitignore).
 # Tagesweise und ab 10 MB rotiert, ältere Dateien gepackt; nach 30 Tagen bzw. 200 MB wird gelöscht.
 # PIN und TAN werden nie geloggt; hbci4j gibt nur Fehler und Warnungen weiter (BankDeskHbciCallback).
 logging:
   file:
-    name: log/bankdesk.log
+    name: ${bankdesk.home:.}/log/bankdesk.log
   logback:
     rollingpolicy:
-      file-name-pattern: log/bankdesk-%d{yyyy-MM-dd}.%i.log.gz
+      file-name-pattern: ${bankdesk.home:.}/log/bankdesk-%d{yyyy-MM-dd}.%i.log.gz
       max-file-size: 10MB
       max-history: 30
       total-size-cap: 200MB
@@ -56,7 +60,7 @@ bankdesk:
   statements:
     # Archivordner der Kontoauszüge (PDF), getrennt nach Datenbank: data/bankdesk-kontoauszuege bzw. im Testmodus
     # data/bankdesk-test-kontoauszuege.
-    dir: data/${bankdesk.db.name}-kontoauszuege
+    dir: ${bankdesk.home:.}/data/${bankdesk.db.name}-kontoauszuege
   mock:
     delay-ms: 600
   fints:
@@ -65,7 +69,7 @@ bankdesk:
     # Leer = Test-Registrierung von hbci4j.
     product-id: ${BANKDESK_FINTS_PRODUCT_ID:}
     product-version: "0.1"
-    passport-dir: data/passports
+    passport-dir: ${bankdesk.home:.}/data/passports
     # Diagnose der Kreditkarten-Segmente (HIKKUS/HIKKSS mit Werten, HIKKU/HIKKS nur als Struktur) ins Log.
     # Einschalten mit --bankdesk.fints.segment-probe=true.
     segment-probe: false

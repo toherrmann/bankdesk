@@ -1,5 +1,6 @@
 package de.bankdesk;
 
+import de.bankdesk.ui.AppIcons;
 import de.bankdesk.ui.DialogSizing;
 import de.bankdesk.ui.MainWindowSizing;
 import de.bankdesk.ui.MasterPasswordDialogController;
@@ -68,7 +69,10 @@ public class FxApplication extends Application {
         if (password != null) {
             builder.initializers(MasterPassword.asDatasourcePassword(password));
         }
-        return builder.run(getParameters().getRaw().toArray(new String[0]));
+        ConfigurableApplicationContext started = builder.run(getParameters().getRaw().toArray(new String[0]));
+        log.info("BankDesk {}, Datenordner {}", started.getEnvironment().getProperty("bankdesk.version", "(Entwicklung)"),
+                AppHome.home());
+        return started;
     }
 
     private void showMain(Stage stage) throws IOException {
@@ -79,6 +83,7 @@ public class FxApplication extends Application {
 
         stage.setTitle(DatabaseMode.of(context.getEnvironment()) == DatabaseMode.TEST
                 ? "BankDesk – Testmodus (Mock-Bank)" : "BankDesk");
+        AppIcons.apply(stage);
         stage.setScene(new Scene(root));
         MainWindowSizing.apply(stage);
         stage.show();
@@ -97,6 +102,7 @@ public class FxApplication extends Application {
         Stage dialog = new Stage();
         dialog.initModality(Modality.APPLICATION_MODAL);
         dialog.setTitle(mode == DatabaseMode.TEST ? "BankDesk – Masterpasswort (Testmodus)" : "BankDesk – Masterpasswort");
+        AppIcons.apply(dialog);
         dialog.setResizable(false);
         dialog.setScene(new Scene(root));
         DialogSizing.fitHeightToContent(dialog);
@@ -108,7 +114,7 @@ public class FxApplication extends Application {
             }
         });
 
-        boolean newDatabase = !MasterPassword.databaseExists(MasterPassword.DATA_DIR, mode);
+        boolean newDatabase = !MasterPassword.databaseExists(AppHome.dataDir(), mode);
         // Das char[] gilt nur während des Aufrufs; als String braucht es Hikari ohnehin.
         controller.init(newDatabase,
                 password -> openDatabase(new String(password), controller, dialog, mainStage),

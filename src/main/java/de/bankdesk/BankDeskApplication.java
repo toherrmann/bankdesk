@@ -11,6 +11,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class BankDeskApplication {
 
     public static void main(String[] args) {
+        // Vor allem anderen: Spring und Logback lösen ${bankdesk.home} auf (Datenbank, Logs, Passports).
+        AppHome.initialize();
         Application.launch(FxApplication.class, args);
     }
 }

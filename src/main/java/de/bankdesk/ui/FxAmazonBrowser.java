@@ -363,6 +363,7 @@ public class FxAmazonBrowser implements AmazonBrowser {
         Scene scene = new Scene(root, 1000, 760);
         scene.getStylesheets().add(getClass().getResource("/css/bankdesk.css").toExternalForm());
         stage = new Stage();
+        AppIcons.apply(stage);
         stage.setScene(scene);
         stage.setOnHidden(e -> stage.setOnCloseRequest(null));
     }

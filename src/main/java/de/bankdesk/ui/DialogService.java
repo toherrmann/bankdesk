@@ -385,6 +385,7 @@ public class DialogService {
         stage.initOwner(owner);
         stage.initModality(Modality.WINDOW_MODAL);
         stage.setTitle(title);
+        AppIcons.apply(stage);
         stage.setResizable(false);
         stage.setScene(new Scene(root));
         DialogSizing.fitHeightToContent(stage);
