@@ -66,6 +66,38 @@
                     </Hyperlink>
                 </GridPane>
 
+                <!-- Updates: Prüfung beim Start (abschaltbar), auf Knopfdruck, Installation mit Prüfsumme -->
+                <VBox fx:id="updateBox" spacing="8" styleClass="about-updates">
+                    <HBox spacing="10" alignment="CENTER_LEFT">
+                        <Label text="Updates" styleClass="field-label-strong"/>
+                        <Region HBox.hgrow="ALWAYS"/>
+                        <CheckBox fx:id="checkOnStartBox" text="Beim Start nach Updates suchen" minWidth="-Infinity" onAction="#onCheckOnStart"/>
+                    </HBox>
+                    <HBox spacing="10" alignment="CENTER_LEFT">
+                        <Button fx:id="checkButton" text="Nach Updates suchen" styleClass="secondary" minWidth="-Infinity" onAction="#onCheck">
+                            <graphic><FontIcon iconLiteral="fas-sync-alt"/></graphic>
+                        </Button>
+                        <ProgressIndicator fx:id="checkProgress" prefWidth="20" prefHeight="20" visible="false" managed="false"/>
+                        <Label fx:id="updateStatusLabel" wrapText="true" minHeight="-Infinity" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                    </HBox>
+                    <VBox fx:id="updatePane" spacing="8" visible="false" managed="false">
+                        <TextArea fx:id="notesArea" editable="false" wrapText="true" prefRowCount="5" styleClass="readonly"/>
+                        <HBox spacing="10" alignment="CENTER_LEFT">
+                            <Button fx:id="installButton" text="Update installieren" styleClass="primary" minWidth="-Infinity" onAction="#onInstall">
+                                <graphic><FontIcon iconLiteral="fas-download"/></graphic>
+                            </Button>
+                            <Hyperlink fx:id="releaseLink" text="Release-Seite" onAction="#onReleasePage" styleClass="about-link">
+                                <graphic><FontIcon iconLiteral="fab-github"/></graphic>
+                            </Hyperlink>
+                        </HBox>
+                        <HBox fx:id="downloadBox" spacing="10" alignment="CENTER_LEFT" visible="false" managed="false">
+                            <ProgressBar fx:id="downloadProgress" prefWidth="240" progress="0"/>
+                            <Label fx:id="downloadLabel" styleClass="muted-small"/>
+                            <Button fx:id="cancelDownloadButton" text="Abbrechen" styleClass="secondary" minWidth="-Infinity" onAction="#onCancelDownload"/>
+                        </HBox>
+                    </VBox>
+                </VBox>
+
                 <VBox spacing="3">
                     <Label text="© 2026 Torsten Herrmann · freie Software unter der MIT-Lizenz" wrapText="true" minHeight="-Infinity"/>
                     <Label styleClass="muted-small" wrapText="true" minHeight="-Infinity"

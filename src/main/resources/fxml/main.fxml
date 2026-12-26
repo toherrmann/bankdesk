@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <?import java.net.URL?>
+<?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ProgressIndicator?>
 <?import javafx.scene.control.ToggleButton?>
@@ -68,6 +69,13 @@
             </ToggleButton>
 
             <Region HBox.hgrow="ALWAYS" />
+
+            <!-- erscheint, wenn es eine neuere Version gibt (Feature 34); Klick öffnet „Über BankDesk“ -->
+            <Button fx:id="updateBadge" managed="false" minWidth="-Infinity" onAction="#onUpdateBadge" styleClass="update-badge" visible="false">
+                <graphic>
+                    <FontIcon iconLiteral="fas-arrow-circle-up" />
+                </graphic>
+            </Button>
 
             <!-- trennt die Navigation vom Logo -->
             <Region styleClass="header-divider" />

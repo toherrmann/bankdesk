@@ -44,6 +44,9 @@
 /* Logo und Name öffnen „Über BankDesk“ */
 .app-brand { -fx-cursor: hand; }
 .app-brand:hover .app-title { -fx-underline: true; }
+/* Hinweis auf eine neuere Version (Feature 34), in der schmalsten Stufe nur das Icon */
+.button.update-badge { -fx-background-radius: 14; -fx-padding: 4 12 4 10; -fx-font-size: 12.5px; }
+.app-header.icons .button.update-badge { -fx-content-display: graphic-only; -fx-padding: 4 6 4 6; }
 
 .nav-button {
     -fx-background-color: transparent;
@@ -431,3 +434,4 @@
     -fx-padding: 16;
 }
 .about-heart { -fx-icon-color: -bd-orange; -fx-icon-size: 16; }
+.about-updates { -fx-border-color: -bd-line transparent -bd-line transparent; -fx-padding: 10 0 10 0; }

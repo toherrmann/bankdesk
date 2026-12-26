@@ -378,6 +378,8 @@ val portableZip by tasks.registering(Zip::class) {
     // Gradle 9 setzt in Archiven sonst einheitliche Rechte (644): Starter und Laufzeit wären nicht ausführbar
     useFileSystemPermissions()
     from(imageDir)
+    // Markierung für die Update-Funktion: portabel, kein Installer (InstallDetector)
+    from("src/packaging/portable") { into(if (packagingOs == "macos") "BankDesk.app/Contents/app" else "BankDesk/app") }
     destinationDirectory = releaseDir
     archiveFileName = "BankDesk-$packageVersion-$packagingOs-$packagingArch-portable.zip"
 }
@@ -390,6 +392,8 @@ val portableTar by tasks.registering(Tar::class) {
     // Gradle 9 setzt in Archiven sonst einheitliche Rechte (644): Starter und Laufzeit wären nicht ausführbar
     useFileSystemPermissions()
     from(imageDir)
+    // Markierung für die Update-Funktion: portabel, kein Installer (InstallDetector)
+    from("src/packaging/portable") { into("BankDesk/lib/app") }
     compression = Compression.GZIP
     destinationDirectory = releaseDir
     archiveFileName = "BankDesk-$packageVersion-$packagingOs-$packagingArch-portable.tar.gz"
