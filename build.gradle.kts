@@ -342,8 +342,9 @@ val jpackageInstaller by tasks.registering {
                     "--linux-menu-group", "Office;Finance",
                     "--linux-app-category", if (type == "deb") "misc" else "Applications/Productivity",
                     "--linux-shortcut",
-                    "--linux-deb-maintainer", "29305547+toherrmann@users.noreply.github.com",
-                    "--about-url", "https://github.com/toherrmann/bankdesk")
+                    "--about-url", "https://github.com/toherrmann/bankdesk") +
+                    (if (type == "deb") listOf("--linux-deb-maintainer", "29305547+toherrmann@users.noreply.github.com")
+                    else listOf("--linux-rpm-license-type", "MIT"))
                 "msi" -> args += listOf(
                     "--win-menu", "--win-menu-group", "BankDesk",
                     "--win-shortcut", "--win-dir-chooser", "--win-per-user-install",
