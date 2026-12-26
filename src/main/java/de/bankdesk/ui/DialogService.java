@@ -364,7 +364,8 @@ public class DialogService {
 
     /** Zusatzzeile des Zugangs (Bank, BLZ, Verfahren) vor dem Text der Bank. */
     private static String withDetail(TanTarget target, String message) {
-        return target.detail().isEmpty() ? message : target.detail() + "\n\n" + message;
+        String text = target.detail().isEmpty() ? message : target.detail() + "\n\n" + message;
+        return target.step().isEmpty() ? text : target.step() + "\n\n" + text;
     }
 
     private FXMLLoader loader(String resource) {

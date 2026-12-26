@@ -224,4 +224,32 @@ class BankDeskHbciCallbackTest {
                 .setPersistentData(org.mockito.ArgumentMatchers.eq(AbstractPinTanPassport.KEY_PD_CHALLENGE),
                         org.mockito.ArgumentMatchers.any());
     }
+
+    // ---- Hinweis bei der Einrichtung eines neuen Zugangs (Feature 37) -----------------------
+
+    @org.junit.jupiter.api.Test
+    void hinweisZeigtSchrittDerEinrichtungUndDannDenAuftrag() {
+        BankDeskHbciCallback callback = new BankDeskHbciCallback(LOGIN_FUER_HINWEIS, null, false);
+        assertThat(callback.step()).isNull();
+
+        callback.status(null, org.kapott.hbci.callback.HBCICallback.STATUS_INIT_SYSID, null);
+        assertThat(callback.step()).startsWith("Einrichtung des Zugangs: BankDesk bei der Bank anmelden.");
+        callback.status(null, org.kapott.hbci.callback.HBCICallback.STATUS_INIT_SYSID_DONE, null);
+        callback.status(null, org.kapott.hbci.callback.HBCICallback.STATUS_INIT_UPD, null);
+        assertThat(callback.step()).startsWith("Einrichtung des Zugangs: Benutzerdaten abrufen.");
+        assertThat(callback.context().step()).isEqualTo(callback.step());
+        callback.status(null, org.kapott.hbci.callback.HBCICallback.STATUS_INIT_UPD_DONE, null);
+        assertThat(callback.step()).startsWith("Einrichtung des Zugangs: IBAN und BIC der Konten abrufen.");
+    }
+
+    @org.junit.jupiter.api.Test
+    void ohneVorbereitungKeinHinweis() {
+        BankDeskHbciCallback callback = new BankDeskHbciCallback(LOGIN_FUER_HINWEIS, null, false);
+        callback.status(null, org.kapott.hbci.callback.HBCICallback.STATUS_DIALOG_INIT, null);
+        assertThat(callback.step()).isNull();
+        assertThat(callback.context().step()).isNull();
+    }
+
+    private static final BankLogin LOGIN_FUER_HINWEIS =
+            new BankLogin("12345678", "kunde", "pin".toCharArray(), "902", "Commerzbank privat");
 }

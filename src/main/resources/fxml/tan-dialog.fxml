@@ -37,6 +37,9 @@
                 </VBox>
             </HBox>
 
+            <!-- Neuer Zugang: wofür diese TAN gilt (die Bank fragt beim ersten Abruf mehrmals) -->
+            <Label fx:id="stepLabel" styleClass="tan-step" wrapText="true" minHeight="-Infinity" managed="false" visible="false"/>
+
             <!-- Hinweistext der Bank (Challenge) -->
             <Label fx:id="challengeLabel" wrapText="true" minHeight="-Infinity" styleClass="info-text"/>
 

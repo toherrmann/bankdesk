@@ -39,4 +39,11 @@ class TanTargetTest {
         assertThat(target.heading()).isEqualTo("Bank");
         assertThat(target.detail()).isEmpty();
     }
+
+    @org.junit.jupiter.api.Test
+    void hinweisZurEinrichtungNurWennGesetzt() {
+        assertThat(TanTarget.of(new TanContext("Commerzbank", "10040000", null), null).step()).isEmpty();
+        assertThat(TanTarget.of(new TanContext("Commerzbank", "10040000", null).withStep("Einrichtung"), null).step())
+                .isEqualTo("Einrichtung");
+    }
 }

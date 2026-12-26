@@ -17,6 +17,7 @@ public class TanDialogController {
 
     @FXML private Label bankLabel;
     @FXML private Label bankDetail;
+    @FXML private Label stepLabel;
     @FXML private Label challengeLabel;
     @FXML private TextField tanField;
     @FXML private Label errorLabel;
@@ -25,10 +26,18 @@ public class TanDialogController {
 
     void init(TanTarget target, String challenge) {
         showTarget(target, bankLabel, bankDetail);
+        showStep(target, stepLabel);
         challengeLabel.setText(challenge);
     }
 
     /** Zugang und Zusatzzeile; ohne Zusatz bleibt die zweite Zeile weg. */
+    /** Hinweis, wofür die TAN gilt (Einrichtung eines neuen Zugangs); ohne Hinweis ausgeblendet. */
+    static void showStep(TanTarget target, Label step) {
+        step.setText(target.step());
+        step.setVisible(!target.step().isEmpty());
+        step.setManaged(!target.step().isEmpty());
+    }
+
     static void showTarget(TanTarget target, Label heading, Label detail) {
         heading.setText(target.heading());
         detail.setText(target.detail());

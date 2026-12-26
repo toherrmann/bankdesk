@@ -52,6 +52,8 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     private boolean sendsTan;
     /** Vorbereitung im Konstruktor von {@code HBCIHandler} (Dialog 0), z. B. „System-ID“; sonst {@code null}. */
     private String initPhase;
+    /** In der Vorbereitung (Dialog 0) wurde schon eine TAN abgefragt; danach folgt der eigentliche Auftrag. */
+    private boolean preparedWithTan;
 
     /**
      * @param transfer {@code true}, wenn die Sitzung eine Überweisung ausführt. Nur dann darf der
@@ -216,6 +218,7 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
      */
     private void traceTanRequest(String kind) {
         tanRequests++;
+        preparedWithTan |= initPhase != null;
         log.info("TAN-Abfrage {} dieser Sitzung ({}): Dialog {}, Nachricht {}, Aufträge {}{}.", tanRequests, kind,
                 dialogs, currentMessage == null ? "?" : currentMessage,
                 currentTasks.isEmpty() ? "keine (Dialogaufbau)" : String.join(", ", currentTasks),
@@ -321,7 +324,31 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
 
     /** Bank-Zugang und TAN-Verfahren für die Dialoge. */
     TanContext context() {
-        return TanContext.of(login).withTanMethod(chosenTanMethodName);
+        return TanContext.of(login).withTanMethod(chosenTanMethodName).withStep(step());
+    }
+
+    /**
+     * Hinweis für die TAN-Dialoge: Bei einem neuen Zugang (oder nach „Lokale Daten zurücksetzen“) holt hbci4j vor
+     * dem Auftrag System-ID, TAN-Medien, Benutzerdaten und SEPA-Infos in eigenen Dialogen; Banken wie die
+     * Commerzbank verlangen für jeden eine TAN (beobachtet 26.12.2026: drei photoTANs beim ersten Abruf). Ohne
+     * Hinweis wirkt das wie ein Fehler.
+     */
+    String step() {
+        if (initPhase != null) {
+            String what = switch (initPhase) {
+                case "System-ID" -> "BankDesk bei der Bank anmelden";
+                case "TAN-Medien" -> "TAN-Medien abrufen";
+                case "UPD" -> "Benutzerdaten abrufen";
+                case "SEPA-Info" -> "IBAN und BIC der Konten abrufen";
+                default -> initPhase;
+            };
+            return "Einrichtung des Zugangs: " + what + ". Beim ersten Abruf fragt die Bank dafür vor dem "
+                    + "eigentlichen Auftrag nach weiteren TANs; danach genügt wieder eine.";
+        }
+        if (preparedWithTan) {
+            return "Einrichtung abgeschlossen – diese TAN gilt dem eigentlichen Auftrag.";
+        }
+        return null;
     }
 
     private String askTan(String challenge) {

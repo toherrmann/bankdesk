@@ -23,6 +23,7 @@ public class PhotoTanDialogController {
 
     @FXML private Label bankLabel;
     @FXML private Label bankDetail;
+    @FXML private Label stepLabel;
     @FXML private Label challengeLabel;
     @FXML private ImageView tanImage;
     @FXML private TextField tanField;
@@ -33,6 +34,7 @@ public class PhotoTanDialogController {
 
     void init(TanTarget target, String challenge, byte[] imageData) {
         TanDialogController.showTarget(target, bankLabel, bankDetail);
+        TanDialogController.showStep(target, stepLabel);
         scanHint.setText("Scanne die Grafik mit der TAN-App für „" + target.heading()
                 + "“ und gib die angezeigte TAN ein.");
         challengeLabel.setText(challenge);

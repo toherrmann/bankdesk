@@ -14,8 +14,9 @@ import java.util.Locale;
  * @param heading Name des Zugangs, sonst der Bank, nie leer
  * @param detail  Bank laut Bankliste (wenn nicht schon in der Überschrift), BLZ und TAN-Verfahren; leer, wenn nichts
  *                davon bekannt ist
+ * @param step    wofür die TAN gerade gilt (Einrichtung eines neuen Zugangs), sonst leer
  */
-record TanTarget(String heading, String detail) {
+record TanTarget(String heading, String detail, String step) {
 
     /**
      * @param bankName Name der Bank aus der Bankliste zur BLZ oder {@code null}
@@ -34,7 +35,8 @@ record TanTarget(String heading, String detail) {
         if (blankToNull(context.tanMethod()) != null) {
             parts.add(context.tanMethod().trim());
         }
-        return new TanTarget(heading, String.join(" · ", parts));
+        String step = blankToNull(context.step());
+        return new TanTarget(heading, String.join(" · ", parts), step == null ? "" : step);
     }
 
     /** Fenstertitel, z. B. „TAN-Abfrage – Commerzbank privat“. */
