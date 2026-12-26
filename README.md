@@ -100,7 +100,28 @@ Für Selbstständige, Vereine und alle, die ihre Finanzen sauber verbuchen wolle
 - **Nichts geht ohne dich:** Jede Überweisung zeigt vorher alle Daten und braucht deine TAN; weicht der Empfängername
   ab, entscheidest du.
 
-## Ausprobieren
+## Installation
+
+Fertige Pakete für Windows, macOS und Linux stehen unter
+[Releases](https://github.com/toherrmann/bankdesk/releases). Sie bringen ihre eigene Java-Laufzeit mit; eine
+FinTS-Produktregistrierung ist enthalten.
+
+| System | Datei | Hinweis |
+|---|---|---|
+| Windows (x64) | `BankDesk-…-windows-x64.msi` | Installiert ohne Administratorrechte für den angemeldeten Benutzer. Die Pakete sind nicht signiert: Bei „Der Computer wurde durch Windows geschützt“ auf „Weitere Informationen“ → „Trotzdem ausführen“. |
+| macOS (Apple Silicon) | `BankDesk-…-macos-arm64.dmg` | Nicht signiert: Nach dem Kopieren nach „Programme“ einmal per Rechtsklick → „Öffnen“ starten oder im Terminal `xattr -dr com.apple.quarantine /Applications/BankDesk.app`. |
+| Linux (x64) | `BankDesk-…-linux-x64.deb` / `.rpm` | `sudo apt install ./BankDesk-…deb` bzw. `sudo dnf install ./BankDesk-…rpm`; Programm unter `/opt/bankdesk`. Zum Speichern der PIN braucht es einen Schlüsselbund (GNOME Keyring oder KWallet). |
+| alle | `…-portable.zip` / `.tar.gz` | Zum Entpacken ohne Installation, Start über `bin/BankDesk` (macOS: `BankDesk.app`). |
+
+Es gibt zwei Starter: **BankDesk** für deine echten Konten und **BankDesk Testbank** mit der eingebauten Test-Bank und
+erfundenen Daten (eigene Datenbank). Unter macOS startet die Test-Bank mit
+`open -a BankDesk --args --spring.profiles.active=mock`.
+
+Deine Daten (Datenbank, Kontoauszüge, Logs) liegen im Benutzerordner, nicht beim Programm:
+Windows `%LOCALAPPDATA%\BankDesk`, macOS `~/Library/Application Support/BankDesk`, Linux `~/.local/share/bankdesk`.
+Eine eigene FinTS-Registrierungsnummer kannst du dort in `application-local.properties` eintragen (siehe unten).
+
+## Aus dem Quellcode starten
 
 Ohne Bankverbindung, mit einer eingebauten Test-Bank und erfundenen Daten – genau wie in den Animationen oben:
 
@@ -118,9 +139,11 @@ Voraussetzung ist ein installiertes JDK 27; alles Weitere holt Gradle beim erste
 
 **FinTS-Produktregistrierung:** Programme, die per FinTS mit Banken sprechen, brauchen eine Registrierungsnummer der
 [Deutschen Kreditwirtschaft](https://www.hbci-zka.de/register/prod_register.htm). Sie ist an den Antragsteller
-gebunden und deshalb nicht im Repository: Beantrage eine eigene (kostenlos) und trage sie in
-`application-local.properties` im Projektordner ein (`bankdesk.fints.product-id=…`) oder setze die Umgebungsvariable
-`BANKDESK_FINTS_PRODUCT_ID`. Ohne Nummer nutzt hbci4j eine Test-Registrierung, die viele Banken ablehnen.
+gebunden und deshalb nicht im Repository; die Release-Pakete enthalten die Nummer von BankDesk. Wer aus dem Quellcode
+startet, beantragt eine eigene (kostenlos) und trägt sie in `application-local.properties` im Projektordner (bei
+installierten Paketen im Datenordner) ein (`bankdesk.fints.product-id=…`) oder setzt die Umgebungsvariable
+`BANKDESK_FINTS_PRODUCT_ID`; beides geht der Nummer im Paket vor. Ohne Nummer nutzt hbci4j eine Test-Registrierung,
+die viele Banken ablehnen.
 
 **Banken ohne FinTS (PSD2):** Konten, die nur über PSD2 erreichbar sind, ruft BankDesk über
 [Enable Banking](https://enablebanking.com) ab (nur Salden und Umsätze). Dafür brauchst du dort eine eigene
@@ -153,7 +176,11 @@ an Olaf Willuhn und die hbci4j-Community. Entwickelt mit Unterstützung von Clau
 ```
 ./gradlew build       # kompilieren und testen (UI-Tests laufen headless)
 ./gradlew demoGifs    # die Demo-GIFs neu aufnehmen (build/demo)
+./gradlew packageRelease -PreleaseVersion=1.0.0   # Pakete des laufenden Systems bauen (build/release)
 ```
+
+Ein Release entsteht, wenn ein Tag `vX.Y.Z` gepusht wird: GitHub Actions baut die Pakete auf Linux, Windows und macOS
+(`.github/workflows/release.yml`) und legt das Release mit Prüfsummen an.
 
 Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
 

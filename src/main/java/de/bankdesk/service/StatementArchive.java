@@ -28,7 +28,7 @@ public class StatementArchive {
 
     private final Path root;
 
-    public StatementArchive(@Value("${bankdesk.statements.dir:data/${bankdesk.db.name:bankdesk-test}-kontoauszuege}")
+    public StatementArchive(@Value("${bankdesk.statements.dir:${bankdesk.home:.}/data/${bankdesk.db.name:bankdesk-test}-kontoauszuege}")
                             String dir) {
         this.root = Path.of(dir).toAbsolutePath().normalize();
     }

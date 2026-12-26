@@ -7,7 +7,9 @@ plugins {
 }
 
 group = "de.bankdesk"
-version = "0.1.0-SNAPSHOT"
+// Release-Version aus dem Git-Tag (vX.Y.Z → -PreleaseVersion=X.Y.Z, siehe .github/workflows/release.yml)
+val releaseVersion = providers.gradleProperty("releaseVersion").orNull
+version = releaseVersion ?: "1.0.0-SNAPSHOT"
 
 val hbci4jVersion = "4.1.18"
 val javaFxVersion = "27.0.1.1"
@@ -92,6 +94,18 @@ val demoGifs by tasks.registering(Test::class) {
     outputs.upToDateWhen { false }
 }
 
+// Programmsymbol (src/packaging/icons, src/main/resources/icons) aus dem Logo erzeugen; die Dateien werden committet.
+val appIcons by tasks.registering(Test::class) {
+    description = "Erzeugt das Programmsymbol in allen Größen (PNG, ICO, ICNS)."
+    group = "build setup"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter { includeTestsMatching("de.bankdesk.icon.*") }
+    systemProperty("bankdesk.icons", "true")
+    systemProperty("bankdesk.icons.project", layout.projectDirectory.asFile.absolutePath)
+    outputs.upToDateWhen { false }
+}
+
 // Syntax von hbci4j um die Kreditkartenumsätze nach FinTS G112 (HKKKU) erweitern, die hbci4j noch nicht kennt.
 // Die erweiterte Kopie von hbci-300.xml liegt unter bankdesk/hbci/ im Classpath; FinTsBankConnector setzt dafür
 // kernel.kernel.xmlpath. Sobald hbci4j HKKKU selbst kann, fällt das weg.
@@ -142,4 +156,232 @@ tasks.withType<Jar>().configureEach {
         from("LICENSE", "THIRD-PARTY-NOTICES.md")
         from("LICENSES") { into("licenses") }
     }
+}
+
+// ---------- Release-Angaben ----------
+// bankdesk-release.properties im Classpath (application.yaml importiert sie vor application-local.properties):
+// Version und an die Bank gemeldete Produktversion; die FinTS-Produktregistrierung nur, wenn -PfintsProductId gesetzt ist
+// (im Release-Workflow aus dem Secret FINTS_PRODUCT_ID, nie im Repository). BANKDESK_FINTS_PRODUCT_ID geht vor.
+val fintsProductId = providers.gradleProperty("fintsProductId").map { it.trim() }.filter { it.isNotEmpty() }
+val releaseProperties by tasks.registering {
+    val appVersion = project.version.toString()
+    val productId = fintsProductId.orNull
+    val output = layout.buildDirectory.dir("generated/release")
+    inputs.property("version", appVersion)
+    inputs.property("productIdSet", productId != null)
+    // Die Nummer selbst nur als Hash in den Eingaben (Build-Cache-Schlüssel), nicht im Klartext
+    inputs.property("productIdHash", productId?.hashCode() ?: 0)
+    outputs.dir(output)
+    doLast {
+        // FinTS: Produktversion höchstens 5 Zeichen; sonst nur Haupt- und Nebenversion
+        val numeric = appVersion.substringBefore('-')
+        val productVersion = if (numeric.length <= 5) numeric else numeric.split('.').take(2).joinToString(".").take(5)
+        val lines = mutableListOf(
+            "# Erzeugt vom Build (Aufgabe releaseProperties), nicht von Hand aendern.",
+            "bankdesk.version=$appVersion",
+            "bankdesk.fints.product-version=$productVersion")
+        if (productId != null) {
+            lines += "bankdesk.fints.product-id=\${BANKDESK_FINTS_PRODUCT_ID:$productId}"
+        }
+        val target = output.get().file("bankdesk-release.properties").asFile
+        target.parentFile.mkdirs()
+        target.writeText(lines.joinToString("\n", postfix = "\n"), Charsets.ISO_8859_1)
+    }
+}
+sourceSets.main {
+    resources.srcDir(releaseProperties)
+}
+
+// ---------- Pakete mit jpackage (Release-Workflow .github/workflows/release.yml) ----------
+// Je Betriebssystem auf diesem selbst gebaut: App-Image mit eigener Java-Laufzeit, daraus Installer und portables Archiv.
+// JavaFX liegt im Paket auf dem Modulpfad (javafx/), alles andere als einzelne Jars im Classpath (lib/), damit
+// hbci4j eine eigene, austauschbare Jar bleibt (LGPL).
+val osName = System.getProperty("os.name").lowercase()
+val packagingOs = when {
+    osName.startsWith("windows") -> "windows"
+    osName.startsWith("mac") -> "macos"
+    else -> "linux"
+}
+val packagingArch = when (System.getProperty("os.arch")) {
+    "amd64", "x86_64" -> "x64"
+    "aarch64", "arm64" -> "arm64"
+    else -> System.getProperty("os.arch")
+}
+// jpackage verlangt Ziffern (macOS: erste Stelle > 0); aus 1.0.0-SNAPSHOT wird 1.0.0
+val packageVersion = project.version.toString().substringBefore('-')
+val jdkHome = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(27) }
+    .map { it.metadata.installationPath }
+fun jdkTool(name: String) = jdkHome.map { it.file("bin/" + name + if (packagingOs == "windows") ".exe" else "").asFile.absolutePath }
+
+// javafx.web verlangt das Modul jdk.jsobject; das JavaFX-Plugin holt es nur ohne Plattform-Kennung (leere Jar).
+val javafxPackaging by configurations.creating {
+    isCanBeConsumed = false
+}
+dependencies {
+    javafxPackaging("org.openjfx:jdk-jsobject:$javaFxVersion:${javafx.platform.classifier}")
+}
+
+/** Leere JavaFX-Jars ohne Plattform-Kennung (nur Manifest); auf dem Modulpfad stören sie. */
+fun isEmptyJavaFxJar(name: String) = Regex("""(javafx-[a-z]+|jdk-jsobject)-[\d.]+\.jar""").matches(name)
+fun isJavaFxJar(name: String) = name.startsWith("javafx-") || name.startsWith("jdk-jsobject-")
+/** Nur zur Übersetzung gebraucht. */
+fun isBuildOnlyJar(name: String) = name.startsWith("lombok-") || name.startsWith("spring-boot-configuration-processor-")
+
+val jpackageInput by tasks.registering(Sync::class) {
+    description = "Stellt die Jars für jpackage zusammen (lib/ und javafx/)."
+    group = "distribution"
+    into(layout.buildDirectory.dir("jpackage/input"))
+    into("lib") {
+        from(tasks.jar)
+        from(configurations.runtimeClasspath) {
+            exclude { isJavaFxJar(it.name) || isBuildOnlyJar(it.name) }
+        }
+    }
+    into("javafx") {
+        from(configurations.runtimeClasspath) {
+            include { isJavaFxJar(it.name) && !isEmptyJavaFxJar(it.name) }
+        }
+        from(javafxPackaging)
+    }
+}
+
+val packagingDir = layout.projectDirectory.dir("src/packaging")
+val appIcon = packagingDir.file(
+    "icons/bankdesk." + when (packagingOs) { "windows" -> "ico"; "macos" -> "icns"; else -> "png" })
+val imageDir = layout.buildDirectory.dir("jpackage/image")
+val releaseDir = layout.buildDirectory.dir("release")
+val appImageName = if (packagingOs == "macos") "BankDesk.app" else "BankDesk"
+val vendor = "Torsten Herrmann"
+val appDescription = "Online-Banking über FinTS/HBCI und PSD2"
+
+// Module der Java-Laufzeit im Paket: jdeps (--print-module-deps über alle Jars, ohne JavaFX), dazu, was jdeps nicht sieht:
+// javafx.web braucht jdk.xml.dom, deutsche Formate jdk.localedata, Zeichensätze der CSV-Importe jdk.charsets, Spring/H2/
+// Hibernate per Reflexion java.naming, java.sql, java.logging; Bildschirmleser jdk.accessibility; TLS jdk.crypto.cryptoki.
+// Neue Bibliotheken: jdeps erneut laufen lassen und fehlende Module ergänzen (sonst NoClassDefFoundError erst im Paket).
+val runtimeModules = listOf(
+    "java.base", "java.compiler", "java.desktop", "java.instrument", "java.logging", "java.management", "java.naming",
+    "java.net.http", "java.prefs", "java.rmi", "java.scripting", "java.security.jgss", "java.smartcardio", "java.sql",
+    "java.sql.rowset", "java.xml", "java.xml.crypto", "jdk.accessibility", "jdk.charsets", "jdk.crypto.cryptoki",
+    "jdk.httpserver", "jdk.jfr", "jdk.localedata", "jdk.management", "jdk.net", "jdk.security.auth", "jdk.unsupported",
+    "jdk.xml.dom", "jdk.zipfs").joinToString(",")
+
+val jpackageImage by tasks.registering(Exec::class) {
+    description = "Baut das App-Image mit eigener Java-Laufzeit (build/jpackage/image)."
+    group = "distribution"
+    dependsOn(jpackageInput)
+    inputs.dir(jpackageInput.map { it.destinationDir })
+    inputs.dir(packagingDir)
+    outputs.dir(imageDir)
+    doFirst { delete(imageDir) }
+    val mainJar = tasks.jar.flatMap { it.archiveFileName }
+    val testbank = layout.buildDirectory.file("jpackage/testbank.properties")
+    doFirst {
+        // Zweiter Starter mit Mock-Bank; das Icon braucht einen absoluten Pfad
+        testbank.get().asFile.writeText(
+            packagingDir.file("testbank.properties").asFile.readText() +
+                "icon=" + appIcon.asFile.absolutePath.replace("\\", "/") + "\n")
+    }
+    executable = "jpackage"
+    argumentProviders.add(CommandLineArgumentProvider {
+        val args = mutableListOf(
+            "--type", "app-image",
+            "--dest", imageDir.get().asFile.absolutePath,
+            "--input", jpackageInput.get().destinationDir.absolutePath,
+            "--name", "BankDesk",
+            "--app-version", packageVersion,
+            "--vendor", vendor,
+            "--description", appDescription,
+            "--copyright", "MIT-Lizenz, siehe LICENSE",
+            "--icon", appIcon.asFile.absolutePath,
+            "--main-jar", "lib/" + mainJar.get(),
+            "--main-class", "de.bankdesk.BankDeskApplication",
+            "--java-options", "--module-path \$APPDIR/javafx",
+            "--java-options", "--add-modules javafx.controls,javafx.fxml,javafx.web",
+            "--java-options", "--enable-native-access=ALL-UNNAMED,javafx.graphics,javafx.web,javafx.media",
+            "--arguments", "--spring.profiles.active=fints",
+            "--add-launcher", "BankDesk Testbank=" + testbank.get().asFile.absolutePath,
+            "--add-modules", runtimeModules,
+            "--jlink-options", "--strip-debug --no-header-files --no-man-pages --compress=zip-6")
+        if (packagingOs == "macos") {
+            args += listOf("--mac-package-identifier", "de.bankdesk", "--mac-package-name", "BankDesk")
+        }
+        args
+    })
+    doFirst { executable = jdkTool("jpackage").get() }
+}
+
+val installerTypes = providers.gradleProperty("installerTypes")
+val jpackageInstaller by tasks.registering {
+    description = "Baut aus dem App-Image die Installer des laufenden Betriebssystems (build/release)."
+    group = "distribution"
+    dependsOn(jpackageImage)
+    outputs.dir(releaseDir)
+    doLast {
+        // -PinstallerTypes=deb z. B. lokal ohne rpmbuild
+        val types = installerTypes.orNull?.split(',')?.map { it.trim() } ?: when (packagingOs) {
+            "windows" -> listOf("msi")
+            "macos" -> listOf("dmg")
+            else -> listOf("deb", "rpm")
+        }
+        val tmp = layout.buildDirectory.dir("jpackage/installer").get().asFile
+        for (type in types) {
+            delete(tmp)
+            val args = mutableListOf(
+                jdkTool("jpackage").get(),
+                "--type", type,
+                "--dest", tmp.absolutePath,
+                "--app-image", imageDir.get().file(appImageName).asFile.absolutePath,
+                "--name", "BankDesk",
+                "--app-version", packageVersion,
+                "--vendor", vendor,
+                "--description", appDescription,
+                "--license-file", layout.projectDirectory.file("LICENSE").asFile.absolutePath)
+            when (type) {
+                "deb", "rpm" -> args += listOf(
+                    "--linux-package-name", "bankdesk",
+                    "--linux-menu-group", "Office;Finance",
+                    "--linux-app-category", if (type == "deb") "misc" else "Applications/Productivity",
+                    "--linux-shortcut",
+                    "--linux-deb-maintainer", "29305547+toherrmann@users.noreply.github.com",
+                    "--about-url", "https://github.com/toherrmann/bankdesk")
+                "msi" -> args += listOf(
+                    "--win-menu", "--win-menu-group", "BankDesk",
+                    "--win-shortcut", "--win-dir-chooser", "--win-per-user-install",
+                    // fest, damit eine neue Version die alte ersetzt
+                    "--win-upgrade-uuid", "6f0f3c55-5a2e-4f3b-9d43-1b6c1c9a7e31")
+            }
+            providers.exec { commandLine(args) }.result.get().assertNormalExitValue()
+            val built = tmp.listFiles()!!.single { it.name.endsWith(".$type") }
+            val target = releaseDir.get().file("BankDesk-$packageVersion-$packagingOs-$packagingArch.$type").asFile
+            target.parentFile.mkdirs()
+            built.copyTo(target, overwrite = true)
+        }
+    }
+}
+
+val portableZip by tasks.registering(Zip::class) {
+    description = "Packt das App-Image als portables ZIP (Windows, macOS)."
+    group = "distribution"
+    dependsOn(jpackageImage)
+    onlyIf { packagingOs != "linux" }
+    from(imageDir)
+    destinationDirectory = releaseDir
+    archiveFileName = "BankDesk-$packageVersion-$packagingOs-$packagingArch-portable.zip"
+}
+
+val portableTar by tasks.registering(Tar::class) {
+    description = "Packt das App-Image als portables tar.gz (Linux, Rechte bleiben erhalten)."
+    group = "distribution"
+    dependsOn(jpackageImage)
+    onlyIf { packagingOs == "linux" }
+    from(imageDir)
+    compression = Compression.GZIP
+    destinationDirectory = releaseDir
+    archiveFileName = "BankDesk-$packageVersion-$packagingOs-$packagingArch-portable.tar.gz"
+}
+
+val packageRelease by tasks.registering {
+    description = "Baut alle Release-Pakete des laufenden Betriebssystems nach build/release."
+    group = "distribution"
+    dependsOn(jpackageInstaller, portableZip, portableTar)
 }

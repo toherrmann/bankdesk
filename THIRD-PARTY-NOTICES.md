@@ -58,6 +58,11 @@ Wer BankDesk weitergibt, muss den Quelltext dieser Teile mitgeben oder zugängli
 | Jakarta Inject API | Apache 2.0 |
 | Jakarta XML Binding, Activation; JAXB Runtime, Angus Activation, istack | Eclipse Distribution License 1.0 (BSD-3-Clause) |
 | OpenJFX (JavaFX) | GPL 2.0 mit Classpath Exception |
+| OpenJDK-Laufzeit (nur in den Release-Paketen, von jpackage erzeugt) | GPL 2.0 mit Classpath Exception; Hinweise im Paket unter `runtime/legal` |
+
+Das Programmsymbol (`src/packaging/icons`, `src/main/resources/icons`) zeigt das Icon „landmark“ aus Font Awesome Free
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [Font Awesome](https://fontawesome.com)) weiß auf blauem
+Grund; Änderung: Farbe, Hintergrund und Größen.
 
 Nur in Tests verwendet und nicht ausgeliefert: JUnit 5 (EPL 2.0), Mockito (MIT), AssertJ (Apache 2.0), TestFX
 (EUPL 1.1).

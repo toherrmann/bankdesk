@@ -119,7 +119,7 @@ public class FinTsBankConnector implements BankConnector {
     public FinTsBankConnector(BankInteraction interaction,
                               @org.springframework.beans.factory.annotation.Value("${bankdesk.fints.product-id:}") String productId,
                               @org.springframework.beans.factory.annotation.Value("${bankdesk.fints.product-version:0.1}") String productVersion,
-                              @org.springframework.beans.factory.annotation.Value("${bankdesk.fints.passport-dir:data/passports}") String passportDir) {
+                              @org.springframework.beans.factory.annotation.Value("${bankdesk.fints.passport-dir:${bankdesk.home:.}/data/passports}") String passportDir) {
         this.interaction = interaction;
         this.productId = productId == null ? "" : productId.trim();
         this.productVersion = productVersion == null ? "" : productVersion.trim();

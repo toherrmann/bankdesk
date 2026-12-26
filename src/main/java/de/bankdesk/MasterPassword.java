@@ -22,9 +22,6 @@ public class MasterPassword {
 
     static final String ENV_VARIABLE = "BANKDESK_DB_PASSWORD";
 
-    /** Ordner der Datenbank; muss zu {@code spring.datasource.url} in application.yaml passen. */
-    static final Path DATA_DIR = Path.of("data");
-
     /** SQLState für "ungültige Anmeldedaten"; H2 meldet so ein falsches Passwort (Fehlercode 28000). */
     private static final String SQLSTATE_INVALID_AUTHORIZATION = "28000";
 
