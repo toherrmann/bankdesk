@@ -127,6 +127,13 @@ Deine Daten (Datenbank, Kontoauszüge, Logs) liegen im Benutzerordner, nicht bei
 Windows `%LOCALAPPDATA%\BankDesk`, macOS `~/Library/Application Support/BankDesk`, Linux `~/.local/share/bankdesk`.
 Eine eigene FinTS-Registrierungsnummer kannst du dort in `application-local.properties` eintragen (siehe unten).
 
+**Updates:** Beim Start fragt BankDesk bei GitHub nach dem neuesten Release (nur diese eine Anfrage an api.github.com,
+ohne persönliche Angaben). Gibt es eine neuere Version, erscheint oben neben dem Logo „Update …“. Ein Klick zeigt die
+Änderungen, „Update installieren“ lädt das passende Paket, prüft es gegen `SHA256SUMS.txt` und installiert es: unter
+Windows startet der Installer, unter macOS öffnet sich das Disk-Image, unter Linux installiert BankDesk das Paket nach
+Passwortabfrage und bietet einen Neustart an. Portable Archive öffnen stattdessen die Download-Seite. Die Prüfung beim
+Start lässt sich im Info-Dialog (Klick auf das Logo) abschalten; dort gibt es auch „Nach Updates suchen“.
+
 ## Aus dem Quellcode starten
 
 Ohne Bankverbindung, mit einer eingebauten Test-Bank und erfundenen Daten – genau wie in den Animationen oben:

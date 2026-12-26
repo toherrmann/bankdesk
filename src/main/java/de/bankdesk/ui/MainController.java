@@ -5,6 +5,8 @@ import javafx.animation.PauseTransition;
 import javafx.animation.SequentialTransition;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
+import javafx.concurrent.Task;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.Toggle;
@@ -16,6 +18,10 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.util.Duration;
 import org.kordamp.ikonli.javafx.FontIcon;
+import de.bankdesk.service.AppSettings;
+import de.bankdesk.service.update.UpdateCheck;
+import de.bankdesk.service.update.UpdateService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
@@ -27,6 +33,7 @@ import java.util.Map;
  * verbindet sie miteinander und zeigt in der Statusleiste den Fortschritt laufender Bankaufrufe sowie
  * Hinweise aus {@link StatusInfo}.
  */
+@Slf4j
 @Component
 public class MainController {
 
@@ -34,9 +41,12 @@ public class MainController {
     private final Environment environment;
     private final StatusInfo statusInfo;
     private final DialogService dialogs;
+    private final UpdateService updates;
+    private final AppSettings settings;
 
     @FXML private HBox header;
     @FXML private HBox brand;
+    @FXML private Button updateBadge;
     @FXML private ToggleGroup navGroup;
     @FXML private ToggleButton accessNav;
     @FXML private ToggleButton accountsNav;
@@ -76,11 +86,14 @@ public class MainController {
     private Map<Toggle, Node> views;
     private SequentialTransition statusInfoFade;
 
-    public MainController(BankTaskRunner runner, Environment environment, StatusInfo statusInfo, DialogService dialogs) {
+    public MainController(BankTaskRunner runner, Environment environment, StatusInfo statusInfo, DialogService dialogs,
+                          UpdateService updates, AppSettings settings) {
         this.runner = runner;
         this.environment = environment;
         this.statusInfo = statusInfo;
         this.dialogs = dialogs;
+        this.updates = updates;
+        this.settings = settings;
     }
 
     @FXML
@@ -91,6 +104,7 @@ public class MainController {
         setUpStatusInfo();
         HeaderLayout.install(header);
         Tooltip.install(brand, new Tooltip("Über BankDesk"));
+        startUpdateCheck();
 
         boolean fints = environment.matchesProfiles("fints");
         modeLabel.setText(fints ? "Echtbetrieb – echte Banken" : "Testbetrieb – Mock-Bank");
@@ -194,7 +208,56 @@ public class MainController {
     @FXML
     private void onBrandClicked(MouseEvent event) {
         if (event.getButton() == MouseButton.PRIMARY) {
-            dialogs.showAbout(brand.getScene().getWindow());
+            showAbout();
+        }
+    }
+
+    /** Klick auf den Update-Hinweis: „Über BankDesk“ mit dem schon vorhandenen Prüfergebnis. */
+    @FXML
+    private void onUpdateBadge() {
+        showAbout();
+    }
+
+    private void showAbout() {
+        dialogs.showAbout(brand.getScene().getWindow());
+        // Im Dialog kann neu geprüft worden sein
+        showUpdateBadge(updates.lastCheck().orElse(null));
+    }
+
+    /**
+     * Sucht einmal je Programmstart im Hintergrund nach einer neueren Version (nur im installierten Programm, abschaltbar
+     * im Info-Dialog). Eigener Thread statt {@link BankTaskRunner}: kein Bankaufruf, soll Abrufe nicht aufhalten. Fehler
+     * (z. B. offline) nur im Log.
+     */
+    private void startUpdateCheck() {
+        if (!updates.checksOnStart() || !settings.checkUpdatesOnStart()) {
+            return;
+        }
+        Task<UpdateCheck> task = new Task<>() {
+            @Override
+            protected UpdateCheck call() throws Exception {
+                return updates.check();
+            }
+        };
+        task.setOnSucceeded(event -> showUpdateBadge(task.getValue()));
+        task.setOnFailed(event -> log.warn("Update-Prüfung beim Start fehlgeschlagen: {}", task.getException().toString()));
+        Thread thread = new Thread(task, "update-check");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    void showUpdateBadge(UpdateCheck check) {
+        boolean available = check != null && check.updateAvailable();
+        if (available) {
+            String version = check.release().version().toString();
+            updateBadge.setText("Update " + version);
+            updateBadge.setTooltip(new Tooltip("Version " + version + " ist verfügbar"));
+        }
+        if (updateBadge.isVisible() != available) {
+            updateBadge.setVisible(available);
+            updateBadge.setManaged(available);
+            // Die Kopfzeile misst ihre Stufen sonst nur bei Breitenänderung
+            HeaderLayout.update(header);
         }
     }
 
