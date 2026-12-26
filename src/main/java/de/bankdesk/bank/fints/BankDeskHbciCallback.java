@@ -50,6 +50,10 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     /** Die aktuelle Nachricht startet einen TAN-Prozess (HKTAN Prozess 4) bzw. sendet eine TAN (Prozess 2). */
     private boolean startsTanProcess;
     private boolean sendsTan;
+    /** Vorbereitung im Konstruktor von {@code HBCIHandler} (Dialog 0), z. B. „System-ID“; sonst {@code null}. */
+    private String initPhase;
+    /** In der Vorbereitung (Dialog 0) wurde schon eine TAN abgefragt; danach folgt der eigentliche Auftrag. */
+    private boolean preparedWithTan;
 
     /**
      * @param transfer {@code true}, wenn die Sitzung eine Überweisung ausführt. Nur dann darf der
@@ -164,7 +168,26 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     @Override
     public void status(HBCIPassport passport, int statusTag, Object[] o) {
         switch (statusTag) {
-            case STATUS_DIALOG_INIT -> dialogs++;
+            case STATUS_DIALOG_INIT -> {
+                dialogs++;
+                initPhase = null;
+            }
+            // Reihenfolge bei neuem Passport (HBCIUser.fetchSysId, dann sync): System-ID, TAN-Medien (HKTAB),
+            // UPD (eigener Dialog, wenn die Bank sie nicht schon mit der System-ID schickt), SEPA-Infos (HKSPA).
+            case STATUS_INIT_SYSID -> initPhase = "System-ID";
+            case STATUS_INIT_SYSID_DONE -> {
+                initPhase = "TAN-Medien";
+                if (passport != null && passport.getUPD() == null) {
+                    log.info("System-ID erhalten, Benutzerdaten (UPD) folgen in einem eigenen Dialog.");
+                }
+            }
+            case STATUS_INIT_UPD -> initPhase = "UPD";
+            case STATUS_INIT_UPD_DONE -> {
+                // kommt bei neuem Passport mit der System-ID oder nach dem UPD-Dialog, vor den SEPA-Infos
+                if (initPhase != null && !"System-ID".equals(initPhase)) {
+                    initPhase = "SEPA-Info";
+                }
+            }
             case STATUS_MSG_CREATE -> {
                 currentMessage = o != null && o.length > 0 ? String.valueOf(o[0]) : null;
                 dropStaleChallenge(passport);
@@ -195,9 +218,11 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
      */
     private void traceTanRequest(String kind) {
         tanRequests++;
-        log.info("TAN-Abfrage {} dieser Sitzung ({}): Dialog {}, Nachricht {}, Aufträge {}.", tanRequests, kind,
+        preparedWithTan |= initPhase != null;
+        log.info("TAN-Abfrage {} dieser Sitzung ({}): Dialog {}, Nachricht {}, Aufträge {}{}.", tanRequests, kind,
                 dialogs, currentMessage == null ? "?" : currentMessage,
-                currentTasks.isEmpty() ? "keine (Dialogaufbau)" : String.join(", ", currentTasks));
+                currentTasks.isEmpty() ? "keine (Dialogaufbau)" : String.join(", ", currentTasks),
+                initPhase == null ? "" : ", Vorbereitung " + initPhase);
     }
 
     /**
@@ -299,7 +324,31 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
 
     /** Bank-Zugang und TAN-Verfahren für die Dialoge. */
     TanContext context() {
-        return TanContext.of(login).withTanMethod(chosenTanMethodName);
+        return TanContext.of(login).withTanMethod(chosenTanMethodName).withStep(step());
+    }
+
+    /**
+     * Hinweis für die TAN-Dialoge: Bei einem neuen Zugang (oder nach „Lokale Daten zurücksetzen“) holt hbci4j vor
+     * dem Auftrag System-ID, TAN-Medien, Benutzerdaten und SEPA-Infos in eigenen Dialogen; Banken wie die
+     * Commerzbank verlangen für jeden eine TAN (beobachtet 26.12.2026: drei photoTANs beim ersten Abruf). Ohne
+     * Hinweis wirkt das wie ein Fehler.
+     */
+    String step() {
+        if (initPhase != null) {
+            String what = switch (initPhase) {
+                case "System-ID" -> "BankDesk bei der Bank anmelden";
+                case "TAN-Medien" -> "TAN-Medien abrufen";
+                case "UPD" -> "Benutzerdaten abrufen";
+                case "SEPA-Info" -> "IBAN und BIC der Konten abrufen";
+                default -> initPhase;
+            };
+            return "Einrichtung des Zugangs: " + what + ". Beim ersten Abruf fragt die Bank dafür vor dem "
+                    + "eigentlichen Auftrag nach weiteren TANs; danach genügt wieder eine.";
+        }
+        if (preparedWithTan) {
+            return "Einrichtung abgeschlossen – diese TAN gilt dem eigentlichen Auftrag.";
+        }
+        return null;
     }
 
     private String askTan(String challenge) {

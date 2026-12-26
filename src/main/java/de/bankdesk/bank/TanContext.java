@@ -8,8 +8,14 @@ package de.bankdesk.bank;
  * @param accessName Name des Bank-Zugangs in BankDesk oder {@code null}
  * @param bankCode   BLZ oder {@code null}
  * @param tanMethod  Name des TAN-Verfahrens (z. B. „photoTAN“) oder {@code null}, solange keins gewählt ist
+ * @param step       wofür die TAN gerade gilt, wenn das nicht offensichtlich ist (Einrichtung eines neuen Zugangs),
+ *                   sonst {@code null}
  */
-public record TanContext(String accessName, String bankCode, String tanMethod) {
+public record TanContext(String accessName, String bankCode, String tanMethod, String step) {
+
+    public TanContext(String accessName, String bankCode, String tanMethod) {
+        this(accessName, bankCode, tanMethod, null);
+    }
 
     /** Ohne Angaben, z. B. in Tests. */
     public static final TanContext NONE = new TanContext(null, null, null);
@@ -20,6 +26,10 @@ public record TanContext(String accessName, String bankCode, String tanMethod) {
     }
 
     public TanContext withTanMethod(String name) {
-        return new TanContext(accessName, bankCode, name);
+        return new TanContext(accessName, bankCode, name, step);
+    }
+
+    public TanContext withStep(String text) {
+        return new TanContext(accessName, bankCode, tanMethod, text);
     }
 }

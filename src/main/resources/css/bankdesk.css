@@ -284,6 +284,13 @@
 }
 .tan-target-icon { -fx-icon-color: -bd-blue; -fx-icon-size: 22; }
 .tan-target-name { -fx-font-size: 15px; -fx-font-weight: bold; }
+/* Hinweis, wofür die TAN gilt (Vorbereitung eines neuen Zugangs) */
+.tan-step {
+    -fx-background-color: -bd-badge-mock;
+    -fx-text-fill: -bd-badge-mock-text;
+    -fx-background-radius: 4;
+    -fx-padding: 8 12 8 12;
+}
 
 /* ---------- Statusleiste ---------- */
 .status-bar {
