@@ -1,12 +1,18 @@
 # Release-Pakete für Linux, Windows und macOS (jpackage, mit eigener Java-Laufzeit).
 # Tag vX.Y.Z pushen → testen, auf jedem Betriebssystem bauen, GitHub-Release mit allen Paketen und Prüfsummen.
-# Manuell (workflow_dispatch) entstehen nur Artefakte zum Ausprobieren, kein Release.
+# Manuell (workflow_dispatch) und bei PRs, die den Paketbau ändern, entstehen nur Artefakte zum Ausprobieren, kein
+# Release; PR-Pakete ohne Produktregistrierung.
 # Die FinTS-Produktregistrierung kommt aus dem Secret FINTS_PRODUCT_ID (nie im Repository) und steht im Paket.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  pull_request:
+    paths:
+      - build.gradle.kts
+      - src/packaging/**
+      - .github/workflows/release.yml
   workflow_dispatch:
     inputs:
       version:
@@ -61,6 +67,8 @@ jobs:
         run: |
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             version="${GITHUB_REF_NAME#v}"
+          elif [[ -z "$INPUT_VERSION" ]]; then
+            version="1.0.0"
           else
             version="$INPUT_VERSION"
           fi
@@ -86,7 +94,7 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          FINTS_PRODUCT_ID: ${{ secrets.FINTS_PRODUCT_ID }}
+          FINTS_PRODUCT_ID: ${{ github.event_name != 'pull_request' && secrets.FINTS_PRODUCT_ID || '' }}
         run: |
           if [[ -z "$FINTS_PRODUCT_ID" ]]; then
             echo "::warning::Secret FINTS_PRODUCT_ID fehlt: Pakete ohne FinTS-Produktregistrierung."
