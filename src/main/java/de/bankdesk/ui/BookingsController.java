@@ -61,6 +61,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.function.LongConsumer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -89,6 +90,8 @@ public class BookingsController {
     private final ObservableList<BookingRow> bookings = FXCollections.observableArrayList();
     private final FilteredList<BookingRow> filtered = new FilteredList<>(bookings);
     private Runnable onDataChanged = () -> { };
+    private LongConsumer onOpenOrders = id -> { };
+    private LongConsumer onOpenStatements = id -> { };
     private AccountView current;
     /** Zeile, deren Sachkonto gerade eingegeben wird, und die Bezeichnung zur Eingabe (Vorschau). */
     private final ObjectProperty<BookingRow> editingRow = new SimpleObjectProperty<>();
@@ -211,6 +214,16 @@ public class BookingsController {
                 });
     }
 
+    /** Kontextmenü der Kontenliste: „Daueraufträge anzeigen“ (Konto-ID). */
+    void setOnOpenOrders(LongConsumer onOpenOrders) {
+        this.onOpenOrders = onOpenOrders;
+    }
+
+    /** Kontextmenü der Kontenliste: „Kontoauszüge anzeigen“ (Konto-ID). */
+    void setOnOpenStatements(LongConsumer onOpenStatements) {
+        this.onOpenStatements = onOpenStatements;
+    }
+
     /** Ein Abruf oder eine Überweisung hat Daten geändert (andere Ansichten neu laden). */
     void setOnDataChanged(Runnable onDataChanged) {
         this.onDataChanged = onDataChanged;
@@ -232,7 +245,17 @@ public class BookingsController {
 
         pendingTooltip = new Tooltip("Vorgemerkt: von der Bank noch nicht gebucht, wird nicht gespeichert.");
         // Kontenliste: Bank-Zugang als Gruppenkopf über beiden Spalten (AccountListRow), darunter seine Konten
-        accountList.setRowFactory(t -> new AccountListRow());
+        accountList.setRowFactory(t -> {
+            AccountListRow row = new AccountListRow();
+            // Wie im Bereich „Konten“; Gruppenköpfe (Bank-Zugang) ohne Menü
+            ContextMenu menu = AccountContextMenu.create(
+                    () -> row.getItem() == null ? null : row.getItem().account(), actions, this::window,
+                    this::afterBankCall, id -> onOpenOrders.accept(id), id -> onOpenStatements.accept(id));
+            row.contextMenuProperty().bind(Bindings.createObjectBinding(
+                    () -> row.isEmpty() || row.getItem() == null || row.getItem().isAccess() ? null : menu,
+                    row.emptyProperty(), row.itemProperty()));
+            return row;
+        });
         accountNameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().label()));
         accountBalanceColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().balance()));
         accountBalanceColumn.setCellFactory(c -> new AmountCell<>(AccountListEntry::currency));
