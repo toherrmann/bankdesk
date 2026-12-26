@@ -113,6 +113,10 @@ FinTS-Produktregistrierung ist enthalten.
 | Linux (x64) | `BankDesk-…-linux-x64.deb` / `.rpm` | `sudo apt install ./BankDesk-…deb` bzw. `sudo dnf install ./BankDesk-…rpm`; Programm unter `/opt/bankdesk`. Zum Speichern der PIN braucht es einen Schlüsselbund (GNOME Keyring oder KWallet). |
 | alle | `…-portable.zip` / `.tar.gz` | Zum Entpacken ohne Installation, Start über `bin/BankDesk` (macOS: `BankDesk.app`). |
 
+Die Pakete sind noch nicht signiert, haben aber einen Herkunftsnachweis von GitHub: `gh attestation verify
+BankDesk-….msi --repo toherrmann/bankdesk` bestätigt, dass die Datei unverändert aus diesem Repository und seinem
+Release-Workflow stammt. Prüfsummen stehen in `SHA256SUMS.txt`.
+
 Es gibt zwei Starter: **BankDesk** für deine echten Konten und **BankDesk Testbank** mit der eingebauten Test-Bank und
 erfundenen Daten (eigene Datenbank). Unter macOS startet die Test-Bank mit
 `open -a BankDesk --args --spring.profiles.active=mock`.

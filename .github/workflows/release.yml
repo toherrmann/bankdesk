@@ -115,6 +115,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      # Herkunftsnachweise (Sigstore, signiert mit dem OIDC-Token des Workflows)
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -125,6 +128,12 @@ jobs:
       - name: Prüfsummen
         working-directory: pakete
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      # Nachweis, dass jedes Paket aus diesem Repository und Workflow stammt; prüfen mit
+      # gh attestation verify <Datei> --repo toherrmann/bankdesk
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: pakete/*
 
       - name: Release anlegen
         env:
