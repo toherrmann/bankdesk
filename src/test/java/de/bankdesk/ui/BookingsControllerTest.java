@@ -593,4 +593,25 @@ class BookingsControllerTest {
         verify(bookingQueryService, never()).bookings(anyLong());
         assertThat(robot.lookup("#accountTitle").queryAs(Label.class).getText()).isEqualTo("Girokonto");
     }
+
+    @Test
+    void kontextmenueDerKontenlisteWieImBereichKonten(FxRobot robot) {
+        java.util.List<Long> orders = new java.util.ArrayList<>();
+        java.util.List<Long> statements = new java.util.ArrayList<>();
+        controller.setOnOpenOrders(orders::add);
+        controller.setOnOpenStatements(statements::add);
+
+        assertThat(listRow(robot, AccountListEntry::isAccess).getContextMenu()).isNull();
+        javafx.scene.control.ContextMenu menu = listRow(robot, e -> !e.isAccess()).getContextMenu();
+        assertThat(menu).isNotNull();
+        assertThat(menu.getItems()).extracting(javafx.scene.control.MenuItem::getText).containsExactly(
+                "Gesamte Umsatzhistorie neu abrufen …", "Daueraufträge anzeigen", "Kontoauszüge anzeigen");
+
+        robot.interact(() -> menu.getItems().forEach(javafx.scene.control.MenuItem::fire));
+
+        verify(actions).refetchHistory(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(GIRO),
+                org.mockito.ArgumentMatchers.any());
+        assertThat(orders).containsExactly(7L);
+        assertThat(statements).containsExactly(7L);
+    }
 }

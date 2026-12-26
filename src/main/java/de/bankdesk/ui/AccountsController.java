@@ -22,7 +22,6 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
-import javafx.scene.control.MenuItem;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
@@ -32,7 +31,6 @@ import javafx.scene.control.cell.ComboBoxTableCell;
 import javafx.scene.control.cell.TextFieldTableCell;
 import javafx.util.converter.DefaultStringConverter;
 import javafx.stage.Window;
-import org.kordamp.ikonli.javafx.FontIcon;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -174,24 +172,8 @@ public class AccountsController {
         accountTable.setItems(accounts);
         accountTable.setRowFactory(t -> {
             TableRow<AccountView> row = new TableRow<>();
-            MenuItem refetch = new MenuItem("Gesamte Umsatzhistorie neu abrufen …", new FontIcon("fas-history"));
-            refetch.setId("refetchHistoryItem");
-            refetch.disableProperty().bind(actions.runningProperty());
-            refetch.setOnAction(e -> actions.refetchHistory(window(), row.getItem(), this::afterBankCall));
-            MenuItem orders = new MenuItem("Daueraufträge anzeigen", new FontIcon("fas-redo-alt"));
-            orders.setId("showOrdersItem");
-            orders.setOnAction(e -> onOpenOrders.accept(row.getItem().id()));
-            MenuItem statements = new MenuItem("Kontoauszüge anzeigen", new FontIcon("fas-file-pdf"));
-            statements.setId("showStatementsItem");
-            statements.setOnAction(e -> onOpenStatements.accept(row.getItem().id()));
-            ContextMenu menu = new ContextMenu(refetch, orders, statements);
-            // Nur für Konten, bei denen die Bank Daueraufträge/Terminüberweisungen bzw. Kontoauszüge zulässt
-            menu.setOnShowing(e -> {
-                orders.setVisible(row.getItem() != null
-                        && de.bankdesk.service.StandingOrderService.supportsOrders(row.getItem()));
-                statements.setVisible(row.getItem() != null
-                        && de.bankdesk.service.StatementService.supportsStatements(row.getItem()));
-            });
+            ContextMenu menu = AccountContextMenu.create(row::getItem, actions, this::window, this::afterBankCall,
+                    id -> onOpenOrders.accept(id), id -> onOpenStatements.accept(id));
             row.contextMenuProperty().bind(Bindings.when(row.emptyProperty())
                     .then((ContextMenu) null).otherwise(menu));
             row.setOnMouseClicked(e -> {

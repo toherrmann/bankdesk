@@ -26,6 +26,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
+import java.util.function.LongConsumer;
 
 /**
  * Controller für {@code fxml/main.fxml}: schaltet über die Navigationsleiste zwischen den Bereichen
@@ -139,14 +140,18 @@ public class MainController {
             navGroup.selectToggle(depotNav);
             depotController.showDepot(accountId);
         });
-        accountsController.setOnOpenOrders(accountId -> {
+        LongConsumer openOrders = accountId -> {
             navGroup.selectToggle(ordersNav);
             ordersController.showAccount(accountId);
-        });
-        accountsController.setOnOpenStatements(accountId -> {
+        };
+        LongConsumer openStatements = accountId -> {
             navGroup.selectToggle(statementsNav);
             statementsController.showAccount(accountId);
-        });
+        };
+        accountsController.setOnOpenOrders(openOrders);
+        accountsController.setOnOpenStatements(openStatements);
+        bookingsController.setOnOpenOrders(openOrders);
+        bookingsController.setOnOpenStatements(openStatements);
         accountsController.setOnDataChanged(() -> {
             bookingsController.reloadTree();
             depotController.reload();
