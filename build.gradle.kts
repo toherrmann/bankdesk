@@ -314,6 +314,49 @@ val jpackageImage by tasks.registering(Exec::class) {
 }
 
 val installerTypes = providers.gradleProperty("installerTypes")
+// BankDesk 1.0.0 und 1.0.1 installierten unter Windows nach %LOCALAPPDATA%\BankDesk – dort liegen auch die Daten
+// (AppHome). jpackage merkt sich das Installationsverzeichnis als Registry-Wert RM_RF… unter
+// HKCU\Software\<Hersteller>\BankDesk\<Version> und löscht es beim Deinstallieren rekursiv (util:RemoveFolderEx), auch
+// beim Upgrade, das die alte Version zuerst entfernt: Datenverlust (beobachtet 26.12.2026). Die main.wxs aus dem JDK
+// bekommt deshalb eine Aktion, die vor dem Entfernen der alten Version deren RM_RF-Werte löscht; dann entfernt sie nur
+// ihre eigenen Programmdateien. Geprüft im Release-Workflow (Job windows-upgrade).
+fun wixResources(): String {
+    val dir = layout.buildDirectory.dir("jpackage/wix").get().asFile
+    val extracted = layout.buildDirectory.dir("jpackage/wix-jdk").get().asFile
+    delete(dir, extracted)
+    dir.mkdirs()
+    val extract = providers.exec {
+        commandLine(jdkTool("jimage").get(), "extract", "--dir", extracted.absolutePath,
+            "--include", "regex:.*/jdk/jpackage/internal/resources/main\\.wxs",
+            jdkHome.get().file("lib/modules").asFile.absolutePath)
+        isIgnoreExitValue = true
+    }
+    if (extract.result.get().exitValue != 0) {
+        throw GradleException("main.wxs nicht aus dem JDK gelesen:\n" + extract.standardError.asText.get())
+    }
+    val source = extracted.walkTopDown().single { it.name == "main.wxs" }.readText()
+    val sequence = "<InstallExecuteSequence>"
+    val removeOld = "<RemoveExistingProducts Before=\"CostInitialize\"/>"
+    if (source.split(sequence).size != 2 || !source.contains(removeOld) || !source.contains("JpFindRelatedProducts")) {
+        throw GradleException("main.wxs von jpackage hat einen anderen Aufbau; Datenschutz beim Upgrade prüfen")
+    }
+    val condition = "JP_UPGRADABLE_FOUND OR JP_DOWNGRADABLE_FOUND"
+    val script = "Get-ChildItem -LiteralPath 'HKCU:\\Software\\$vendor\\BankDesk' -ErrorAction SilentlyContinue | " +
+        "ForEach-Object { \$k = \$_; foreach (\$n in \$k.GetValueNames()) { if (\$n -like 'RM_RF*') { " +
+        "Remove-ItemProperty -LiteralPath \$k.PSPath -Name \$n } } }"
+    val actions = """
+    <!-- BankDesk: vor dem Entfernen einer älteren Version deren gemerktes Installationsverzeichnis vergessen,
+         damit ihre Deinstallation den Datenordner nicht löscht (build.gradle.kts, wixResources). -->
+    <CustomAction Id="BdPowerShellPath" Property="BdPowerShell" Value="[System64Folder]WindowsPowerShell\v1.0\powershell.exe" />
+    <CustomAction Id="BdKeepUserData" Property="BdPowerShell" Execute="immediate" Return="ignore"
+        ExeCommand='-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "${script.replace("'", "&apos;")}"' />
+    $sequence
+      <Custom Action="BdPowerShellPath" After="JpFindRelatedProducts">$condition</Custom>
+      <Custom Action="BdKeepUserData" After="BdPowerShellPath">$condition</Custom>"""
+    dir.resolve("main.wxs").writeText(source.replace(sequence, actions.trimStart()))
+    return dir.absolutePath
+}
+
 val jpackageInstaller by tasks.registering {
     description = "Baut aus dem App-Image die Installer des laufenden Betriebssystems (build/release)."
     group = "distribution"
@@ -350,7 +393,11 @@ val jpackageInstaller by tasks.registering {
                     else listOf("--linux-rpm-license-type", "MIT"))
                 "msi" -> args += listOf(
                     "--win-menu", "--win-menu-group", "BankDesk",
-                    "--win-shortcut", "--win-dir-chooser", "--win-per-user-install",
+                    "--win-shortcut", "--win-per-user-install",
+                    // Programm nach %LOCALAPPDATA%\Programs\BankDesk, nie in den Datenordner %LOCALAPPDATA%\BankDesk (AppHome):
+                    // Deinstallieren löscht das Installationsverzeichnis rekursiv. Keine Auswahl des Ordners aus demselben Grund.
+                    "--install-dir", "Programs\\BankDesk",
+                    "--resource-dir", wixResources(),
                     // fest, damit eine neue Version die alte ersetzt
                     "--win-upgrade-uuid", "6f0f3c55-5a2e-4f3b-9d43-1b6c1c9a7e31")
             }
