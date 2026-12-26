@@ -372,6 +372,8 @@ val portableZip by tasks.registering(Zip::class) {
     group = "distribution"
     dependsOn(jpackageImage)
     onlyIf { packagingOs != "linux" }
+    // Gradle 9 setzt in Archiven sonst einheitliche Rechte (644): Starter und Laufzeit wären nicht ausführbar
+    useFileSystemPermissions()
     from(imageDir)
     destinationDirectory = releaseDir
     archiveFileName = "BankDesk-$packageVersion-$packagingOs-$packagingArch-portable.zip"
@@ -382,6 +384,8 @@ val portableTar by tasks.registering(Tar::class) {
     group = "distribution"
     dependsOn(jpackageImage)
     onlyIf { packagingOs == "linux" }
+    // Gradle 9 setzt in Archiven sonst einheitliche Rechte (644): Starter und Laufzeit wären nicht ausführbar
+    useFileSystemPermissions()
     from(imageDir)
     compression = Compression.GZIP
     destinationDirectory = releaseDir
