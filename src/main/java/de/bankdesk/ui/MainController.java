@@ -10,6 +10,9 @@ import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.util.Duration;
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -30,8 +33,10 @@ public class MainController {
     private final BankTaskRunner runner;
     private final Environment environment;
     private final StatusInfo statusInfo;
+    private final DialogService dialogs;
 
     @FXML private HBox header;
+    @FXML private HBox brand;
     @FXML private ToggleGroup navGroup;
     @FXML private ToggleButton accessNav;
     @FXML private ToggleButton accountsNav;
@@ -71,10 +76,11 @@ public class MainController {
     private Map<Toggle, Node> views;
     private SequentialTransition statusInfoFade;
 
-    public MainController(BankTaskRunner runner, Environment environment, StatusInfo statusInfo) {
+    public MainController(BankTaskRunner runner, Environment environment, StatusInfo statusInfo, DialogService dialogs) {
         this.runner = runner;
         this.environment = environment;
         this.statusInfo = statusInfo;
+        this.dialogs = dialogs;
     }
 
     @FXML
@@ -84,6 +90,7 @@ public class MainController {
         statusLabel.textProperty().bind(runner.statusProperty());
         setUpStatusInfo();
         HeaderLayout.install(header);
+        Tooltip.install(brand, new Tooltip("Über BankDesk"));
 
         boolean fints = environment.matchesProfiles("fints");
         modeLabel.setText(fints ? "Echtbetrieb – echte Banken" : "Testbetrieb – Mock-Bank");
@@ -183,6 +190,14 @@ public class MainController {
      * "Konten" steht der Filter danach auf "Alle Bank-Zugänge"; der Doppelklick auf einen Zugang setzt
      * ihn anschließend über {@link AccountsController#showAccess} auf diesen Zugang.
      */
+    /** Klick auf Logo oder Namen in der Kopfzeile: „Über BankDesk“. */
+    @FXML
+    private void onBrandClicked(MouseEvent event) {
+        if (event.getButton() == MouseButton.PRIMARY) {
+            dialogs.showAbout(brand.getScene().getWindow());
+        }
+    }
+
     private void showView(Toggle selected) {
         views.forEach((toggle, view) -> {
             boolean active = toggle == selected;

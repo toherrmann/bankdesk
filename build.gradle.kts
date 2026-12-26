@@ -20,6 +20,7 @@ val nimbusVersion = "10.11.1"
 val bouncycastleVersion = "1.87"
 val javaKeyringVersion = "1.0.4"
 val commonsCsvVersion = "1.14.1"
+val zxingVersion = "3.6.0"
 
 java {
     toolchain {
@@ -59,6 +60,8 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
     testImplementation("org.testfx:testfx-junit5:$testFxVersion")
+    // nur für den QR-Code im Dialog „Über BankDesk“ (Generator und Prüfung), nicht ausgeliefert
+    testImplementation("com.google.zxing:core:$zxingVersion")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -96,7 +99,7 @@ val demoGifs by tasks.registering(Test::class) {
 
 // Programmsymbol (src/packaging/icons, src/main/resources/icons) aus dem Logo erzeugen; die Dateien werden committet.
 val appIcons by tasks.registering(Test::class) {
-    description = "Erzeugt das Programmsymbol in allen Größen (PNG, ICO, ICNS)."
+    description = "Erzeugt das Programmsymbol in allen Größen (PNG, ICO, ICNS) und den PayPal-QR-Code."
     group = "build setup"
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath

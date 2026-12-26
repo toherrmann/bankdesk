@@ -41,6 +41,9 @@
 .app-title { -fx-text-fill: white; -fx-font-size: 24px; -fx-font-weight: bold; }
 .app-subtitle { -fx-text-fill: #DDEFF5; -fx-font-size: 12.5px; }
 .app-logo { -fx-icon-color: white; -fx-icon-size: 34; }
+/* Logo und Name öffnen „Über BankDesk“ */
+.app-brand { -fx-cursor: hand; }
+.app-brand:hover .app-title { -fx-underline: true; }
 
 .nav-button {
     -fx-background-color: transparent;
@@ -409,3 +412,22 @@
    JavaFX die Breite einer ComboBox aus ihrer ungestylten Liste (rund 260 px) und die Zeile wird zu breit */
 .rule-condition .condition-field { -fx-pref-width: 17em; }
 .rule-condition .condition-operator { -fx-pref-width: 11.5em; }
+
+/* ---------- Über BankDesk ---------- */
+.about-logo {
+    -fx-background-color: -bd-blue;
+    -fx-background-radius: 12;
+    -fx-min-width: 56; -fx-min-height: 56; -fx-max-width: 56; -fx-max-height: 56;
+}
+.about-logo .ikonli-font-icon { -fx-icon-color: white; -fx-icon-size: 30; }
+.about-name { -fx-font-size: 22px; -fx-font-weight: bold; }
+.hyperlink.about-link { -fx-text-fill: -bd-blue-dark; -fx-padding: 2 4 2 0; }
+.hyperlink.about-link .ikonli-font-icon { -fx-icon-color: -bd-blue-dark; -fx-icon-size: 14; }
+.about-support {
+    -fx-background-color: white;
+    -fx-background-radius: 6;
+    -fx-border-color: -bd-line;
+    -fx-border-radius: 6;
+    -fx-padding: 16;
+}
+.about-heart { -fx-icon-color: -bd-orange; -fx-icon-size: 16; }

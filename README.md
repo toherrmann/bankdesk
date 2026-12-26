@@ -190,6 +190,12 @@ Ein Release entsteht, wenn ein Tag `vX.Y.Z` gepusht wird: GitHub Actions baut di
 
 Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
 
+## Unterstützen
+
+BankDesk ist kostenlos. Wenn es dir Arbeit abnimmt, freue ich mich über eine Spende per
+[PayPal](https://www.paypal.me/TorstenBankDesk). Im Programm führt ein Klick auf das BankDesk-Logo oben rechts zu
+„Über BankDesk“ mit Version, Systemangaben und einem QR-Code für PayPal.
+
 ## Lizenz
 
 BankDesk steht unter der [MIT-Lizenz](LICENSE): Nutzen, ändern und weitergeben, auch kommerziell, solange der

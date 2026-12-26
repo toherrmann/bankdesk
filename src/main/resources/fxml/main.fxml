@@ -71,7 +71,8 @@
 
             <!-- trennt die Navigation vom Logo -->
             <Region styleClass="header-divider" />
-            <HBox alignment="CENTER_LEFT" minWidth="-Infinity" spacing="10">
+            <!-- Klick auf das Logo öffnet „Über BankDesk“ -->
+            <HBox fx:id="brand" alignment="CENTER_LEFT" minWidth="-Infinity" onMouseClicked="#onBrandClicked" spacing="10" styleClass="app-brand">
                 <FontIcon iconLiteral="fas-landmark" styleClass="app-logo" />
                 <VBox alignment="CENTER_LEFT" spacing="1">
                     <Label styleClass="app-title" text="BankDesk" />
