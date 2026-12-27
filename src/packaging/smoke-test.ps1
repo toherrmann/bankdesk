@@ -30,7 +30,9 @@ if ($IsWindows) {
 } elseif ($IsMacOS) {
     $dmg = Get-Package '*.dmg'
     $mount = '/tmp/bankdesk-dmg'
-    hdiutil attach -nobrowse -readonly -mountpoint $mount $dmg | Out-Null
+    # Das DMG zeigt die Lizenz (jpackage --license-file); ohne Zustimmung bricht hdiutil ab („attach canceled“)
+    bash -c "yes | hdiutil attach -nobrowse -readonly -mountpoint '$mount' '$dmg' > /dev/null"
+    if ($LASTEXITCODE -ne 0) { throw "hdiutil attach endete mit $LASTEXITCODE" }
     try {
         Copy-Item -Recurse -Force (Join-Path $mount 'BankDesk.app') '/Applications/'
     } finally {
@@ -41,6 +43,9 @@ if ($IsWindows) {
     $archive = Join-Path $HOME 'Library/Caches/BankDesk/bankdesk.jsa'
 } else {
     $deb = Get-Package '*.deb'
+    # Der Runner ist ein Server ohne Menüverzeichnisse; ohne sie scheitert xdg-desktop-menu im postinst des
+    # Pakets („No writable system menu directory found“). Desktop-Systeme haben sie.
+    sudo mkdir -p /etc/xdg/menus /usr/share/applications /usr/share/desktop-directories
     sudo apt-get install -y $deb
     if ($LASTEXITCODE -ne 0) { throw "apt-get install endete mit $LASTEXITCODE" }
     # ohne Bildschirm: virtueller X-Server, damit die echte GTK-Oberfläche von JavaFX läuft
