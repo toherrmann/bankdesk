@@ -210,7 +210,7 @@ public class FinTsBankConnector implements BankConnector {
                     if (since != null) {
                         job.setParam("startdate", Date.valueOf(since));
                     }
-                    job.addToQueue();
+                    // eingereiht wird erst unten, je in einer eigenen Nachricht (queueSeparately)
                     bookingJobs.put(konto, job);
                     bookingRequests.put(konto, (full ? "gesamte Historie" : "ab letztem Buchungstag")
                             + ", Speicherzeitraum laut BPD " + (timerange == null || timerange.isBlank()
@@ -218,6 +218,11 @@ public class FinTsBankConnector implements BankConnector {
                             + ", Startdatum " + (since == null ? "ohne" : since));
                 }
             }
+
+            List<HBCIJob<?>> tanJobs = new ArrayList<>(bookingJobs.values());
+            tanJobs.addAll(cardJobs.values());
+            queueSeparately(handle, tanJobs,
+                    !balanceJobs.isEmpty() || !depotListJobs.isEmpty() || !depotTransactionJobs.isEmpty());
 
             List<HBCIJob<?>> allJobs = new ArrayList<>();
             allJobs.addAll(balanceJobs.values());
@@ -341,13 +346,11 @@ public class FinTsBankConnector implements BankConnector {
                     if (standing) {
                         HBCIJob<?> job = handle.newJob("DauerSEPAList");
                         job.setParam("src", source);
-                        job.addToQueue();
                         standingJobs.put(iban, job);
                     }
                     if (scheduled) {
                         HBCIJob<?> job = handle.newJob("TermUebSEPAList");
                         job.setParam("src", source);
-                        job.addToQueue();
                         scheduledJobs.put(iban, job);
                     }
                 } catch (IllegalStateException | IllegalArgumentException e) {
@@ -357,6 +360,10 @@ public class FinTsBankConnector implements BankConnector {
             if (standingJobs.isEmpty() && scheduledJobs.isEmpty()) {
                 throw new IllegalStateException(failures.values().iterator().next().error());
             }
+            // Die DKB verlangt für den Bestand eine TAN: je Auftrag eine eigene Nachricht (queueSeparately).
+            List<HBCIJob<?>> orderJobs = new ArrayList<>(standingJobs.values());
+            orderJobs.addAll(scheduledJobs.values());
+            queueSeparately(handle, orderJobs, false);
             handle.execute();
 
             List<AccountOrders> results = new ArrayList<>();
@@ -1328,6 +1335,31 @@ public class FinTsBankConnector implements BankConnector {
         return anyCard && bpd != null && bpd.stringPropertyNames().stream().noneMatch(k -> k.contains("KartenUmsatzPar"));
     }
 
+    /**
+     * Reiht Aufträge, die eine TAN brauchen können, je in eine <b>eigene</b> Nachricht ein (Bug 9). Beim TAN-Prozess 2
+     * hängt hbci4j an jeden TAN-pflichtigen Auftrag ein HKTAN in <em>derselben</em> Nachricht
+     * ({@code AbstractPinTanPassport.patchMessagesFor2StepMethods}) und fragt die Freigaben danach einzeln ab. Die
+     * Deutsche Bank (BestSign) führt aber nur eine offene Freigabe: Jedes weitere HKTAN entwertet die vorige
+     * („3060 Die bereits reservierte TAN wurde entwertet“), aufs Handy kam eine Push-Nachricht, BankDesk fragte
+     * dreimal, und alle Aufträge endeten mit 9210 „Auftragsfreigabe auf Kundenwunsch abgebrochen“ (beobachtet
+     * 27.12.2026: Umsatzhistorie mit Konto und zwei Kreditkarten). In eigenen Nachrichten läuft eine Freigabe nach
+     * der anderen; auch Wiederholungen nach 9075 ({@code redo()}) teilen sich dann keine Nachricht. Mehr TAN-Abfragen
+     * entstehen nicht, hbci4j fragt ohnehin je Auftrag. UNGEPRÜFT (gegen echte Bank).
+     *
+     * @param queueInUse stehen schon Aufträge in der aktuellen Nachricht? Sonst bleibt sie für den ersten Auftrag,
+     *                   eine leere Nachricht würde hbci4j mit Warnung überspringen
+     */
+    static void queueSeparately(HBCIHandler handle, List<HBCIJob<?>> jobs, boolean queueInUse) {
+        boolean newMessage = queueInUse;
+        for (HBCIJob<?> job : jobs) {
+            if (newMessage) {
+                handle.newMsg();
+            }
+            job.addToQueue();
+            newMessage = true;
+        }
+    }
+
     /** Job für die Kartenumsätze ab dem letzten bekannten Buchungstag bzw. so weit zurück, wie die Bank sie hält. */
     private static HBCIJob<?> cardBookingsJob(HBCIHandler handle, Konto card, SyncRequest request) {
         HBCIJob<?> job = handle.newJob(CARD_BOOKINGS_JOB);
@@ -1341,7 +1373,7 @@ public class FinTsBankConnector implements BankConnector {
         if (since != null) {
             job.setParam("startdate", Date.valueOf(since));
         }
-        job.addToQueue();
+        // eingereiht wird vom Aufrufer, in einer eigenen Nachricht (queueSeparately)
         log.info("Kartenumsätze {}: Startdatum {}.", masked(card.number), since == null ? "ohne" : since);
         return job;
     }
