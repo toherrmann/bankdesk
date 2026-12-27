@@ -1344,7 +1344,8 @@ public class FinTsBankConnector implements BankConnector {
      * dreimal, und alle Aufträge endeten mit 9210 „Auftragsfreigabe auf Kundenwunsch abgebrochen“ (beobachtet
      * 27.12.2026: Umsatzhistorie mit Konto und zwei Kreditkarten). In eigenen Nachrichten läuft eine Freigabe nach
      * der anderen; auch Wiederholungen nach 9075 ({@code redo()}) teilen sich dann keine Nachricht. Mehr TAN-Abfragen
-     * entstehen nicht, hbci4j fragt ohnehin je Auftrag. UNGEPRÜFT (gegen echte Bank).
+     * entstehen nicht, hbci4j fragt ohnehin je Auftrag. GEPRÜFT (Deutsche Bank BestSign, 27.12.2026): Umsatzhistorie
+     * mit Konto und zwei Kreditkarten, je Auftrag eine Push-Nachricht nacheinander, alle Aufträge erfolgreich.
      *
      * @param queueInUse stehen schon Aufträge in der aktuellen Nachricht? Sonst bleibt sie für den ersten Auftrag,
      *                   eine leere Nachricht würde hbci4j mit Warnung überspringen
