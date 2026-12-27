@@ -328,6 +328,15 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
     }
 
     /**
+     * Wie {@link #context()}; ist kein Verfahren gewählt worden (gespeichertes Verfahren, ohne Rückfrage), kommt
+     * der Name aus der Nachricht von hbci4j, damit der Dialog es trotzdem einmal zeigt.
+     */
+    private TanContext context(TanMessage message) {
+        TanContext context = context();
+        return context.tanMethod() == null && message.method() != null ? context.withTanMethod(message.method()) : context;
+    }
+
+    /**
      * Hinweis für die TAN-Dialoge: Bei einem neuen Zugang (oder nach „Lokale Daten zurücksetzen“) holt hbci4j vor
      * dem Auftrag System-ID, TAN-Medien, Benutzerdaten und SEPA-Infos in eigenen Dialogen; Banken wie die
      * Commerzbank verlangen für jeden eine TAN (beobachtet 26.12.2026: drei photoTANs beim ersten Abruf). Ohne
@@ -351,9 +360,10 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
         return null;
     }
 
-    private String askTan(String challenge) {
-        String text = (challenge == null || challenge.isBlank()) ? "Bitte die TAN eingeben." : challenge;
-        return prompter.askTan(context(), text).orElseThrow(UserCancelledException::new);
+    private String askTan(String message) {
+        TanMessage tan = TanMessage.parse(message);
+        return prompter.askTan(context(tan), tan.textOr("Bitte die TAN eingeben."))
+                .orElseThrow(UserCancelledException::new);
     }
 
     /** photoTAN (GEPRÜFT: Commerzbank, 01.12.2026): {@code hhduc} enthält die Bilddaten inklusive Angaben zum Bildformat. */
@@ -378,17 +388,16 @@ final class BankDeskHbciCallback extends AbstractHBCICallback {
         return askImageTan(code.getMessage(), code.getImage());
     }
 
-    private String askImageTan(String challenge, byte[] image) {
-        String text = (challenge == null || challenge.isBlank())
-                ? "Bitte die Grafik mit der TAN-App scannen und die TAN eingeben." : challenge;
-        return prompter.askPhotoTan(context(), text, image).orElseThrow(UserCancelledException::new);
+    private String askImageTan(String message, byte[] image) {
+        TanMessage tan = TanMessage.parse(message);
+        return prompter.askPhotoTan(context(tan), tan.textOr("Bitte die Grafik mit der TAN-App scannen und die TAN eingeben."),
+                image).orElseThrow(UserCancelledException::new);
     }
 
     /** App-Freigabe (decoupled; GEPRÜFT: DKB pushTAN, Deutsche Bank BestSign, 01.12.2026). */
     private void confirmDecoupled(String message) {
-        String text = (message == null || message.isBlank())
-                ? "Bitte den Auftrag in deiner Banking-App freigeben." : message;
-        if (!prompter.confirmDecoupled(context(), text)) {
+        TanMessage tan = TanMessage.parse(message);
+        if (!prompter.confirmDecoupled(context(tan), tan.textOr("Bitte den Auftrag in deiner Banking-App freigeben."))) {
             throw new UserCancelledException();
         }
     }

@@ -301,14 +301,13 @@ public class DialogService {
 
     /** Hinweis auf Freigabe in der Banking-App. {@code true} = Benutzer hat freigegeben. */
     public boolean confirmDecoupled(Window owner, TanTarget target, String message) {
-        ButtonType done = new ButtonType("Freigegeben", ButtonBar.ButtonData.OK_DONE);
-        ButtonType cancel = new ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE);
-        Alert alert = new Alert(Alert.AlertType.INFORMATION, withDetail(target, message), cancel, done);
-        alert.initOwner(owner);
-        alert.setTitle(target.windowTitle("Freigabe in der App"));
-        alert.setHeaderText("Bitte in der Banking-App freigeben: " + target.heading());
-        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
-        return alert.showAndWait().filter(done::equals).isPresent();
+        FXMLLoader loader = loader("/fxml/decoupled-dialog.fxml");
+        Parent root = load(loader);
+        DecoupledDialogController controller = loader.getController();
+        controller.init(target, message);
+
+        showAndWait(owner, root, target.windowTitle("Freigabe in der App"));
+        return controller.isConfirmed();
     }
 
     /**
@@ -332,22 +331,18 @@ public class DialogService {
 
     /** Ja/Nein-Frage mit eigenen Button-Texten. {@code true} = {@code yes} gewählt. */
     public boolean ask(Window owner, String title, String header, String message, String yes, String no) {
-        ButtonType yesButton = new ButtonType(yes, ButtonBar.ButtonData.YES);
-        ButtonType noButton = new ButtonType(no, ButtonBar.ButtonData.NO);
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, message, yesButton, noButton);
-        alert.initOwner(owner);
-        alert.setTitle(title);
-        alert.setHeaderText(header);
-        return alert.showAndWait().filter(yesButton::equals).isPresent();
+        FXMLLoader loader = loader("/fxml/question-dialog.fxml");
+        Parent root = load(loader);
+        QuestionDialogController controller = loader.getController();
+        controller.init(header, message, yes, no);
+
+        showAndWait(owner, root, title);
+        return controller.isYes();
     }
 
     /** Sicherheitsabfrage. {@code true} = bestätigt. */
     public boolean confirm(Window owner, String title, String header, String message) {
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, message, ButtonType.OK, ButtonType.CANCEL);
-        alert.initOwner(owner);
-        alert.setTitle(title);
-        alert.setHeaderText(header);
-        return alert.showAndWait().filter(ButtonType.OK::equals).isPresent();
+        return ask(owner, title, header, message, "OK", "Abbrechen");
     }
 
     /** Auswahl aus einer Liste (z. B. TAN-Verfahren). Leer = abgebrochen. */
@@ -360,12 +355,6 @@ public class DialogService {
                 + (target.detail().isEmpty() ? "" : "\n" + target.detail()));
         dialog.setContentText(message);
         return dialog.showAndWait();
-    }
-
-    /** Zusatzzeile des Zugangs (Bank, BLZ, Verfahren) vor dem Text der Bank. */
-    private static String withDetail(TanTarget target, String message) {
-        String text = target.detail().isEmpty() ? message : target.detail() + "\n\n" + message;
-        return target.step().isEmpty() ? text : target.step() + "\n\n" + text;
     }
 
     private FXMLLoader loader(String resource) {

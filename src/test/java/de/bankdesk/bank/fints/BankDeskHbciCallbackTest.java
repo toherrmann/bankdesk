@@ -35,8 +35,15 @@ class BankDeskHbciCallbackTest {
         @Override public Optional<String> askTan(TanContext context, String challenge) { return Optional.of("1"); }
         @Override public Optional<String> askPhotoTan(TanContext context, String challenge, byte[] image) { return Optional.of("1"); }
         @Override public boolean confirmPayee(PayeeCheck check) { return true; }
-        @Override public boolean confirmDecoupled(TanContext context, String message) { return decoupledConfirmed; }
+        @Override public boolean confirmDecoupled(TanContext context, String message) {
+            decoupledContext = context;
+            decoupledMessage = message;
+            return decoupledConfirmed;
+        }
     };
+
+    private TanContext decoupledContext;
+    private String decoupledMessage;
 
     private BankDeskHbciCallback callback(String preferredTanMethod, boolean transfer) {
         return new BankDeskHbciCallback(new BankLogin("12345678", "kunde", "pin".toCharArray(), preferredTanMethod),
@@ -102,6 +109,19 @@ class BankDeskHbciCallbackTest {
     @Test
     void empfaengerpruefungWirdBeiAbrufenNieBestaetigt() {
         assertThat(call(callback(null, false), HBCICallback.HAVE_VOP_RESULT, "")).isEqualTo("false");
+    }
+
+    /** Feature 39: hbci4j setzt Name und Eingabehinweis des Verfahrens vor den Text; das Verfahren nur einmal zeigen. */
+    @Test
+    void appFreigabeZeigtVerfahrenNurInDerBankzeile() {
+        BankDeskHbciCallback callback = new BankDeskHbciCallback(
+                new BankLogin("12345678", "kunde", "pin".toCharArray(), "912", "Deutsche Bank"), interaction, false);
+
+        callback.callback(null, HBCICallback.NEED_PT_DECOUPLED,
+                "BestSign-Push\nBestSign-Push\n\nBitte in der App bestätigen.", 0, new StringBuffer());
+
+        assertThat(decoupledContext.tanMethod()).isEqualTo("BestSign-Push");
+        assertThat(decoupledMessage).isEqualTo("Bitte in der App bestätigen.");
     }
 
     @Test
