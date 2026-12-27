@@ -115,6 +115,32 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Starttest: Paket installieren wie ein Benutzer, „BankDesk Testbank“ zweimal starten und normal beenden
+  # (src/packaging/smoke-test.ps1). Fällt ein Paket auf, das nicht startet, gibt es kein Release.
+  smoke:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: pakete-${{ runner.os }}
+          path: pakete
+      - name: Installieren, starten, beenden
+        shell: pwsh
+        run: ./src/packaging/smoke-test.ps1 -Packages pakete
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: starttest-${{ runner.os }}
+          path: smoke-logs/
+          retention-days: 7
+
   # Windows-Pakete signieren (SignPath Foundation, Feature 41): MSI samt Startern und die Starter im portablen ZIP,
   # in einem Auftrag je Release; SignPath wartet auf die Freigabe von Hand im Portal. Konfiguration der Dateien in
   # .signpath/artifact-configuration.xml (in SignPath hinterlegt). Ohne Secret SIGNPATH_API_TOKEN bleiben sie unsigniert.
@@ -214,7 +240,7 @@ jobs:
 
   release:
     if: ${{ github.ref_type == 'tag' && !failure() && !cancelled() }}
-    needs: [package, sign, windows-upgrade]
+    needs: [package, sign, windows-upgrade, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
