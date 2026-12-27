@@ -30,10 +30,18 @@ Add-Files 'App-Image' (Resolve-Path $Image).Path
 $binaries = Join-Path $Work 'msi'
 try {
     wix msi decompile $Msi -x $binaries -o (Join-Path $Work 'msi.wxs') | Out-Null
-    if (Test-Path $binaries) {
-        Get-ChildItem -LiteralPath $binaries -Recurse -File | Where-Object { $_.Extension -eq '' } |
-            Rename-Item -NewName { $_.Name + '.dll' }
-        Add-Files 'MSI' (Resolve-Path $binaries).Path
+    $table = Join-Path $binaries 'Binary'
+    if (Test-Path $table) {
+        # nur ausführbare Einträge (Kopf „MZ“), nicht Bilder und Icons der Oberfläche; ohne Endung → .dll
+        Get-ChildItem -LiteralPath $table -File | ForEach-Object {
+            $head = [System.IO.File]::ReadAllBytes($_.FullName) | Select-Object -First 2
+            if ($head.Count -eq 2 -and $head[0] -eq 0x4D -and $head[1] -eq 0x5A) {
+                if ($_.Extension -ne '.dll') { Rename-Item -LiteralPath $_.FullName -NewName ($_.Name + '.dll') }
+            } else {
+                Remove-Item -LiteralPath $_.FullName
+            }
+        }
+        Add-Files 'MSI' (Resolve-Path $table).Path
     }
 } catch {
     Write-Warning "MSI nicht ausgepackt: $_"
