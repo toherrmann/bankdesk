@@ -1,22 +1,17 @@
 package de.bankdesk;
 
 import lombok.experimental.UtilityClass;
-import org.springframework.context.ApplicationContextInitializer;
-import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.core.env.ConfigurableEnvironment;
-import org.springframework.core.env.MapPropertySource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
-import java.util.Arrays;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
 /**
  * Passwort der H2-Datenbank ("Masterpasswort"). Kommt aus {@code BANKDESK_DB_PASSWORD} oder,
- * wenn die Variable fehlt, aus dem Dialog beim Start ({@link FxApplication}). Keine Spring-Bean,
+ * wenn die Variable fehlt, aus dem Dialog beim Start ({@link FxApplication}); an die Datenbank geht es über
+ * {@link DatabaseGate}. Keine Spring-Bean,
  * weil das Passwort gebraucht wird, bevor der Spring-Kontext startet. Das Passwort wird nie
  * gespeichert oder geloggt.
  */
@@ -53,29 +48,5 @@ public class MasterPassword {
             }
         }
         return false;
-    }
-
-    /**
-     * Setzt das Passwort mit höchster Priorität als {@code spring.datasource.password}. Es liegt damit
-     * als String im Spring-Environment, solange die Anwendung läuft; Hikari braucht es als String.
-     * Ist die Datei-Datenbank verschlüsselt ({@code CIPHER=} in {@code spring.datasource.url}), wird daraus
-     * „Dateipasswort Leerzeichen Masterpasswort“ ({@link DatabaseKey#jdbcPassword}); In-Memory-Datenbanken
-     * der Tests bekommen das Passwort unverändert.
-     */
-    static ApplicationContextInitializer<ConfigurableApplicationContext> asDatasourcePassword(String password) {
-        return context -> {
-            ConfigurableEnvironment environment = context.getEnvironment();
-            String url = environment.getProperty("spring.datasource.url", "");
-            String value = password;
-            if (url.toUpperCase(Locale.ROOT).contains(";CIPHER=")) {
-                char[] master = password.toCharArray();
-                char[] jdbc = DatabaseKey.jdbcPassword(master, DatabaseMode.of(environment));
-                value = new String(jdbc);
-                Arrays.fill(master, '\0');
-                Arrays.fill(jdbc, '\0');
-            }
-            environment.getPropertySources().addFirst(
-                    new MapPropertySource("bankdesk-masterpasswort", Map.of("spring.datasource.password", value)));
-        };
     }
 }

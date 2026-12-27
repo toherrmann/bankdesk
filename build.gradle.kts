@@ -70,6 +70,16 @@ springBoot {
     mainClass = "de.bankdesk.BankDeskApplication"
 }
 
+// Schnellerer Start (Feature 40): Die JVM legt beim Beenden ein CDS-Archiv der geladenen Klassen an und nutzt es beim
+// nächsten Start (gemessen 6,6 s → 3,8 s bis Spring läuft); nach einem Build legt sie es selbst neu an. CDS nimmt nur
+// Jars, keine Klassenordner, deshalb startet bootRun aus dem Jar statt aus build/classes. Die Pakete machen es genauso
+// (jpackageImage, sharedArchive).
+tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
+    val archive = layout.buildDirectory.file("cds/bankdesk.jsa")
+    classpath = files(tasks.jar) + sourceSets.main.get().runtimeClasspath.filter { it.isFile }
+    jvmArgs("-XX:+AutoCreateSharedArchive", "-XX:SharedArchiveFile=" + archive.get().asFile.absolutePath)
+}
+
 tasks.withType<Test> {
     useJUnitPlatform()
     // JavaFX lädt native Bibliotheken
@@ -280,6 +290,19 @@ val runtimeModules = listOf(
     "jdk.httpserver", "jdk.jfr", "jdk.localedata", "jdk.management", "jdk.net", "jdk.security.auth", "jdk.unsupported",
     "jdk.xml.dom", "jdk.zipfs").joinToString(",")
 
+// CDS-Archiv der installierten App (Feature 40): Die JVM legt es beim ersten Beenden an und erneuert es nach einem
+// Update selbst (Zeitstempel und Größe der Jars passen dann nicht mehr). Ein mitgelieferter AOT-Cache aus einem
+// Trainingslauf (3,5 statt 4,5 s) griff nach der Installation nie: jpackage setzt beim Bau der Installer die
+// Zeitstempel der Jars neu, und JavaFX auf dem Modulpfad verlangt denselben absoluten Pfad (geprüft 27.12.2026).
+// Der Pfad muss beschreibbar sein; der Starter löst $HOME in der .cfg auf. Windows installiert pro Benutzer nach
+// %LOCALAPPDATA%\Programs\BankDesk, dort ist $APPDIR beschreibbar (eine Deinstallation löscht das Archiv mit).
+// BankDeskApplication legt den Ordner an. UNGEPRÜFT: Windows und macOS (ob $APPDIR bzw. $HOME so aufgelöst wird).
+val sharedArchive = when (packagingOs) {
+    "windows" -> "\$APPDIR/bankdesk.jsa"
+    "macos" -> "\$HOME/Library/Caches/BankDesk/bankdesk.jsa"
+    else -> "\$HOME/.cache/bankdesk/bankdesk.jsa"
+}
+
 val jpackageImage by tasks.registering(Exec::class) {
     description = "Baut das App-Image mit eigener Java-Laufzeit (build/jpackage/image)."
     group = "distribution"
@@ -313,10 +336,14 @@ val jpackageImage by tasks.registering(Exec::class) {
             "--java-options", "--module-path \$APPDIR/javafx",
             "--java-options", "--add-modules javafx.controls,javafx.fxml,javafx.web",
             "--java-options", "--enable-native-access=ALL-UNNAMED,javafx.graphics,javafx.web,javafx.media",
+            // Schnellerer Start (Feature 40): CDS-Archiv, das die JVM beim ersten Beenden selbst anlegt
+            "--java-options", "-XX:+AutoCreateSharedArchive",
+            "--java-options", "-XX:SharedArchiveFile=" + sharedArchive,
             "--arguments", "--spring.profiles.active=fints",
             "--add-launcher", "BankDesk Testbank=" + testbank.get().asFile.absolutePath,
             "--add-modules", runtimeModules,
-            "--jlink-options", "--strip-debug --no-header-files --no-man-pages --compress=zip-6")
+            // Basis-CDS-Archiv der Laufzeit; ohne es legt die JVM kein eigenes Archiv an (Feature 40)
+            "--jlink-options", "--strip-debug --no-header-files --no-man-pages --compress=zip-6 --generate-cds-archive")
         if (packagingOs == "macos") {
             args += listOf("--mac-package-identifier", "de.bankdesk", "--mac-package-name", "BankDesk")
         }
