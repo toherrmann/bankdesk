@@ -14,10 +14,13 @@ spring:
 # H2 als Datei-Datenbank im Ordner data des Datenordners (bankdesk.home, AppHome; in der Entwicklung der
 # Projektordner, lokal, nicht im Repository). Der Name hängt vom Modus ab:
 # bankdesk-test mit der Mock-Bank, bankdesk mit Profil "fints" (bankdesk.db.name, DatabaseMode).
+# Die Datei ist mit AES verschlüsselt (Feature 38); den Schlüssel leitet DatabaseKey aus dem Masterpasswort ab,
+# ältere unverschlüsselte Dateien stellt DatabaseEncryption beim Start einmalig um.
   datasource:
-    url: jdbc:h2:file:${bankdesk.home:.}/data/${bankdesk.db.name};AUTO_SERVER=FALSE
+    url: jdbc:h2:file:${bankdesk.home:.}/data/${bankdesk.db.name};AUTO_SERVER=FALSE;CIPHER=AES
     username: bankdesk
-    # Aus BANKDESK_DB_PASSWORD; fehlt die Variable, fragt der Masterpasswort-Dialog beim Start (FxApplication)
+    # Aus BANKDESK_DB_PASSWORD; fehlt die Variable, fragt der Masterpasswort-Dialog beim Start (FxApplication).
+    # FxApplication setzt in beiden Fällen das zusammengesetzte Passwort für CIPHER (MasterPassword).
     password: ${BANKDESK_DB_PASSWORD:}
 
   # Schema über Flyway (src/main/resources/db/migration). Datenbanken aus der Zeit vor Flyway

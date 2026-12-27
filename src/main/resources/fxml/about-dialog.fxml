@@ -77,7 +77,7 @@
                         <Label text="BankDesk unterstützen" styleClass="field-label-strong"/>
                     </HBox>
                     <Label wrapText="true" minHeight="-Infinity" textAlignment="CENTER" styleClass="muted-small"
-                           text="BankDesk ist kostenlos. Wenn es dir Arbeit abnimmt, freue ich mich über eine Spende per PayPal."/>
+                           text="BankDesk ist kostenlos. Wenn es dir Arbeit abnimmt oder Freude macht, freue ich mich über eine Spende per PayPal."/>
                     <ImageView fx:id="qrImage" fitWidth="148" fitHeight="148" preserveRatio="true" smooth="true">
                         <Image url="@/images/paypal-qr.png"/>
                     </ImageView>

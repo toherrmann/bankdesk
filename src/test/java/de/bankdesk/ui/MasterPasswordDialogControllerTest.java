@@ -98,7 +98,7 @@ class MasterPasswordDialogControllerTest {
     @Test
     void sperrtEingabeWaehrendDesOeffnensUndZeigtFehler(FxRobot robot) {
         init(robot, false);
-        robot.interact(controller::showBusy);
+        robot.interact(() -> controller.showBusy());
 
         assertThat(visible(robot, "#busyBox")).isTrue();
         assertThat(robot.lookup("#passwordField").queryAs(Node.class).isDisabled()).isTrue();
@@ -113,6 +113,15 @@ class MasterPasswordDialogControllerTest {
         assertThat(robot.lookup("#passwordField").queryAs(Node.class).isDisabled()).isFalse();
         assertThat(text(robot, "#errorLabel")).isEqualTo("Das Masterpasswort ist falsch.");
         assertThat(visible(robot, "#errorLabel")).isTrue();
+    }
+
+    @Test
+    void zeigtTextWaehrendDerVerschluesselung(FxRobot robot) {
+        init(robot, false);
+        robot.interact(() -> controller.showBusy("Datenbank wird verschlüsselt (einmalig) …"));
+
+        assertThat(text(robot, "#busyLabel")).isEqualTo("Datenbank wird verschlüsselt (einmalig) …");
+        assertThat(controller.isBusy()).isTrue();
     }
 
     @Test
@@ -169,7 +178,7 @@ class MasterPasswordDialogControllerTest {
     void sperrtAuchSichtbareEingabeUndAugeWaehrendDesOeffnens(FxRobot robot) {
         init(robot, false);
         robot.clickOn("#showPasswordToggle");
-        robot.interact(controller::showBusy);
+        robot.interact(() -> controller.showBusy());
 
         assertThat(robot.lookup("#passwordVisibleField").queryAs(Node.class).isDisabled()).isTrue();
         assertThat(robot.lookup("#showPasswordToggle").queryAs(Node.class).isDisabled()).isTrue();
