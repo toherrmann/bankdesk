@@ -133,6 +133,11 @@ Deine Daten (Datenbank, Kontoauszüge, Logs) liegen im Benutzerordner, nicht bei
 Windows `%LOCALAPPDATA%\BankDesk`, macOS `~/Library/Application Support/BankDesk`, Linux `~/.local/share/bankdesk`.
 Eine eigene FinTS-Registrierungsnummer kannst du dort in `application-local.properties` eintragen (siehe unten).
 
+**Schnellerer Start:** Beim ersten Beenden legt Java ein Archiv der geladenen Klassen an (ca. 120 MB) und nutzt es bei
+jedem weiteren Start; das Hauptfenster erscheint dann etwa doppelt so schnell. Es liegt unter Windows beim Programm,
+unter macOS in `~/Library/Caches/BankDesk`, unter Linux in `~/.cache/bankdesk` und wird nach einem Update von selbst
+erneuert. Löschen schadet nicht.
+
 **Updates:** Beim Start fragt BankDesk bei GitHub nach dem neuesten Release (nur diese eine Anfrage an api.github.com,
 ohne persönliche Angaben). Gibt es eine neuere Version, erscheint oben neben dem Logo „Update …“. Ein Klick zeigt die
 Änderungen, „Update installieren“ lädt das passende Paket, prüft es gegen `SHA256SUMS.txt` und installiert es: unter
@@ -154,7 +159,9 @@ Mit deinen echten Bankkonten (eigene Datenbank, getrennt von den Testdaten):
 ./gradlew bootRun --args='--spring.profiles.active=fints'
 ```
 
-Voraussetzung ist ein installiertes JDK 27; alles Weitere holt Gradle beim ersten Start.
+Voraussetzung ist ein installiertes JDK 27; alles Weitere holt Gradle beim ersten Start. `bootRun` startet aus dem
+Jar und legt beim Beenden ein Klassenarchiv unter `build/cds` an, das die folgenden Starts beschleunigt (nach jedem
+Build einmal neu). Ein Start direkt aus der IDE (Klassenordner statt Jar) bekommt es nicht.
 
 **FinTS-Produktregistrierung:** Programme, die per FinTS mit Banken sprechen, brauchen eine Registrierungsnummer der
 [Deutschen Kreditwirtschaft](https://www.hbci-zka.de/register/prod_register.htm). Sie ist an den Antragsteller

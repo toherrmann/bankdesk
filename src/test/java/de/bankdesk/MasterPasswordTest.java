@@ -7,8 +7,6 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.support.GenericApplicationContext;
-import org.springframework.core.env.MapPropertySource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -17,6 +15,8 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -70,21 +70,9 @@ class MasterPasswordTest {
         assertThat(MasterPassword.isWrongPassword(new IllegalStateException("anderer Fehler"))).isFalse();
     }
 
-    @Test
-    void passwortUeberstimmtDieKonfiguration() {
-        try (GenericApplicationContext context = new GenericApplicationContext()) {
-            context.getEnvironment().getPropertySources().addLast(
-                    new MapPropertySource("yaml", Map.of("spring.datasource.password", "aus-der-konfiguration")));
-
-            MasterPassword.asDatasourcePassword("aus-dem-dialog").initialize(context);
-
-            assertThat(context.getEnvironment().getProperty("spring.datasource.password")).isEqualTo("aus-dem-dialog");
-        }
-    }
-
     /** Wie beim Start der Anwendung: Hikari, Flyway und JPA gegen eine Datei-Datenbank. */
     @Test
-    void springStartMitFalschemPasswortWirdErkannt(@TempDir Path dir) throws SQLException {
+    void springStartMitFalschemPasswortWirdErkannt(@TempDir Path dir) throws Exception {
         String url = "jdbc:h2:file:" + dir.resolve("bankdesk").toAbsolutePath();
         DriverManager.getConnection(url, "bankdesk", "richtig-123").close();
 
@@ -100,7 +88,7 @@ class MasterPasswordTest {
 
     /** Feature 38: verschlüsselte Datei, Masterpasswort mit Leerzeichen; falsches Passwort wird erkannt. */
     @Test
-    void springStartMitVerschluesselterDatenbank(@TempDir Path dir) {
+    void springStartMitVerschluesselterDatenbank(@TempDir Path dir) throws Exception {
         String url = "jdbc:h2:file:" + dir.resolve("bankdesk").toAbsolutePath() + ";CIPHER=AES";
 
         try (ConfigurableApplicationContext context = startDatabase(url, "richtig mit leerzeichen")) {
@@ -115,32 +103,39 @@ class MasterPasswordTest {
         }
     }
 
-    @Test
-    void mitCipherWirdDasPasswortZusammengesetzt() {
-        try (GenericApplicationContext context = new GenericApplicationContext()) {
-            context.getEnvironment().getPropertySources().addLast(new MapPropertySource("yaml",
-                    Map.of("spring.datasource.url", "jdbc:h2:file:./data/bankdesk-test;CIPHER=AES")));
-
-            MasterPassword.asDatasourcePassword("aus-dem-dialog").initialize(context);
-
-            assertThat(context.getEnvironment().getProperty("spring.datasource.password")).isEqualTo(
-                    new String(DatabaseKey.jdbcPassword("aus-dem-dialog".toCharArray(), DatabaseMode.TEST)));
+    /**
+     * Startet wie {@link FxApplication}: Spring läuft vorab im Hintergrund, {@link DatabaseGate#verify} prüft das
+     * Passwort; bei falschem Passwort wird der wartende Start abgebrochen und der Fehler von verify geworfen.
+     */
+    static ConfigurableApplicationContext startDatabase(String url, String password) throws Exception {
+        Path dataDir = Path.of(url.replaceFirst("^jdbc:h2:file:", "").replaceFirst(";.*$", "")).getParent();
+        DatabaseGate gate = new DatabaseGate(dataDir);
+        CompletableFuture<ConfigurableApplicationContext> started = CompletableFuture.supplyAsync(() -> {
+            try {
+                return new SpringApplicationBuilder(DatabaseOnly.class)
+                        .web(WebApplicationType.NONE)
+                        .logStartupInfo(false)
+                        .initializers(gate.initializer())
+                        .run("--spring.datasource.url=" + url, "--spring.datasource.username=bankdesk",
+                                "--spring.datasource.password=aus-der-konfiguration");
+            } catch (RuntimeException e) {
+                gate.fail(e);
+                throw e;
+            }
+        });
+        try {
+            gate.verify(password.toCharArray());
+        } catch (Exception e) {
+            gate.abort();
+            catchThrowable(started::join);
+            throw e;
         }
-    }
-
-    /** Das Passwort aus dem Dialog muss auch Kommandozeilen-Argumente überstimmen. */
-    private static ConfigurableApplicationContext startDatabase(String url, String password) {
-        return new SpringApplicationBuilder(DatabaseOnly.class)
-                .web(WebApplicationType.NONE)
-                .logStartupInfo(false)
-                .initializers(MasterPassword.asDatasourcePassword(password))
-                .run("--spring.datasource.url=" + url, "--spring.datasource.username=bankdesk",
-                        "--spring.datasource.password=aus-der-konfiguration");
+        return started.get(60, TimeUnit.SECONDS);
     }
 
     /** Nur Autokonfiguration (Datenquelle, Flyway, JPA), keine Komponenten der Oberfläche. */
     @Configuration
     @EnableAutoConfiguration
-    static class DatabaseOnly {
+    public static class DatabaseOnly {
     }
 }

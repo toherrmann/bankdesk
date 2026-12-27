@@ -20,7 +20,8 @@ spring:
     url: jdbc:h2:file:${bankdesk.home:.}/data/${bankdesk.db.name};AUTO_SERVER=FALSE;CIPHER=AES
     username: bankdesk
     # Aus BANKDESK_DB_PASSWORD; fehlt die Variable, fragt der Masterpasswort-Dialog beim Start (FxApplication).
-    # FxApplication setzt in beiden Fällen das zusammengesetzte Passwort für CIPHER (MasterPassword).
+    # In beiden Fällen prüft DatabaseGate das Masterpasswort und gibt Hikari das zusammengesetzte Passwort für CIPHER;
+    # Spring startet schon vorher und wartet an der ersten Verbindung (Feature 40).
     password: ${BANKDESK_DB_PASSWORD:}
 
   # Schema über Flyway (src/main/resources/db/migration). Datenbanken aus der Zeit vor Flyway

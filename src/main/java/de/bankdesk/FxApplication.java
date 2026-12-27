@@ -22,28 +22,38 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 
 /**
- * Startet Spring und das Hauptfenster. Ist {@code BANKDESK_DB_PASSWORD} gesetzt, startet Spring wie
- * gewohnt in {@link #init()}. Sonst fragt {@link #start(Stage)} zuerst das Masterpasswort ab und
- * startet Spring damit im Hintergrund; bei falschem Passwort bleibt der Dialog offen.
+ * Startet Spring und das Hauptfenster. Spring startet gleich in {@link #init()} im Hintergrund (Vorstart,
+ * Feature 40) und wartet bei der ersten Datenbankverbindung auf das Masterpasswort ({@link DatabaseGate}).
+ * Ist {@code BANKDESK_DB_PASSWORD} gesetzt, kommt es von dort; sonst fragt {@link #start(Stage)} es im Dialog
+ * ab, während Spring schon läuft. Bei falschem Passwort bleibt der Dialog offen.
  */
 @Slf4j
 public class FxApplication extends Application {
 
+    private final DatabaseGate gate = new DatabaseGate(AppHome.dataDir());
+    private final CompletableFuture<ConfigurableApplicationContext> starting = new CompletableFuture<>();
     private ConfigurableApplicationContext context;
 
     @Override
-    public void init() throws SQLException {
+    public void init() throws SQLException, InterruptedException {
         // Läuft im JavaFX-Init-Thread, noch vor start(). Unbehandelte Fehler (auch im FX-Thread)
         // landen im Log statt nur auf der Konsole.
         Thread.setDefaultUncaughtExceptionHandler((thread, error) ->
                 log.error("Unbehandelter Fehler im Thread {}", thread.getName(), error));
+        startSpringInBackground();
         Optional<String> fromEnvironment = MasterPassword.fromEnvironment(System.getenv());
         if (fromEnvironment.isPresent()) {
-            String password = fromEnvironment.get();
-            encryptIfNeeded(password);
-            context = startSpring(password);
+            char[] password = fromEnvironment.get().toCharArray();
+            try {
+                gate.verify(password);
+            } finally {
+                Arrays.fill(password, '\0');
+            }
+            context = awaitSpring();
         }
     }
 
@@ -59,24 +69,56 @@ public class FxApplication extends Application {
     @Override
     public void stop() {
         log.info("BankDesk wird beendet.");
+        gate.abort(); // falls Spring noch auf das Passwort wartet
         if (context != null) {
             context.close();
         }
         Platform.exit();
     }
 
-    /** @param password Masterpasswort aus dem Dialog oder aus BANKDESK_DB_PASSWORD */
-    private ConfigurableApplicationContext startSpring(String password) {
+    /**
+     * Startet Spring im Thread {@code bankdesk-start}. Bis zur ersten Datenbankverbindung läuft der Start ohne
+     * Passwort; dort wartet er auf {@link DatabaseGate#verify}. Scheitert er vorher, erfährt es die Sperre.
+     */
+    private void startSpringInBackground() {
+        String[] args = getParameters().getRaw().toArray(new String[0]);
+        Thread thread = new Thread(() -> {
+            try {
+                starting.complete(startSpring(args));
+            } catch (Throwable error) {
+                gate.fail(error);
+                starting.completeExceptionally(error);
+            }
+        }, "bankdesk-start");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private ConfigurableApplicationContext startSpring(String[] args) {
         SpringApplicationBuilder builder = new SpringApplicationBuilder(BankDeskApplication.class).headless(false)
                 .initializers(DatabaseMode.asDatabaseName())
                 // Browser öffnen geht nur über die HostServices der laufenden JavaFX-Anwendung.
                 .initializers(ctx -> ctx.getBeanFactory().registerSingleton("browserOpener",
                         (de.bankdesk.ui.BrowserOpener) uri -> getHostServices().showDocument(uri.toString())))
-                .initializers(MasterPassword.asDatasourcePassword(password));
-        ConfigurableApplicationContext started = builder.run(getParameters().getRaw().toArray(new String[0]));
+                // nach asDatabaseName, die URL enthält den Datenbanknamen
+                .initializers(gate.initializer());
+        ConfigurableApplicationContext started = builder.run(args);
         log.info("BankDesk {}, Datenordner {}", started.getEnvironment().getProperty("bankdesk.version", "(Entwicklung)"),
                 AppHome.home());
         return started;
+    }
+
+    /** Wartet auf den gestarteten Kontext; Fehler des Starts kommen unverpackt. */
+    private ConfigurableApplicationContext awaitSpring() throws InterruptedException {
+        try {
+            return starting.get();
+        } catch (ExecutionException e) {
+            switch (e.getCause()) {
+                case RuntimeException runtime -> throw runtime;
+                case Error error -> throw error;
+                default -> throw new IllegalStateException(e.getCause());
+            }
+        }
     }
 
     private void showMain(Stage stage) throws IOException {
@@ -100,16 +142,6 @@ public class FxApplication extends Application {
         return DatabaseMode.detect(List.copyOf(getParameters().getRaw()), System.getenv(), System.getProperties());
     }
 
-    /** Stellt eine ältere, unverschlüsselte Datenbankdatei vor dem Start von Spring auf AES um (Feature 38). */
-    private void encryptIfNeeded(String password) throws SQLException {
-        char[] master = password.toCharArray();
-        try {
-            DatabaseEncryption.encryptIfNeeded(AppHome.dataDir(), mode(), master);
-        } finally {
-            Arrays.fill(master, '\0');
-        }
-    }
-
     /** Masterpasswort-Dialog; läuft vor Spring, deshalb nicht über DialogService. */
     private void askMasterPassword(Stage mainStage) throws IOException {
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/master-password-dialog.fxml"));
@@ -128,27 +160,40 @@ public class FxApplication extends Application {
             if (controller.isBusy()) {
                 event.consume(); // Spring startet gerade; erst Ergebnis abwarten
             } else {
+                gate.abort();
                 Platform.exit();
             }
         });
 
         boolean newDatabase = !MasterPassword.databaseExists(AppHome.dataDir(), mode);
-        // Das char[] gilt nur während des Aufrufs; als String braucht es Hikari ohnehin.
+        // Das char[] gilt nur während des Aufrufs, openDatabase arbeitet mit einer Kopie.
         controller.init(newDatabase,
-                password -> openDatabase(new String(password), controller, dialog, mainStage),
-                Platform::exit);
+                password -> openDatabase(password.clone(), controller, dialog, mainStage),
+                () -> {
+                    gate.abort();
+                    Platform.exit();
+                });
         dialog.show();
     }
 
-    /** Startet Spring mit dem Masterpasswort im Hintergrund, damit der Dialog bedienbar bleibt. */
-    private void openDatabase(String password, MasterPasswordDialogController controller, Stage dialog, Stage mainStage) {
+    /**
+     * Prüft das Masterpasswort im Hintergrund, damit der Dialog bedienbar bleibt, und wartet dann auf den
+     * schon laufenden Start von Spring. Ein falsches Passwort lässt die Sperre zu; der Dialog fragt erneut.
+     *
+     * @param password Kopie aus dem Dialog, wird hier überschrieben
+     */
+    private void openDatabase(char[] password, MasterPasswordDialogController controller, Stage dialog, Stage mainStage) {
         controller.showBusy(DatabaseEncryption.needsEncryption(AppHome.dataDir(), mode())
                 ? "Datenbank wird verschlüsselt (einmalig) …" : "Datenbank wird geöffnet …");
         Task<ConfigurableApplicationContext> task = new Task<>() {
             @Override
-            protected ConfigurableApplicationContext call() throws SQLException {
-                encryptIfNeeded(password);
-                return startSpring(password);
+            protected ConfigurableApplicationContext call() throws SQLException, InterruptedException {
+                try {
+                    gate.verify(password);
+                } finally {
+                    Arrays.fill(password, '\0');
+                }
+                return awaitSpring();
             }
         };
         task.setOnSucceeded(event -> {
@@ -175,7 +220,7 @@ public class FxApplication extends Application {
                 controller.showError("Die Datenbank konnte nicht geöffnet werden. Details stehen im Log.");
             }
         });
-        Thread thread = new Thread(task, "bankdesk-start");
+        Thread thread = new Thread(task, "bankdesk-passwort");
         thread.setDaemon(true);
         thread.start();
     }
