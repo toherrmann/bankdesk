@@ -3,13 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BankDesk – Online-Banking für den Desktop</title>
+<title>BankDesk – Online-Banking für den Desktop (FinTS/HBCI, Open Source)</title>
 <meta name="description" content="BankDesk: freies Online-Banking für Linux, Windows und macOS. Alle Konten, Umsätze, Überweisungen, Depot und Kontoauszüge per FinTS – deine Daten bleiben auf deinem Rechner.">
 <meta property="og:title" content="BankDesk – Online-Banking für den Desktop">
 <meta property="og:description" content="Alle Konten, Umsätze und Aufträge in einem Fenster – per FinTS direkt mit deiner Bank, Open Source, für Linux, Windows und macOS.">
 <meta property="og:image" content="https://toherrmann.github.io/bankdesk/demo/02-kontenrundruf.gif">
 <meta property="og:type" content="website">
+<link rel="canonical" href="https://toherrmann.github.io/bankdesk/">
+<meta property="og:url" content="https://toherrmann.github.io/bankdesk/">
+<meta property="og:site_name" content="BankDesk">
+<meta property="og:locale" content="de_DE">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="author" content="Torsten Herrmann">
 <link rel="icon" type="image/png" href="assets/favicon.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "BankDesk",
+  "alternateName": "BankDesk Online-Banking",
+  "description": "Freies Online-Banking für den Desktop: alle Konten, Umsätze, Überweisungen, Depot und Kontoauszüge per FinTS/HBCI und PSD2 in einem Fenster. Die Daten bleiben verschlüsselt auf dem eigenen Rechner.",
+  "url": "https://toherrmann.github.io/bankdesk/",
+  "downloadUrl": "https://github.com/toherrmann/bankdesk/releases/latest",
+  "installUrl": "https://github.com/toherrmann/bankdesk/releases/latest",
+  "codeRepository": "https://github.com/toherrmann/bankdesk",
+  "applicationCategory": "FinanceApplication",
+  "operatingSystem": "Windows 10, Windows 11, macOS, Linux",
+  "inLanguage": "de",
+  "isAccessibleForFree": true,
+  "license": "https://opensource.org/licenses/MIT",
+  "screenshot": "https://toherrmann.github.io/bankdesk/demo/02-kontenrundruf.gif",
+  "keywords": "Online-Banking, FinTS, HBCI, PSD2, Homebanking, Linux, Windows, macOS, Open Source, StarMoney-Alternative, DATEV-Export",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+  "author": { "@type": "Person", "name": "Torsten Herrmann", "url": "https://github.com/toherrmann" }
+}
+</script>
 <style>
   /* Farben wie in der App (src/main/resources/css/bankdesk.css) */
   :root {
@@ -70,6 +98,7 @@
     overflow: hidden;
   }
   .hero h1 { font-size: clamp(34px, 5vw, 58px); line-height: 1.1; margin: 0 0 18px; letter-spacing: -.5px; }
+  .hero h1 .name { display: block; font-size: 15px; line-height: 1.4; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #FFC08F; margin-bottom: 12px; }
   .hero p.lead { font-size: clamp(18px, 2vw, 22px); max-width: 760px; margin: 0 0 32px; opacity: .95; }
   .hero .center { text-align: center; display: flex; flex-direction: column; align-items: center; }
   .cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
@@ -203,7 +232,7 @@
 <main id="inhalt">
 <section class="hero" aria-labelledby="titel">
   <div class="wrap center">
-    <h1 id="titel">Online-Banking für den Desktop</h1>
+    <h1 id="titel"><span class="name">BankDesk</span> Online-Banking für den Desktop</h1>
     <p class="lead">Alle Konten, Umsätze und Aufträge in einem Fenster – per FinTS direkt mit deiner Bank.
       Frei, quelloffen und für Linux, Windows und macOS. Deine Daten bleiben auf deinem Rechner.</p>
     <div class="cta">
