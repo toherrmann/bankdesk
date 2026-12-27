@@ -390,10 +390,35 @@ fun wixResources(): String {
     <CustomAction Id="BdKeepUserData" Property="BdPowerShell" Execute="immediate" Return="ignore"
         ExeCommand='-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "${script.replace("'", "&apos;")}"' />
     $sequence
-      <Custom Action="BdPowerShellPath" After="JpFindRelatedProducts">$condition</Custom>
+      <Custom Action="BdPowerShellPath" After="FindRelatedProducts">$condition</Custom>
       <Custom Action="BdKeepUserData" After="BdPowerShellPath">$condition</Custom>"""
-    dir.resolve("main.wxs").writeText(source.replace(sequence, actions.trimStart()))
+    dir.resolve("main.wxs").writeText(withoutMsiCa(source.replace(sequence, actions.trimStart())))
     return dir.absolutePath
+}
+
+// Jede Installation startete die DLL msica.dll von jpackage (JpFindRelatedProducts → FindRelatedProductsEx). Sie ist
+// nicht signiert, und Smart App Control (frisch installiertes Windows 11) blockiert sie: „A DLL required for this
+// install to complete could not be run“ (Fehler 1723, beobachtet 27.12.2026 mit 1.1.0). Signieren dürfen wir sie nicht
+// (SignPath signiert nur aus eigenem Quelltext Gebautes, Feature 41). Sie wiederholt nur die Upgrade-Suche für
+// Versionen mit mehr als drei Stellen; für X.Y.Z setzt das Standard-FindRelatedProducts JP_UPGRADABLE_FOUND und
+// JP_DOWNGRADABLE_FOUND über die Upgrade-Tabelle genauso. Geprüft im Job windows-upgrade.
+fun withoutMsiCa(wxs: String): String {
+    val removals = listOf(
+        Regex("""\s*<Binary Id="JpCaDll"[^>]*/>"""),
+        Regex("""\s*<CustomAction Id="JpFindRelatedProducts"[^>]*/>"""),
+        Regex("""\s*<Custom Action="JpFindRelatedProducts"[^>]*/>"""))
+    var result = wxs
+    for (removal in removals) {
+        if (!removal.containsMatchIn(result)) {
+            throw GradleException("main.wxs von jpackage hat einen anderen Aufbau (${removal.pattern}); msica.dll prüfen")
+        }
+        result = removal.replace(result, "")
+    }
+    result = result.replace("After=\"JpFindRelatedProducts\"", "After=\"FindRelatedProducts\"")
+    if (result.contains("JpCaDll") || result.contains("JpFindRelatedProducts")) {
+        throw GradleException("main.wxs: msica.dll nicht vollständig entfernt")
+    }
+    return result
 }
 
 val jpackageInstaller by tasks.registering {

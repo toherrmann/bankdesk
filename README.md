@@ -116,9 +116,17 @@ FinTS-Produktregistrierung ist enthalten.
 | Linux (x64) | `BankDesk-…-linux-x64.deb` / `.rpm` | `sudo apt install ./BankDesk-…deb` bzw. `sudo dnf install ./BankDesk-…rpm`; Programm unter `/opt/bankdesk`. Zum Speichern der PIN braucht es einen Schlüsselbund (GNOME Keyring oder KWallet). |
 | alle | `…-portable.zip` / `.tar.gz` | Zum Entpacken ohne Installation, Start über `bin/BankDesk` (macOS: `BankDesk.app`). |
 
-Die Pakete sind noch nicht signiert, haben aber einen Herkunftsnachweis von GitHub: `gh attestation verify
-BankDesk-….msi --repo toherrmann/bankdesk` bestätigt, dass die Datei unverändert aus diesem Repository und seinem
-Release-Workflow stammt. Prüfsummen stehen in `SHA256SUMS.txt`.
+Alle Pakete haben einen Herkunftsnachweis von GitHub: `gh attestation verify BankDesk-….msi --repo
+toherrmann/bankdesk` bestätigt, dass die Datei unverändert aus diesem Repository und seinem Release-Workflow stammt.
+Prüfsummen stehen in `SHA256SUMS.txt`.
+
+**Code-Signatur (Windows):** Die Windows-Pakete werden über [SignPath](https://signpath.org) signiert, sobald die
+Aufnahme in das Open-Source-Programm der SignPath Foundation bestätigt ist; bis dahin sind sie unsigniert. Als
+Herausgeber steht dann „SignPath Foundation“. Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org). Ablauf, Rollen und Datenschutz:
+[Code signing policy](https://toherrmann.github.io/bankdesk/code-signing.html). Das MSI startet beim Installieren
+keine nicht signierte DLL mehr (ab 1.1.1), die Smart App Control unter Windows 11 sonst blockiert („A DLL required for
+this install to complete could not be run“).
 
 > **Wichtig für Windows-Installationen von 1.0.0 und 1.0.1:** Diese Versionen lagen im selben Ordner wie die Daten
 > (`%LOCALAPPDATA%\BankDesk`), und das Deinstallieren bzw. ein Update auf 1.0.1 löscht diesen Ordner samt Datenbank.

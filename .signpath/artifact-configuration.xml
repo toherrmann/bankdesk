@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Artefakt-Konfiguration für SignPath (Feature 41), in SignPath als Standardkonfiguration des Projekts bankdesk
+  hinterlegen. Der Release-Workflow (Job sign) lädt das MSI und das portable ZIP für Windows als ein Artefakt hoch.
+  Signiert werden nur die Starter, die jpackage für BankDesk baut, und das MSI; Java-Laufzeit und JavaFX stammen nicht
+  aus diesem Repository und werden nach den Bedingungen der SignPath Foundation nicht mit deren Zertifikat signiert.
+  UNGEPRÜFT bis zum ersten Signierlauf: Pfade der Starter im MSI.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <msi-file path="BankDesk-*-windows-x64.msi">
+      <pe-file-set product-name="BankDesk">
+        <include path="**/BankDesk.exe"/>
+        <include path="**/BankDesk Testbank.exe"/>
+        <for-each>
+          <authenticode-sign/>
+        </for-each>
+      </pe-file-set>
+      <authenticode-sign/>
+    </msi-file>
+    <zip-file path="BankDesk-*-windows-x64-portable.zip">
+      <pe-file-set product-name="BankDesk">
+        <include path="BankDesk/BankDesk.exe"/>
+        <include path="BankDesk/BankDesk Testbank.exe"/>
+        <for-each>
+          <authenticode-sign/>
+        </for-each>
+      </pe-file-set>
+    </zip-file>
+  </zip-file>
+</artifact-configuration>

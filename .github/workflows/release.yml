@@ -102,6 +102,12 @@ jobs:
           fi
           ./gradlew packageRelease -x test -PreleaseVersion="$VERSION" -PfintsProductId="$FINTS_PRODUCT_ID"
 
+      # Welche ausführbaren Dateien sind signiert? Smart App Control blockiert nicht signierten Code (Feature 41).
+      - name: Signaturen auflisten
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./src/packaging/windows/signatures.ps1 -Image build/jpackage/image -Msi (Get-ChildItem build/release/*.msi | Select-Object -First 1).FullName
+
       - uses: actions/upload-artifact@v7
         with:
           name: pakete-${{ runner.os }}
@@ -109,17 +115,90 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Windows-Pakete signieren (SignPath Foundation, Feature 41): MSI samt Startern und die Starter im portablen ZIP,
+  # in einem Auftrag je Release; SignPath wartet auf die Freigabe von Hand im Portal. Konfiguration der Dateien in
+  # .signpath/artifact-configuration.xml (in SignPath hinterlegt). Ohne Secret SIGNPATH_API_TOKEN bleiben sie unsigniert.
+  sign:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      signed: ${{ steps.check.outputs.signed }}
+    steps:
+      - name: Signatur eingerichtet?
+        id: check
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if [[ -z "$SIGNPATH_API_TOKEN" ]]; then
+            echo "::warning::Secret SIGNPATH_API_TOKEN fehlt: Windows-Pakete bleiben unsigniert."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@v8
+        if: steps.check.outputs.signed == 'true'
+        with:
+          name: pakete-Windows
+          path: unsigniert
+
+      - name: Zu signierende Pakete hochladen
+        id: upload
+        if: steps.check.outputs.signed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-unsigniert
+          path: |
+            unsigniert/*.msi
+            unsigniert/*-portable.zip
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Signieren (Freigabe im SignPath-Portal)
+        if: steps.check.outputs.signed == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: bankdesk
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signiert
+
+      - uses: actions/upload-artifact@v7
+        if: steps.check.outputs.signed == 'true'
+        with:
+          name: signiert-Windows
+          path: signiert/*
+          if-no-files-found: error
+          retention-days: 14
+
   # Upgrade vom veröffentlichten MSI 1.0.1 und Deinstallation dürfen den Datenordner nicht löschen
   # (Datenverlust beim Upgrade 1.0.0 → 1.0.1, siehe wixResources in build.gradle.kts).
+  # Bei Releases mit Signatur wird das signierte MSI geprüft; ein übersprungenes sign (PR, ohne Secret) hält nicht auf.
   windows-upgrade:
-    needs: package
+    needs: [package, sign]
+    if: ${{ !failure() && !cancelled() }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
+        if: needs.sign.outputs.signed != 'true'
         with:
           name: pakete-Windows
+          path: neu
+      - uses: actions/download-artifact@v8
+        if: needs.sign.outputs.signed == 'true'
+        with:
+          name: signiert-Windows
           path: neu
       - name: Upgrade und Deinstallation behalten die Daten
         shell: pwsh
@@ -134,8 +213,8 @@ jobs:
           retention-days: 7
 
   release:
-    if: github.ref_type == 'tag'
-    needs: [package, windows-upgrade]
+    if: ${{ github.ref_type == 'tag' && !failure() && !cancelled() }}
+    needs: [package, sign, windows-upgrade]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -149,6 +228,16 @@ jobs:
           path: pakete
           pattern: pakete-*
           merge-multiple: true
+
+      - name: Unsignierte Windows-Pakete entfernen
+        if: needs.sign.outputs.signed == 'true'
+        run: rm pakete/*-windows-x64.msi pakete/*-windows-x64-portable.zip
+
+      - uses: actions/download-artifact@v8
+        if: needs.sign.outputs.signed == 'true'
+        with:
+          name: signiert-Windows
+          path: pakete
 
       - name: Prüfsummen
         working-directory: pakete
