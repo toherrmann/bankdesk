@@ -380,9 +380,10 @@ fun wixResources(): String {
         throw GradleException("main.wxs von jpackage hat einen anderen Aufbau; Datenschutz beim Upgrade prüfen")
     }
     val condition = "JP_UPGRADABLE_FOUND OR JP_DOWNGRADABLE_FOUND"
-    val script = "Get-ChildItem -LiteralPath 'HKCU:\\Software\\$vendor\\BankDesk' -ErrorAction SilentlyContinue | " +
-        "ForEach-Object { \$k = \$_; foreach (\$n in \$k.GetValueNames()) { if (\$n -like 'RM_RF*') { " +
-        "Remove-ItemProperty -LiteralPath \$k.PSPath -Name \$n } } }"
+    // Nur Cmdlets mit Platzhaltern, keine Methodenaufrufe: Mit Smart App Control läuft PowerShell im Constrained
+    // Language Mode, dort wäre z. B. RegistryKey.GetValueNames() verboten (Feature 41).
+    val script = "Remove-ItemProperty -Path 'HKCU:\\Software\\$vendor\\BankDesk\\*' -Name 'RM_RF*' " +
+        "-ErrorAction SilentlyContinue"
     val actions = """
     <!-- BankDesk: vor dem Entfernen einer älteren Version deren gemerktes Installationsverzeichnis vergessen,
          damit ihre Deinstallation den Datenordner nicht löscht (build.gradle.kts, wixResources). -->
