@@ -353,6 +353,69 @@ val jpackageImage by tasks.registering(Exec::class) {
 }
 
 val installerTypes = providers.gradleProperty("installerTypes")
+// Linux-Pakete: jpackage trägt die Starter im postinst (bzw. %post) per xdg-desktop-menu ins Menü ein. Auf Systemen ohne
+// Desktop fehlen die Menüverzeichnisse („No writable system menu directory found“); dann scheiterte die Installation des
+// .deb ganz (postinst mit set -e, dpkg Status 3), beim Entfernen ebenso das prerm (beobachtet im Starttest, PR #31).
+// Die Vorlagen aus dem JDK bekommen deshalb einen Rahmen um die Menübefehle: Fehler dort sind nur ein Hinweis.
+// Geprüft im Release-Workflow (Job smoke: Runner ohne Menüverzeichnisse) und hier nach dem Bau (checkLinuxScripts).
+val linuxMenuMarker = "BankDesk: Menüeintrag"
+
+fun linuxResources(type: String): String {
+    val dir = layout.buildDirectory.dir("jpackage/linux-$type").get().asFile
+    val extracted = layout.buildDirectory.dir("jpackage/linux-jdk").get().asFile
+    delete(dir, extracted)
+    dir.mkdirs()
+    val extract = providers.exec {
+        commandLine(jdkTool("jimage").get(), "extract", "--dir", extracted.absolutePath,
+            "--include", "regex:.*/jdk/jpackage/internal/resources/template\\.(postinst|prerm|spec)",
+            jdkHome.get().file("lib/modules").asFile.absolutePath)
+        isIgnoreExitValue = true
+    }
+    if (extract.result.get().exitValue != 0) {
+        throw GradleException("Paketvorlagen nicht aus dem JDK gelesen:\n" + extract.standardError.asText.get())
+    }
+    fun template(name: String) = extracted.walkTopDown().single { it.name == "template.$name" }.readText()
+    val install = guardedMenu("DESKTOP_COMMANDS_INSTALL",
+        "echo \"$linuxMenuMarker nicht angelegt (kein Menüverzeichnis, z. B. System ohne Desktop). " +
+            "Start mit /opt/bankdesk/bin/BankDesk\" >&2")
+    val uninstall = guardedMenu("DESKTOP_COMMANDS_UNINSTALL", "echo \"$linuxMenuMarker nicht entfernt.\" >&2")
+    // Dateinamen, unter denen jpackage eigene Vorlagen aus --resource-dir nimmt
+    if (type == "deb") {
+        dir.resolve("postinst").writeText(patchLine(template("postinst"), "DESKTOP_COMMANDS_INSTALL", install))
+        dir.resolve("prerm").writeText(patchLine(template("prerm"), "DESKTOP_COMMANDS_UNINSTALL", uninstall))
+    } else {
+        dir.resolve("bankdesk.spec").writeText(patchLine(patchLine(template("spec"),
+            "DESKTOP_COMMANDS_INSTALL", install), "DESKTOP_COMMANDS_UNINSTALL", uninstall))
+    }
+    return dir.absolutePath
+}
+
+// Unterschale mit „true“ davor, damit sie auch ohne Menübefehle gültig ist; als Bedingung ohne set -e, ihr Status ist
+// der des letzten Befehls.
+fun guardedMenu(placeholder: String, hint: String) = "if ! ( true\n$placeholder\n); then\n    $hint\nfi"
+
+fun patchLine(text: String, placeholder: String, replacement: String): String {
+    val line = Regex("(?m)^" + placeholder + "$")
+    if (line.findAll(text).count() != 1) {
+        throw GradleException("Vorlage von jpackage hat einen anderen Aufbau ($placeholder); Menüeintrag prüfen")
+    }
+    return text.replace(line, Regex.escapeReplacement(replacement))
+}
+
+// Prüft im fertigen Paket, dass jpackage die eigenen Skripte genommen hat (sonst stimmt der Dateiname nicht).
+fun checkLinuxScripts(type: String, file: File) {
+    val command = if (type == "deb") listOf("dpkg-deb", "-I", file.absolutePath, "postinst")
+        else listOf("rpm", "-qp", "--scripts", file.absolutePath)
+    val run = providers.exec {
+        commandLine(command)
+        isIgnoreExitValue = true
+    }
+    if (run.result.get().exitValue != 0 || !run.standardOutput.asText.get().contains(linuxMenuMarker)) {
+        throw GradleException("$type ohne abgesicherten Menüeintrag (eigene Vorlage nicht übernommen):\n" +
+            run.standardOutput.asText.get() + run.standardError.asText.get())
+    }
+}
+
 // BankDesk 1.0.0 und 1.0.1 installierten unter Windows nach %LOCALAPPDATA%\BankDesk – dort liegen auch die Daten
 // (AppHome). jpackage merkt sich das Installationsverzeichnis als Registry-Wert RM_RF… unter
 // HKCU\Software\<Hersteller>\BankDesk\<Version> und löscht es beim Deinstallieren rekursiv (util:RemoveFolderEx), auch
@@ -453,7 +516,8 @@ val jpackageInstaller by tasks.registering {
                     "--linux-menu-group", "Office;Finance",
                     "--linux-app-category", if (type == "deb") "misc" else "Applications/Productivity",
                     "--linux-shortcut",
-                    "--about-url", "https://github.com/toherrmann/bankdesk") +
+                    "--about-url", "https://github.com/toherrmann/bankdesk",
+                    "--resource-dir", linuxResources(type)) +
                     (if (type == "deb") listOf("--linux-deb-maintainer", "29305547+toherrmann@users.noreply.github.com")
                     else listOf("--linux-rpm-license-type", "MIT"))
                 "msi" -> args += listOf(
@@ -475,6 +539,7 @@ val jpackageInstaller by tasks.registering {
                     run.standardOutput.asText.get() + run.standardError.asText.get())
             }
             val built = tmp.listFiles()!!.single { it.name.endsWith(".$type") }
+            if (type == "deb" || type == "rpm") checkLinuxScripts(type, built)
             val target = releaseDir.get().file("BankDesk-$packageVersion-$packagingOs-$packagingArch.$type").asFile
             target.parentFile.mkdirs()
             built.copyTo(target, overwrite = true)

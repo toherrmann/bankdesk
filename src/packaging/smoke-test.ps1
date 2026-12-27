@@ -43,9 +43,8 @@ if ($IsWindows) {
     $archive = Join-Path $HOME 'Library/Caches/BankDesk/bankdesk.jsa'
 } else {
     $deb = Get-Package '*.deb'
-    # Der Runner ist ein Server ohne Menüverzeichnisse; ohne sie scheitert xdg-desktop-menu im postinst des
-    # Pakets („No writable system menu directory found“). Desktop-Systeme haben sie.
-    sudo mkdir -p /etc/xdg/menus /usr/share/applications /usr/share/desktop-directories
+    # Der Runner ist ein Server ohne Menüverzeichnisse: prüft zugleich, dass das Paket dann trotzdem installiert
+    # (Menüeintrag nur als Hinweis, linuxResources in build.gradle.kts).
     sudo apt-get install -y $deb
     if ($LASTEXITCODE -ne 0) { throw "apt-get install endete mit $LASTEXITCODE" }
     # ohne Bildschirm: virtueller X-Server, damit die echte GTK-Oberfläche von JavaFX läuft
