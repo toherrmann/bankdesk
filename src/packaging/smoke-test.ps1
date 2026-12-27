@@ -76,7 +76,7 @@ function Invoke-BankDesk([string] $run) {
     if ($process.ExitCode -ne 0) { throw "${run}: BankDesk endete mit $($process.ExitCode), Ausgabe in $LogDir\$run.out" }
     if (-not (Test-Path -LiteralPath $log)) { throw "${run}: kein Log unter $log" }
     $windows = @(Select-String -LiteralPath $log -Pattern 'Hauptfenster geöffnet')
-    if ($windows.Count -le $before) { throw "${run}: kein „Hauptfenster geöffnet“ in $log" }
+    if ($windows.Count -le $before) { throw "${run}: kein 'Hauptfenster geöffnet' in $log" }
     $opened = [DateTimeOffset]::Parse(($windows[-1].Line -split '\s+')[0])
     $seconds = [math]::Round(($opened - $started).TotalSeconds, 1)
     Write-Host "${run}: Hauptfenster nach $seconds s, beendet mit 0"
