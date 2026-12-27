@@ -95,10 +95,11 @@ Für Selbstständige, Vereine und alle, die ihre Finanzen sauber verbuchen wolle
 - **Direkt zur Bank:** BankDesk spricht per FinTS direkt mit deiner Bank. Kein Server eines Dritten sieht deine Daten.
 - **PIN im Schlüsselbund:** Gespeichert wird die PIN nur im Schlüsselbund des Systems (Linux Secret Service, macOS
   Keychain, Windows Credential Manager) – nie in der Datenbank. TANs werden nie gespeichert, PIN und TAN nie geloggt.
-- **Masterpasswort:** Die lokale Datenbank öffnet BankDesk nur mit dem Masterpasswort, das beim ersten Start
-  festgelegt wird. **Die Datenbankdatei selbst ist (noch) nicht verschlüsselt**, ebenso wenig die archivierten
-  Kontoauszüge (PDF): Wer Zugriff auf deine Dateien hat, kann sie lesen. Schütze den Ordner `data/` deshalb wie andere
-  vertrauliche Unterlagen, z. B. mit einer verschlüsselten Festplatte.
+- **Verschlüsselte Datenbank:** Die lokale Datenbank ist mit AES verschlüsselt; der Schlüssel wird aus dem
+  Masterpasswort abgeleitet, das du beim ersten Start festlegst, und nie gespeichert. Ohne das Masterpasswort sind
+  die Daten nicht lesbar – auch nicht für dich, es lässt sich nicht wiederherstellen. Eine Datenbank aus einer älteren
+  Version stellt BankDesk beim ersten Start einmalig um. Die archivierten Kontoauszüge (PDF) liegen weiterhin
+  unverschlüsselt im Ordner `data/`; eine verschlüsselte Festplatte bleibt deshalb empfehlenswert.
 - **Nichts geht ohne dich:** Jede Überweisung zeigt vorher alle Daten und braucht deine TAN; weicht der Empfängername
   ab, entscheidest du.
 
@@ -184,7 +185,7 @@ mit echten Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex), ebenso der
 (Commerzbank, DKB). Überweisungen, Daueraufträge und der DATEV-Import beim Steuerberater sind umgesetzt, aber noch
 nicht mit echten Banken erprobt – bitte zuerst mit kleinen Beträgen testen.
 
-Als Nächstes geplant: Auswertungen und Diagramme je Sachkonto und Monat, Verschlüsselung der Datenbankdatei.
+Als Nächstes geplant: Auswertungen und Diagramme je Sachkonto und Monat.
 
 ## Für Entwickler
 
@@ -195,6 +196,7 @@ an Olaf Willuhn und die hbci4j-Community. Entwickelt mit Unterstützung von Clau
 ./gradlew build       # kompilieren und testen (UI-Tests laufen headless)
 ./gradlew demoGifs    # die Demo-GIFs neu aufnehmen (build/demo)
 ./gradlew packageRelease -PreleaseVersion=1.0.0   # Pakete des laufenden Systems bauen (build/release)
+./gradlew -q --console=plain dbAccess --args=test # URL und Passwort der verschlüsselten Datenbank für externe Werkzeuge
 ```
 
 Ein Release entsteht, wenn ein Tag `vX.Y.Z` gepusht wird: GitHub Actions baut die Pakete auf Linux, Windows und macOS

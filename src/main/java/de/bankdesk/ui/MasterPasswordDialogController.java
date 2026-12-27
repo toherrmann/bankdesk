@@ -39,6 +39,7 @@ public class MasterPasswordDialogController {
     @FXML private FontIcon showPasswordIcon;
     @FXML private Tooltip showPasswordTooltip;
     @FXML private HBox busyBox;
+    @FXML private Label busyLabel;
     @FXML private Label errorLabel;
     @FXML private Button openButton;
     @FXML private Button cancelButton;
@@ -69,6 +70,12 @@ public class MasterPasswordDialogController {
 
     /** Während die Datenbank geöffnet wird: Eingaben sperren, Fortschritt zeigen. */
     public void showBusy() {
+        showBusy("Datenbank wird geöffnet …");
+    }
+
+    /** Wie {@link #showBusy()} mit eigenem Text, z. B. während der einmaligen Verschlüsselung. */
+    public void showBusy(String message) {
+        busyLabel.setText(message);
         show(errorLabel, false);
         show(busyBox, true);
         setInputDisabled(true);

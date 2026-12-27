@@ -55,7 +55,8 @@ dependencies {
     implementation("org.kordamp.ikonli:ikonli-javafx:$ikonliVersion")
     implementation("org.kordamp.ikonli:ikonli-fontawesome5-pack:$ikonliVersion")
 
-    runtimeOnly("com.h2database:h2")
+    // Kompiliert, nicht nur zur Laufzeit: DatabaseEncryption nutzt ChangeFileEncryption (Feature 38)
+    implementation("com.h2database:h2")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
@@ -95,6 +96,17 @@ val demoGifs by tasks.registering(Test::class) {
     workingDir = home
     doFirst { home.mkdirs() }
     outputs.upToDateWhen { false }
+}
+
+// Zugangsdaten für externe Werkzeuge auf die verschlüsselte Datenbank (Feature 38):
+// ./gradlew -q --console=plain dbAccess --args=test  (bzw. prod)
+val dbAccess by tasks.registering(JavaExec::class) {
+    description = "Gibt URL und Passwort der verschlüsselten H2-Datenbank für externe Werkzeuge aus."
+    group = "application"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "de.bankdesk.DatabaseAccessTool"
+    standardInput = System.`in`
+    workingDir = layout.projectDirectory.asFile
 }
 
 // Programmsymbol (src/packaging/icons, src/main/resources/icons) aus dem Logo erzeugen; die Dateien werden committet.

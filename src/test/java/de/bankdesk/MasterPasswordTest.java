@@ -98,6 +98,36 @@ class MasterPasswordTest {
         }
     }
 
+    /** Feature 38: verschlüsselte Datei, Masterpasswort mit Leerzeichen; falsches Passwort wird erkannt. */
+    @Test
+    void springStartMitVerschluesselterDatenbank(@TempDir Path dir) {
+        String url = "jdbc:h2:file:" + dir.resolve("bankdesk").toAbsolutePath() + ";CIPHER=AES";
+
+        try (ConfigurableApplicationContext context = startDatabase(url, "richtig mit leerzeichen")) {
+            assertThat(context.isActive()).isTrue();
+        }
+
+        Throwable error = catchThrowable(() -> startDatabase(url, "richtig").close());
+        assertThat(MasterPassword.isWrongPassword(error)).isTrue();
+
+        try (ConfigurableApplicationContext context = startDatabase(url, "richtig mit leerzeichen")) {
+            assertThat(context.isActive()).isTrue();
+        }
+    }
+
+    @Test
+    void mitCipherWirdDasPasswortZusammengesetzt() {
+        try (GenericApplicationContext context = new GenericApplicationContext()) {
+            context.getEnvironment().getPropertySources().addLast(new MapPropertySource("yaml",
+                    Map.of("spring.datasource.url", "jdbc:h2:file:./data/bankdesk-test;CIPHER=AES")));
+
+            MasterPassword.asDatasourcePassword("aus-dem-dialog").initialize(context);
+
+            assertThat(context.getEnvironment().getProperty("spring.datasource.password")).isEqualTo(
+                    new String(DatabaseKey.jdbcPassword("aus-dem-dialog".toCharArray(), DatabaseMode.TEST)));
+        }
+    }
+
     /** Das Passwort aus dem Dialog muss auch Kommandozeilen-Argumente überstimmen. */
     private static ConfigurableApplicationContext startDatabase(String url, String password) {
         return new SpringApplicationBuilder(DatabaseOnly.class)
