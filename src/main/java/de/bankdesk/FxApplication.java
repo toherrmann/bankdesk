@@ -4,6 +4,7 @@ import de.bankdesk.ui.AppIcons;
 import de.bankdesk.ui.DialogSizing;
 import de.bankdesk.ui.MainWindowSizing;
 import de.bankdesk.ui.MasterPasswordDialogController;
+import javafx.animation.PauseTransition;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
@@ -12,6 +13,7 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -33,6 +35,9 @@ import java.util.concurrent.ExecutionException;
  */
 @Slf4j
 public class FxApplication extends Application {
+
+    /** Systemproperty für den Starttest der Pakete: nach dem Hauptfenster beenden. */
+    static final String SMOKE_TEST = "bankdesk.smoke-test";
 
     private final DatabaseGate gate = new DatabaseGate(AppHome.dataDir());
     private final CompletableFuture<ConfigurableApplicationContext> starting = new CompletableFuture<>();
@@ -135,6 +140,16 @@ public class FxApplication extends Application {
         stage.show();
         MainWindowSizing.keepOnScreen(stage);
         log.info("Hauptfenster geöffnet.");
+        if (Boolean.getBoolean(SMOKE_TEST)) {
+            // Starttest der Pakete (Release-Workflow, Job smoke): normal beenden wie mit dem Fenster-Schließen, damit
+            // auch stop() und das CDS-Archiv beim Beenden geprüft werden; die Pause lässt Hintergrundarbeit anlaufen.
+            PauseTransition pause = new PauseTransition(Duration.seconds(3));
+            pause.setOnFinished(event -> {
+                log.info("Starttest: BankDesk wird beendet.");
+                Platform.exit();
+            });
+            pause.play();
+        }
     }
 
     /** Modus vor dem Start von Spring, aus Kommandozeile, Systemproperty und Umgebung. */
