@@ -301,14 +301,13 @@ public class DialogService {
 
     /** Hinweis auf Freigabe in der Banking-App. {@code true} = Benutzer hat freigegeben. */
     public boolean confirmDecoupled(Window owner, TanTarget target, String message) {
-        ButtonType done = new ButtonType("Freigegeben", ButtonBar.ButtonData.OK_DONE);
-        ButtonType cancel = new ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE);
-        Alert alert = new Alert(Alert.AlertType.INFORMATION, withDetail(target, message), cancel, done);
-        alert.initOwner(owner);
-        alert.setTitle(target.windowTitle("Freigabe in der App"));
-        alert.setHeaderText("Bitte in der Banking-App freigeben: " + target.heading());
-        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
-        return alert.showAndWait().filter(done::equals).isPresent();
+        FXMLLoader loader = loader("/fxml/decoupled-dialog.fxml");
+        Parent root = load(loader);
+        DecoupledDialogController controller = loader.getController();
+        controller.init(target, message);
+
+        showAndWait(owner, root, target.windowTitle("Freigabe in der App"));
+        return controller.isConfirmed();
     }
 
     /**
@@ -360,12 +359,6 @@ public class DialogService {
                 + (target.detail().isEmpty() ? "" : "\n" + target.detail()));
         dialog.setContentText(message);
         return dialog.showAndWait();
-    }
-
-    /** Zusatzzeile des Zugangs (Bank, BLZ, Verfahren) vor dem Text der Bank. */
-    private static String withDetail(TanTarget target, String message) {
-        String text = target.detail().isEmpty() ? message : target.detail() + "\n\n" + message;
-        return target.step().isEmpty() ? text : target.step() + "\n\n" + text;
     }
 
     private FXMLLoader loader(String resource) {
