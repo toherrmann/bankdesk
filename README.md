@@ -128,6 +128,12 @@ certificate by [SignPath Foundation](https://signpath.org). Ablauf, Rollen und D
 keine nicht signierte DLL mehr (ab 1.1.1), die Smart App Control unter Windows 11 sonst blockiert („A DLL required for
 this install to complete could not be run“).
 
+> **Update von 1.1.0 oder älter mit Smart App Control:** Das Update scheitert mit Fehler 1723 („A DLL required for this
+> install to complete could not be run“), weil Windows dabei die alte Version mit deren Installer entfernt, und der
+> startet noch die blockierte DLL. Abhilfe, einmalig: Smart App Control (Windows-Sicherheit → App- & Browsersteuerung)
+> kurz ausschalten, das Update installieren, wieder einschalten. Ab 1.1.1 ist das nicht mehr nötig. Das Protokoll des
+> letzten Updates liegt in `%LOCALAPPDATA%\BankDesk\updates\install.log`.
+
 > **Wichtig für Windows-Installationen von 1.0.0 und 1.0.1:** Diese Versionen lagen im selben Ordner wie die Daten
 > (`%LOCALAPPDATA%\BankDesk`), und das Deinstallieren bzw. ein Update auf 1.0.1 löscht diesen Ordner samt Datenbank.
 > **Nicht deinstallieren**, sondern direkt das MSI ab 1.0.2 installieren – es entfernt die alte Version, ohne die Daten

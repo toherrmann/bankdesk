@@ -138,11 +138,15 @@ public class UpdateService {
         }
     }
 
-    /** Befehl, der das geladene Paket installiert (bzw. den Installer des Systems öffnet). */
+    /**
+     * Befehl, der das geladene Paket installiert (bzw. den Installer des Systems öffnet). Unter Windows schreibt
+     * msiexec ein ausführliches Protokoll nach {@code updates/install.log}: BankDesk beendet sich vor der Installation
+     * und kann Fehler nicht selbst melden (z. B. 1723 mit Smart App Control beim Update von 1.1.0 oder älter).
+     */
     public List<String> installCommand(Path file) {
         String name = file.toAbsolutePath().toString();
         return switch (kind) {
-            case MSI -> List.of("msiexec", "/i", name);
+            case MSI -> List.of("msiexec", "/i", name, "/l*v", installLog().toString());
             case DMG -> List.of("open", name);
             case DEB -> onPath("pkexec") && onPath("apt-get")
                     ? List.of("pkexec", "apt-get", "install", "-y", name) : List.of("xdg-open", name);
@@ -166,11 +170,16 @@ public class UpdateService {
         new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
     }
 
+    /** Protokoll der letzten Installation; ein neuer Download löscht es. */
+    public Path installLog() {
+        return updateDir.resolve("install.log").toAbsolutePath();
+    }
+
     /** Führt die Installation aus und wartet (Passwortabfrage über pkexec). Ausgabe in {@code updates/install.log}. */
     public int runInstaller(List<String> command) throws IOException, InterruptedException {
         Files.createDirectories(updateDir);
         Process process = new ProcessBuilder(command).redirectErrorStream(true)
-                .redirectOutput(updateDir.resolve("install.log").toFile()).start();
+                .redirectOutput(installLog().toFile()).start();
         int exit = process.waitFor();
         log.info("Installation für {} beendet mit Code {}", kind, exit);
         return exit;

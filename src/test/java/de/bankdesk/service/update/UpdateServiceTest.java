@@ -198,7 +198,9 @@ class UpdateServiceTest {
         assertThat(service("1.0.0", InstallKind.RPM, "linux", "x64", bin.toString()).installCommand(file))
                 .containsExactly("xdg-open", file.toString());
         List<String> msi = service("1.0.0", InstallKind.MSI, "windows", "x64", null).installCommand(file);
-        assertThat(msi).containsExactly("msiexec", "/i", file.toString());
+        // ausführliches Protokoll, weil BankDesk sich vor der Installation beendet
+        assertThat(msi).containsExactly("msiexec", "/i", file.toString(), "/l*v",
+                home.resolve("updates/install.log").toAbsolutePath().toString());
         assertThat(UpdateService.waitsForInstaller(msi)).isFalse();
         assertThat(service("1.0.0", InstallKind.DMG, "macos", "arm64", null).installCommand(file))
                 .containsExactly("open", file.toString());
