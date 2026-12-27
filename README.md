@@ -206,7 +206,7 @@ Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern wie in [S
 
 ## Unterstützen
 
-BankDesk ist kostenlos. Wenn es dir Arbeit abnimmt, freue ich mich über eine Spende per
+BankDesk ist kostenlos. Wenn es dir Arbeit abnimmt oder Freude macht, freue ich mich über eine Spende per
 [PayPal](https://www.paypal.me/TorstenBankDesk). Im Programm führt ein Klick auf das BankDesk-Logo oben rechts zu
 „Über BankDesk“ mit Version, Systemangaben und einem QR-Code für PayPal.
 
