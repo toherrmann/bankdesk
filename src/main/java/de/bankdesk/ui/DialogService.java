@@ -331,22 +331,18 @@ public class DialogService {
 
     /** Ja/Nein-Frage mit eigenen Button-Texten. {@code true} = {@code yes} gewählt. */
     public boolean ask(Window owner, String title, String header, String message, String yes, String no) {
-        ButtonType yesButton = new ButtonType(yes, ButtonBar.ButtonData.YES);
-        ButtonType noButton = new ButtonType(no, ButtonBar.ButtonData.NO);
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, message, yesButton, noButton);
-        alert.initOwner(owner);
-        alert.setTitle(title);
-        alert.setHeaderText(header);
-        return alert.showAndWait().filter(yesButton::equals).isPresent();
+        FXMLLoader loader = loader("/fxml/question-dialog.fxml");
+        Parent root = load(loader);
+        QuestionDialogController controller = loader.getController();
+        controller.init(header, message, yes, no);
+
+        showAndWait(owner, root, title);
+        return controller.isYes();
     }
 
     /** Sicherheitsabfrage. {@code true} = bestätigt. */
     public boolean confirm(Window owner, String title, String header, String message) {
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, message, ButtonType.OK, ButtonType.CANCEL);
-        alert.initOwner(owner);
-        alert.setTitle(title);
-        alert.setHeaderText(header);
-        return alert.showAndWait().filter(ButtonType.OK::equals).isPresent();
+        return ask(owner, title, header, message, "OK", "Abbrechen");
     }
 
     /** Auswahl aus einer Liste (z. B. TAN-Verfahren). Leer = abgebrochen. */

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<!-- Rückfrage (Bestätigung oder Ja/Nein) im Layout der übrigen Dialoge statt eines Standard-Alerts;
+     geöffnet über DialogService.confirm und DialogService.ask. -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="de.bankdesk.ui.QuestionDialogController"
+            prefWidth="520">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css"/>
+    </stylesheets>
+
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-question-circle"/>
+            <Label fx:id="headerLabel" styleClass="dialog-title" wrapText="true" minHeight="-Infinity"
+                   maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+        </HBox>
+    </top>
+
+    <!-- Umbrechende Labels: minHeight = USE_PREF_SIZE, sonst bleibt eine Zeile und der Rest wird abgeschnitten. -->
+    <center>
+        <VBox>
+            <padding>
+                <Insets top="22" right="28" bottom="24" left="28"/>
+            </padding>
+            <Label fx:id="messageLabel" styleClass="info-text" wrapText="true" minHeight="-Infinity" maxWidth="Infinity"/>
+        </VBox>
+    </center>
+
+    <bottom>
+        <HBox styleClass="dialog-buttons">
+            <Button fx:id="noButton" cancelButton="true" styleClass="secondary" minWidth="-Infinity" onAction="#onNo">
+                <graphic><FontIcon iconLiteral="fas-times"/></graphic>
+            </Button>
+            <Button fx:id="yesButton" defaultButton="true" styleClass="primary" minWidth="-Infinity" onAction="#onYes">
+                <graphic><FontIcon iconLiteral="fas-check"/></graphic>
+            </Button>
+        </HBox>
+    </bottom>
+
+</BorderPane>
