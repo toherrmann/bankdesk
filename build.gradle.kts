@@ -544,11 +544,12 @@ fun checkLinuxMetadata(type: String, file: File) {
     }
 }
 
-// Prüft im fertigen Paket, dass beide Menüeinträge auf unser Symbol zeigen und es mitgeliefert wird (Bug 12).
+// Prüft im fertigen Paket, dass alle Menüeinträge auf unser Symbol zeigen und es mitgeliefert wird (Bug 12).
 fun checkLinuxIcons(type: String, file: File) {
     val path = "'" + file.absolutePath.replace("'", "'\\''") + "'"
     val script = if (type == "deb") {
-        "dpkg-deb --fsys-tarfile $path | tar -xO --wildcards './opt/bankdesk/lib/*.desktop' && dpkg-deb -c $path"
+        "dpkg-deb --fsys-tarfile $path | tar -xO --wildcards './opt/bankdesk/lib/*.desktop' './usr/share/applications/*.desktop'" +
+            " && dpkg-deb -c $path"
     } else {
         "rpm2cpio $path | cpio -i --quiet --to-stdout '*.desktop' && rpm -qlp $path"
     }
@@ -558,7 +559,9 @@ fun checkLinuxIcons(type: String, file: File) {
     }
     val output = run.standardOutput.asText.get()
     val icons = output.lines().filter { it.startsWith("Icon=") }
-    if (run.result.get().exitValue != 0 || icons.size != 2 || icons.any { it != "Icon=$linuxIconPath" } ||
+    // je Starter in lib/ (von jpackage) und in /usr/share/applications (Bug 14)
+    if (run.result.get().exitValue != 0 || icons.size != 2 * desktopFileNames.size ||
+        icons.any { it != "Icon=$linuxIconPath" } ||
         !output.contains(linuxIconPath.removePrefix("/"))) {
         throw GradleException("$type: Menüeinträge ohne BankDesk-Symbol ($linuxIconPath):\n" +
             output + run.standardError.asText.get())
