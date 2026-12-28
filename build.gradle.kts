@@ -397,7 +397,8 @@ fun linuxResources(type: String): String {
     }
     fun template(name: String) = extracted.walkTopDown().single { it.name == "template.$name" }.readText()
     // Platzhalter ohne xdg-desktop-menu; die Marke zeigt checkLinuxScripts, dass die eigene Vorlage im Paket ist
-    val install = ": $linuxMenuMarker als Datei im Paket (/usr/share/applications)"
+    // (in Anführungszeichen: Klammern oder Semikolon wären sonst Shell-Syntax, Starttest scheiterte daran)
+    val install = ": \"$linuxMenuMarker als Datei im Paket, /usr/share/applications\""
     val uninstall = install
     // Menüeinträge mit eigenem Symbol (Bug 12): Aus einem App-Image (--app-image) legt jpackage 27 für jeden Starter
     // lib/<Starter>.png mit seinem Standardsymbol (Java-Maskottchen) an, überschreibt dabei unser lib/BankDesk.png und
