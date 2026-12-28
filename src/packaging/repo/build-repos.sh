@@ -48,8 +48,9 @@ cp "$deb" "$pool/bankdesk_${version}_amd64.deb"
 signed_rpm="$bucket/rpm/packages/bankdesk-$version-1.x86_64.rpm"
 cp "$rpm" "$signed_rpm"
 rpmsign --define "_gpg_name $key" --addsign "$signed_rpm" > /dev/null
-# rpm -K bräuchte den Schlüssel in der rpm-Datenbank; hier genügt: Signatur vorhanden (geprüft wird im Container-Test)
-[[ "$(rpm -qp --qf '%{RSAHEADER:pgpsig}' "$signed_rpm")" != "(none)" ]] || { echo ".rpm nicht signiert" >&2; exit 1; }
+# Signatur vorhanden? Ohne den Schlüssel in der rpm-Datenbank meldet rpm -Kv NOKEY und Exit 1; das genügt hier,
+# geprüft wird die Signatur im Container-Test (dnf mit gpgcheck). RSAHEADER füllt rpm 4.20 nicht mehr.
+rpm -Kv "$signed_rpm" 2>&1 | grep -qi "signature, key ID" || { echo ".rpm nicht signiert" >&2; exit 1; }
 cp "$signed_rpm" "$packages/signiert/$(basename "$rpm")"
 prune "$pool" 'bankdesk_*_amd64.deb'
 prune "$bucket/rpm/packages" 'bankdesk-*.x86_64.rpm'
