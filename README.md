@@ -161,6 +161,39 @@ Windows startet der Installer, unter macOS öffnet sich das Disk-Image, unter Li
 Passwortabfrage und bietet einen Neustart an. Portable Archive öffnen stattdessen die Download-Seite. Die Prüfung beim
 Start lässt sich im Info-Dialog (Klick auf das Logo) abschalten; dort gibt es auch „Nach Updates suchen“.
 
+### Paketquelle einrichten (automatische Updates, Linux)
+
+Ab Version 1.1.6 gibt es BankDesk unter Linux auch aus einer eigenen Paketquelle. Updates kommen dann mit den übrigen
+Systemupdates (`apt upgrade`, `dnf upgrade` oder die Software-Verwaltung), und die Software-Verwaltung zeigt
+Beschreibung und Lizenz an. Ein schon aus einer Datei installiertes BankDesk wird dabei einfach weitergeführt.
+
+**Debian, Ubuntu, Linux Mint:**
+
+```
+sudo install -d -m 755 /etc/apt/keyrings
+sudo curl -fsSL https://pub-df6cf19314d94903a4eb5cdc3a9b5c24.r2.dev/bankdesk.asc -o /etc/apt/keyrings/bankdesk.asc
+sudo curl -fsSL https://pub-df6cf19314d94903a4eb5cdc3a9b5c24.r2.dev/apt/bankdesk.sources -o /etc/apt/sources.list.d/bankdesk.sources
+sudo apt update && sudo apt install bankdesk
+```
+
+**Fedora, Rocky Linux, AlmaLinux, RHEL:**
+
+```
+sudo curl -fsSL https://pub-df6cf19314d94903a4eb5cdc3a9b5c24.r2.dev/rpm/bankdesk.repo -o /etc/yum.repos.d/bankdesk.repo
+sudo dnf install bankdesk
+```
+
+dnf fragt beim ersten Mal, ob es dem Schlüssel vertrauen soll. Paketquelle und Pakete sind mit diesem Schlüssel
+signiert; der Fingerabdruck muss übereinstimmen:
+
+```
+7C8B 0A1C 4CD3 6CCE ECA8  3B52 1650 1A2D 7D42 96E8
+BankDesk Paketquelle <29305547+toherrmann@users.noreply.github.com>
+```
+
+Prüfen unter Debian/Ubuntu mit `gpg --show-keys /etc/apt/keyrings/bankdesk.asc`. Die Quelle enthält die letzten drei
+Versionen. Entfernen: die Datei unter `/etc/apt/sources.list.d` bzw. `/etc/yum.repos.d` löschen.
+
 ## Aus dem Quellcode starten
 
 Ohne Bankverbindung, mit einer eingebauten Test-Bank und erfundenen Daten – genau wie in den Animationen oben:
