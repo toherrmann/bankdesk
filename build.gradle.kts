@@ -273,6 +273,9 @@ val jpackageInput by tasks.registering(Sync::class) {
 val packagingDir = layout.projectDirectory.dir("src/packaging")
 val appIcon = packagingDir.file(
     "icons/bankdesk." + when (packagingOs) { "windows" -> "ico"; "macos" -> "icns"; else -> "png" })
+// Symbol der Menüeinträge in den Linux-Paketen (Bug 12, siehe linuxResources)
+val linuxIconName = "bankdesk-icon.png"
+val linuxIconPath = "/opt/bankdesk/lib/$linuxIconName"
 val imageDir = layout.buildDirectory.dir("jpackage/image")
 val releaseDir = layout.buildDirectory.dir("release")
 val appImageName = if (packagingOs == "macos") "BankDesk.app" else "BankDesk"
@@ -350,6 +353,12 @@ val jpackageImage by tasks.registering(Exec::class) {
         args
     })
     doFirst { executable = jdkTool("jpackage").get() }
+    // Symbol für die Menüeinträge der Linux-Pakete unter eigenem Namen (siehe linuxResources)
+    doLast {
+        if (packagingOs == "linux") {
+            appIcon.asFile.copyTo(imageDir.get().file("BankDesk/lib/" + linuxIconName).asFile, overwrite = true)
+        }
+    }
 }
 
 val installerTypes = providers.gradleProperty("installerTypes")
@@ -367,7 +376,7 @@ fun linuxResources(type: String): String {
     dir.mkdirs()
     val extract = providers.exec {
         commandLine(jdkTool("jimage").get(), "extract", "--dir", extracted.absolutePath,
-            "--include", "regex:.*/jdk/jpackage/internal/resources/template\\.(postinst|prerm|spec)",
+            "--include", "regex:.*/jdk/jpackage/internal/resources/template\\.(postinst|prerm|spec|desktop)",
             jdkHome.get().file("lib/modules").asFile.absolutePath)
         isIgnoreExitValue = true
     }
@@ -379,6 +388,14 @@ fun linuxResources(type: String): String {
         "echo \"$linuxMenuMarker nicht angelegt (kein Menüverzeichnis, z. B. System ohne Desktop). " +
             "Start mit /opt/bankdesk/bin/BankDesk\" >&2")
     val uninstall = guardedMenu("DESKTOP_COMMANDS_UNINSTALL", "echo \"$linuxMenuMarker nicht entfernt.\" >&2")
+    // Menüeinträge mit eigenem Symbol (Bug 12): Aus einem App-Image (--app-image) legt jpackage 27 für jeden Starter
+    // lib/<Starter>.png mit seinem Standardsymbol (Java-Maskottchen) an, überschreibt dabei unser lib/BankDesk.png und
+    // ignoriert --icon und Symbole im --resource-dir (FromOptions ruft normalizeIcons dann nicht auf). Eigene
+    // .desktop-Dateien nimmt es aber an; sie zeigen auf lib/bankdesk-icon.png, das jpackageImage ins Image legt.
+    for (launcher in listOf("BankDesk", "BankDesk Testbank")) {
+        dir.resolve("$launcher.desktop").writeText(
+            patchLine(template("desktop"), "Icon=APPLICATION_ICON", "Icon=$linuxIconPath"))
+    }
     // Dateinamen, unter denen jpackage eigene Vorlagen aus --resource-dir nimmt
     if (type == "deb") {
         dir.resolve("postinst").writeText(patchLine(template("postinst"), "DESKTOP_COMMANDS_INSTALL", install))
@@ -413,6 +430,27 @@ fun checkLinuxScripts(type: String, file: File) {
     if (run.result.get().exitValue != 0 || !run.standardOutput.asText.get().contains(linuxMenuMarker)) {
         throw GradleException("$type ohne abgesicherten Menüeintrag (eigene Vorlage nicht übernommen):\n" +
             run.standardOutput.asText.get() + run.standardError.asText.get())
+    }
+}
+
+// Prüft im fertigen Paket, dass beide Menüeinträge auf unser Symbol zeigen und es mitgeliefert wird (Bug 12).
+fun checkLinuxIcons(type: String, file: File) {
+    val path = "'" + file.absolutePath.replace("'", "'\\''") + "'"
+    val script = if (type == "deb") {
+        "dpkg-deb --fsys-tarfile $path | tar -xO --wildcards './opt/bankdesk/lib/*.desktop' && dpkg-deb -c $path"
+    } else {
+        "rpm2cpio $path | cpio -i --quiet --to-stdout '*.desktop' && rpm -qlp $path"
+    }
+    val run = providers.exec {
+        commandLine("bash", "-o", "pipefail", "-c", script)
+        isIgnoreExitValue = true
+    }
+    val output = run.standardOutput.asText.get()
+    val icons = output.lines().filter { it.startsWith("Icon=") }
+    if (run.result.get().exitValue != 0 || icons.size != 2 || icons.any { it != "Icon=$linuxIconPath" } ||
+        !output.contains(linuxIconPath.removePrefix("/"))) {
+        throw GradleException("$type: Menüeinträge ohne BankDesk-Symbol ($linuxIconPath):\n" +
+            output + run.standardError.asText.get())
     }
 }
 
@@ -539,7 +577,10 @@ val jpackageInstaller by tasks.registering {
                     run.standardOutput.asText.get() + run.standardError.asText.get())
             }
             val built = tmp.listFiles()!!.single { it.name.endsWith(".$type") }
-            if (type == "deb" || type == "rpm") checkLinuxScripts(type, built)
+            if (type == "deb" || type == "rpm") {
+                checkLinuxScripts(type, built)
+                checkLinuxIcons(type, built)
+            }
             val target = releaseDir.get().file("BankDesk-$packageVersion-$packagingOs-$packagingArch.$type").asFile
             target.parentFile.mkdirs()
             built.copyTo(target, overwrite = true)
