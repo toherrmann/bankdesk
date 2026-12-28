@@ -33,6 +33,33 @@
     <category>Office</category>
     <category>Finance</category>
   </categories>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Transactions with ledger accounts, running balance and filter</caption>
+      <caption xml:lang="de">Umsätze mit Sachkonten, laufendem Saldo und Filter</caption>
+      <image type="source" width="1920" height="1080">https://toherrmann.github.io/bankdesk/screenshots/1-umsaetze.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Refresh all accounts of all banks at once</caption>
+      <caption xml:lang="de">Kontenrundruf: alle Konten aller Banken auf einmal abrufen</caption>
+      <image type="source" width="1920" height="1080">https://toherrmann.github.io/bankdesk/screenshots/2-kontenrundruf.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>All accounts and balances at a glance</caption>
+      <caption xml:lang="de">Alle Konten und Salden im Überblick</caption>
+      <image type="source" width="1920" height="1080">https://toherrmann.github.io/bankdesk/screenshots/3-konten.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Instant transfer with confirmation view before the TAN</caption>
+      <caption xml:lang="de">Echtzeitüberweisung mit Bestätigungsansicht vor der TAN</caption>
+      <image type="source" width="1920" height="1080">https://toherrmann.github.io/bankdesk/screenshots/4-ueberweisung.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Securities account with positions and transactions</caption>
+      <caption xml:lang="de">Depot mit Bestand und Wertpapierumsätzen</caption>
+      <image type="source" width="1920" height="1080">https://toherrmann.github.io/bankdesk/screenshots/5-depot.png</image>
+    </screenshot>
+  </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
     <release version="@VERSION@" date="@DATE@"/>
