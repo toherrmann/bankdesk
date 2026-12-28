@@ -60,9 +60,9 @@ Wer BankDesk weitergibt, muss den Quelltext dieser Teile mitgeben oder zugängli
 | OpenJFX (JavaFX) | GPL 2.0 mit Classpath Exception |
 | OpenJDK-Laufzeit (nur in den Release-Paketen, von jpackage erzeugt) | GPL 2.0 mit Classpath Exception; Hinweise im Paket unter `runtime/legal` |
 
-Das Programmsymbol (`src/packaging/icons`, `src/main/resources/icons`) zeigt das Icon „landmark“ aus Font Awesome Free
-([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [Font Awesome](https://fontawesome.com)) weiß auf blauem
-Grund; Änderung: Farbe, Hintergrund und Größen.
+Das Programmsymbol (`src/packaging/icons`, `src/main/resources/icons`, `docs/assets`) ist das 3D-Logo von BankDesk
+(`docs/assets/bank-logo-3d.*`) und steht wie BankDesk unter der MIT-Lizenz. Das Logo in der Kopfzeile der Anwendung ist
+weiterhin das Icon „landmark“ aus Font Awesome Free (siehe oben).
 
 Nur in Tests verwendet und nicht ausgeliefert: JUnit 5 (EPL 2.0), Mockito (MIT), AssertJ (Apache 2.0), TestFX
 (EUPL 1.1), ZXing (Apache 2.0, erzeugt den PayPal-QR-Code `src/main/resources/images/paypal-qr.png` einmalig).

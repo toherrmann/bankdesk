@@ -1,3 +1,5 @@
+<img src="docs/assets/bank-logo-3d.png" alt="BankDesk-Logo" width="160" align="right">
+
 # BankDesk
 
 **Online-Banking für den Desktop – alle Konten, Umsätze und Aufträge in einem Fenster, deine Daten auf deinem Rechner.**

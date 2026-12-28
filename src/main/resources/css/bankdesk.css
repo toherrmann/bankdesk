@@ -424,12 +424,6 @@
 .rule-condition .condition-operator { -fx-pref-width: 11.5em; }
 
 /* ---------- Über BankDesk ---------- */
-.about-logo {
-    -fx-background-color: -bd-blue;
-    -fx-background-radius: 12;
-    -fx-min-width: 56; -fx-min-height: 56; -fx-max-width: 56; -fx-max-height: 56;
-}
-.about-logo .ikonli-font-icon { -fx-icon-color: white; -fx-icon-size: 30; }
 .about-name { -fx-font-size: 22px; -fx-font-weight: bold; }
 .hyperlink.about-link { -fx-text-fill: -bd-blue-dark; -fx-padding: 2 4 2 0; }
 .hyperlink.about-link .ikonli-font-icon { -fx-icon-color: -bd-blue-dark; -fx-icon-size: 14; }
