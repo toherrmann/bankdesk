@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Ende-zu-Ende-Test der Paketquellen (Feature 42): Debian 13, Fedora und Rocky 9 installieren BankDesk aus der Quelle.
+#
+#   test-repos.sh BUCKET URL
+#
+# URL ist die Adresse, mit der die Quelle gebaut wurde (vars.REPO_URL); in bankdesk.sources und bankdesk.repo wird sie
+# für den Test durch den lokalen Server ersetzt.
+# Startet einen HTTP-Server auf BUCKET (wie R2, nur lokal) und prüft je in einem Container:
+#   Debian 13:   Schlüssel und bankdesk.sources wie in der README, apt-get install bankdesk; der AppStream-Katalog
+#                (DEP-11) der Quelle muss die App mit Paket und Lizenz MIT liefern (Bug 13: GNOME Software).
+#   Fedora, Rocky 9: bankdesk.repo, dnf install bankdesk mit gpgcheck und repo_gpgcheck.
+set -euo pipefail
+
+bucket=$(realpath "$1")
+public=${2%/}
+port=8765
+url="http://127.0.0.1:$port"
+python3 -m http.server "$port" --bind 127.0.0.1 --directory "$bucket" > /dev/null 2>&1 &
+server=$!
+trap 'kill $server' EXIT
+sleep 1
+
+run() {
+  local image=$1 script=$2
+  echo "::group::$image"
+  docker run --rm --network host -e URL="$url" -e PUBLIC="$public" "$image" bash -euo pipefail -c "$script"
+  echo "::endgroup::"
+}
+
+# appstream vor dem Eintragen der Quelle installieren: erst dann lädt apt die DEP-11-Daten mit (50appstream)
+run debian:13 '
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -q
+  apt-get install -y -q --no-install-recommends curl ca-certificates appstream > /dev/null
+  install -d -m 755 /etc/apt/keyrings
+  curl -fsSL "$URL/bankdesk.asc" -o /etc/apt/keyrings/bankdesk.asc
+  curl -fsSL "$URL/apt/bankdesk.sources" | sed "s|$PUBLIC|$URL|" > /etc/apt/sources.list.d/bankdesk.sources
+  apt-get update -q
+  apt-get install -y -q bankdesk > /dev/null
+  dpkg-query -W bankdesk
+  test -x /opt/bankdesk/bin/BankDesk
+  appstreamcli refresh-cache --force > /dev/null
+  appstreamcli dump io.github.toherrmann.bankdesk --format=yaml | tee /tmp/app.yml
+  grep -q "^Package: bankdesk" /tmp/app.yml
+  grep -q "^ProjectLicense: MIT" /tmp/app.yml
+  echo "Debian 13: Installation und AppStream (Lizenz MIT) in Ordnung"
+'
+
+for image in fedora:latest rockylinux/rockylinux:9; do
+  run "$image" '
+    curl -fsSL "$URL/rpm/bankdesk.repo" | sed "s|$PUBLIC|$URL|" > /etc/yum.repos.d/bankdesk.repo
+    dnf install -y -q bankdesk
+    rpm -q bankdesk
+    rpm -qi bankdesk | grep -E "^(Signature|License)"
+    if rpm -qi bankdesk | grep -q "^Signature *: (none)"; then echo "Paket nicht signiert" >&2; exit 1; fi
+    test -x /opt/bankdesk/bin/BankDesk
+    echo "$(. /etc/os-release; echo $PRETTY_NAME): Installation mit gpgcheck und repo_gpgcheck in Ordnung"
+  '
+done
