@@ -201,10 +201,10 @@ umbaut. Nutzung auf eigenes Risiko.
 
 ## Stand
 
-BankDesk ist jung und wird aktiv entwickelt. Konten, Salden, Umsätze, Depot, Kreditkarten und die TAN-Freigabe sind
-mit echten Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex), ebenso der Abruf elektronischer Kontoauszüge
-(Commerzbank, DKB). Überweisungen, Daueraufträge und der DATEV-Import beim Steuerberater sind umgesetzt, aber noch
-nicht mit echten Banken erprobt – bitte zuerst mit kleinen Beträgen testen.
+BankDesk ist jung und wird aktiv entwickelt. Konten, Salden, Umsätze, Überweisungen, Daueraufträge, Depot,
+Kreditkarten und die TAN-Freigabe sind mit echten Banken geprüft (DKB, Deutsche Bank, Commerzbank, flatex), ebenso der
+Abruf elektronischer Kontoauszüge (Commerzbank, DKB). Der DATEV-Export ist umgesetzt, der Import beim Steuerberater
+aber noch nicht erprobt.
 
 Als Nächstes geplant: Auswertungen und Diagramme je Sachkonto und Monat.
 
