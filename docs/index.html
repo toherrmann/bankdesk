@@ -560,6 +560,19 @@
   var ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';
   var os = /win/i.test(ua) ? 'windows' : /mac|iphone|ipad/i.test(ua) ? 'macos' : /linux|x11|cros/i.test(ua) ? 'linux' : null;
   var names = { windows: 'Windows', macos: 'macOS', linux: 'Linux' };
+  // Unter Linux steht die Distribution nur manchmal in der Browserkennung (Firefox meist, Chrome nie). Ohne sie
+  // verlinkt der große Button nicht direkt, sondern führt zur Auswahl zwischen .deb und .rpm.
+  var full = navigator.userAgent || '';
+  var linuxPackage = /fedora|red ?hat|rhel|centos|rocky|alma|suse|mageia/i.test(full) ? 'rpm'
+    : /ubuntu|debian|mint|pop!?_?os|elementary|zorin/i.test(full) ? 'deb' : null;
+  if (os === 'linux' && linuxPackage === 'rpm') {
+    var files = document.querySelector('.os[data-os="linux"] .files');
+    var deb = files.querySelector('[data-asset="linux-x64.deb"]');
+    var rpm = files.querySelector('[data-asset="linux-x64.rpm"]');
+    deb.classList.replace('primary', 'secondary');
+    rpm.classList.replace('secondary', 'primary');
+    files.insertBefore(rpm, deb);
+  }
 
   if (os) {
     var card = document.querySelector('.os[data-os="' + os + '"]');
@@ -600,9 +613,14 @@
 
       var hero = document.getElementById('hero-download');
       var primary = os && document.querySelector('.os[data-os="' + os + '"] .btn.primary');
-      if (primary && primary.href.indexOf('/releases/download/') > 0) {
+      if (os === 'linux' && !linuxPackage) {
+        // Distribution unbekannt: zur Auswahl springen statt ein womöglich falsches Paket zu laden
+        hero.href = '#download';
+        hero.querySelector('span').textContent = 'Für Linux herunterladen (.deb oder .rpm)';
+      } else if (primary && primary.href.indexOf('/releases/download/') > 0) {
         hero.href = primary.href;
-        hero.querySelector('span').textContent = 'Für ' + names[os] + ' herunterladen';
+        hero.querySelector('span').textContent = 'Für ' + names[os] + ' herunterladen' +
+          (os === 'linux' ? ' (.' + linuxPackage + ')' : '');
       }
       document.getElementById('hero-meta').textContent =
         'Version ' + version + ' · Open Source unter MIT-Lizenz · kein Konto, kein Abo, keine Cloud';
