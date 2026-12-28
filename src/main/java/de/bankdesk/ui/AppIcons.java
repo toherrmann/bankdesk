@@ -19,7 +19,7 @@ public class AppIcons {
 
     private static synchronized List<Image> images() {
         if (images == null) {
-            images = List.of(16, 32, 64, 256).stream()
+            images = List.of(16, 32, 64, 128, 256).stream()
                     .map(size -> new Image(Objects.requireNonNull(
                             AppIcons.class.getResource("/icons/bankdesk-" + size + ".png")).toExternalForm()))
                     .toList();

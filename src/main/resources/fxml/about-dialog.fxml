@@ -38,9 +38,10 @@
             <HBox spacing="28">
                 <VBox spacing="14" HBox.hgrow="ALWAYS" minWidth="0">
                     <HBox spacing="14" alignment="CENTER_LEFT">
-                        <StackPane styleClass="about-logo">
-                            <FontIcon iconLiteral="fas-landmark"/>
-                        </StackPane>
+                        <!-- 3D-Logo (docs/assets/bank-logo-3d.png, erzeugt mit ./gradlew appIcons), 128 px für HiDPI -->
+                        <ImageView fitWidth="64" fitHeight="64" preserveRatio="true" smooth="true">
+                            <Image url="@/icons/bankdesk-128.png"/>
+                        </ImageView>
                         <VBox spacing="2">
                             <Label text="BankDesk" styleClass="about-name"/>
                             <Label fx:id="versionLabel" styleClass="muted"/>

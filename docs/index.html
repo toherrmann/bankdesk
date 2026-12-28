@@ -25,6 +25,7 @@
   "alternateName": "BankDesk Online-Banking",
   "description": "Freies Online-Banking für den Desktop: alle Konten, Umsätze, Überweisungen, Depot und Kontoauszüge per FinTS/HBCI und PSD2 in einem Fenster. Die Daten bleiben verschlüsselt auf dem eigenen Rechner.",
   "url": "https://toherrmann.github.io/bankdesk/",
+  "image": "https://toherrmann.github.io/bankdesk/assets/bank-logo-3d.png",
   "downloadUrl": "https://github.com/toherrmann/bankdesk/releases/latest",
   "installUrl": "https://github.com/toherrmann/bankdesk/releases/latest",
   "codeRepository": "https://github.com/toherrmann/bankdesk",
@@ -99,6 +100,7 @@
     overflow: hidden;
   }
   .hero h1 { font-size: clamp(34px, 5vw, 58px); line-height: 1.1; margin: 0 0 18px; letter-spacing: -.5px; }
+  .hero h1 .hero-logo { display: block; width: clamp(150px, 22vw, 240px); height: auto; margin: 0 auto 8px; }
   .hero h1 .name { display: block; font-size: 15px; line-height: 1.4; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #FFC08F; margin-bottom: 12px; }
   .hero p.lead { font-size: clamp(18px, 2vw, 22px); max-width: 760px; margin: 0 0 32px; opacity: .95; }
   .hero .center { text-align: center; display: flex; flex-direction: column; align-items: center; }
@@ -233,7 +235,14 @@
 <main id="inhalt">
 <section class="hero" aria-labelledby="titel">
   <div class="wrap center">
-    <h1 id="titel"><span class="name">BankDesk</span> Online-Banking für den Desktop</h1>
+    <h1 id="titel">
+      <picture>
+        <!-- animiertes 3D-Logo; wer im System „Bewegung reduzieren“ eingestellt hat, bekommt das stehende Bild -->
+        <source srcset="assets/bank-logo-3d.png" media="(prefers-reduced-motion: reduce)">
+        <img class="hero-logo" src="assets/bank-logo-3d.webp" alt="BankDesk" width="240" height="240">
+      </picture>
+      Online-Banking für den Desktop
+    </h1>
     <p class="lead">Alle Konten, Umsätze und Aufträge in einem Fenster – per FinTS direkt mit deiner Bank.
       Frei, quelloffen und für Linux, Windows und macOS. Deine Daten bleiben auf deinem Rechner.</p>
     <div class="cta">

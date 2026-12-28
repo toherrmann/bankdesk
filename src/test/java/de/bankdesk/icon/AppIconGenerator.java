@@ -1,18 +1,11 @@
 package de.bankdesk.icon;
 
-import javafx.application.Platform;
-import javafx.scene.Scene;
-import javafx.scene.SnapshotParameters;
-import javafx.scene.image.PixelReader;
-import javafx.scene.image.WritableImage;
-import javafx.scene.layout.StackPane;
-import javafx.scene.paint.Color;
-import javafx.scene.shape.Rectangle;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.kordamp.ikonli.javafx.FontIcon;
 
 import javax.imageio.ImageIO;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -25,83 +18,62 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 /**
- * Erzeugt das Programmsymbol: das Logo der Kopfzeile ({@code fas-landmark}, Font Awesome Free, CC BY 4.0) weiß auf
- * abgerundetem Blau. Aufruf mit {@code ./gradlew appIcons}; die Dateien werden committet:
- * {@code src/packaging/icons/bankdesk.png|.ico|.icns} für jpackage und {@code src/main/resources/icons/} für die Fenster.
- * Läuft nicht mit {@code ./gradlew test}.
+ * Erzeugt das Programmsymbol aus dem 3D-Logo {@code docs/assets/bank-logo-3d.png} (1024 × 1024, ohne Animation).
+ * Aufruf mit {@code ./gradlew appIcons}; die Dateien werden committet: {@code src/packaging/icons/bankdesk.png|.ico|.icns}
+ * für jpackage, {@code src/main/resources/icons/} für Fenster und Info-Dialog, {@code docs/assets/favicon.png} und
+ * {@code docs/assets/bankdesk.png} für die Projektseite. Läuft nicht mit {@code ./gradlew test}.
  */
 @EnabledIfSystemProperty(named = "bankdesk.icons", matches = "true")
 class AppIconGenerator {
-
-    /** {@code -bd-blue} aus bankdesk.css. */
-    private static final Color BLUE = Color.web("#2087AB");
 
     @Test
     void erzeugen() throws Exception {
         Path project = Path.of(System.getProperty("bankdesk.icons.project", ".")).toAbsolutePath();
         Path packaging = Files.createDirectories(project.resolve("src/packaging/icons"));
         Path resources = Files.createDirectories(project.resolve("src/main/resources/icons"));
+        Path site = project.resolve("docs/assets");
+        BufferedImage source = ImageIO.read(site.resolve("bank-logo-3d.png").toFile());
 
-        Platform.startup(() -> { });
         Map<Integer, byte[]> png = new LinkedHashMap<>();
         for (int size : List.of(16, 24, 32, 48, 64, 128, 256, 512, 1024)) {
-            png.put(size, render(size));
+            png.put(size, toPng(scale(source, size)));
         }
-        Platform.exit();
 
         Files.write(packaging.resolve("bankdesk.png"), png.get(512));
         Files.write(packaging.resolve("bankdesk.ico"), ico(png, List.of(16, 24, 32, 48, 64, 128, 256)));
         Files.write(packaging.resolve("bankdesk.icns"), icns(png));
-        for (int size : List.of(16, 32, 64, 256)) {
+        for (int size : List.of(16, 32, 64, 128, 256)) {
             Files.write(resources.resolve("bankdesk-" + size + ".png"), png.get(size));
         }
+        Files.write(site.resolve("favicon.png"), png.get(32));
+        Files.write(site.resolve("bankdesk.png"), png.get(256));
     }
 
-    private static byte[] render(int size) throws Exception {
-        CompletableFuture<byte[]> result = new CompletableFuture<>();
-        Platform.runLater(() -> {
-            try {
-                double margin = Math.round(size * 0.04);
-                Rectangle background = new Rectangle(size - 2 * margin, size - 2 * margin, BLUE);
-                background.setArcWidth(size * 0.36);
-                background.setArcHeight(size * 0.36);
-                FontIcon logo = new FontIcon("fas-landmark");
-                logo.setIconColor(Color.WHITE);
-                logo.setIconSize((int) Math.round(size * 0.56));
-                StackPane pane = new StackPane(background, logo);
-                pane.setPrefSize(size, size);
-                pane.setMinSize(size, size);
-                pane.setMaxSize(size, size);
-                pane.setStyle("-fx-background-color: transparent;");
-                Scene scene = new Scene(pane, size, size, Color.TRANSPARENT);
-                pane.applyCss();
-                pane.layout();
-                SnapshotParameters parameters = new SnapshotParameters();
-                parameters.setFill(Color.TRANSPARENT);
-                WritableImage image = scene.getRoot().snapshot(parameters, new WritableImage(size, size));
-                result.complete(toPng(image));
-            } catch (Throwable e) {
-                result.completeExceptionally(e);
-            }
-        });
-        return result.get();
-    }
-
-    private static byte[] toPng(WritableImage image) {
-        int width = (int) image.getWidth();
-        int height = (int) image.getHeight();
-        BufferedImage buffered = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        PixelReader reader = image.getPixelReader();
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                buffered.setRGB(x, y, reader.getArgb(x, y));
-            }
+    /** Verkleinert in Halbierungsschritten (bilinear), damit kleine Größen nicht flimmern; letzter Schritt bikubisch. */
+    private static BufferedImage scale(BufferedImage source, int size) {
+        BufferedImage image = source;
+        while (image.getWidth() / 2 >= size) {
+            image = resize(image, image.getWidth() / 2, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         }
+        return image.getWidth() == size ? image : resize(image, size, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+    }
+
+    private static BufferedImage resize(BufferedImage image, int size, Object interpolation) {
+        BufferedImage target = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = target.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, interpolation);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.drawImage(image, 0, 0, size, size, null);
+        g.dispose();
+        return target;
+    }
+
+    private static byte[] toPng(BufferedImage image) {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            ImageIO.write(buffered, "png", out);
+            ImageIO.write(image, "png", out);
             return out.toByteArray();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
