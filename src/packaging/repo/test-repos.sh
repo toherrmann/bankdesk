@@ -39,6 +39,8 @@ run debian:13 '
   apt-get install -y -q bankdesk > /dev/null
   dpkg-query -W bankdesk
   test -x /opt/bankdesk/bin/BankDesk
+  # Menüeintrag als Datei des Pakets (Bug 14): ohne ihn findet GNOME Software BankDesk nicht
+  test -f /usr/share/applications/bankdesk-BankDesk.desktop
   appstreamcli refresh-cache --force > /dev/null
   appstreamcli dump io.github.toherrmann.bankdesk --format=yaml | tee /tmp/app.yml
   grep -q "^Package: bankdesk" /tmp/app.yml
@@ -46,7 +48,7 @@ run debian:13 '
   echo "Debian 13: Installation und AppStream (Lizenz MIT) in Ordnung"
 '
 
-for image in fedora:latest rockylinux/rockylinux:9; do
+for image in fedora:latest rockylinux/rockylinux:9 rockylinux/rockylinux:10; do
   run "$image" '
     curl -fsSL "$URL/rpm/bankdesk.repo" | sed "s|$PUBLIC|$URL|" > /etc/yum.repos.d/bankdesk.repo
     dnf install -y -q bankdesk
@@ -54,6 +56,8 @@ for image in fedora:latest rockylinux/rockylinux:9; do
     rpm -qi bankdesk | grep -E "^(Signature|License)"
     if rpm -qi bankdesk | grep -q "^Signature *: (none)"; then echo "Paket nicht signiert" >&2; exit 1; fi
     test -x /opt/bankdesk/bin/BankDesk
+    # Menüeintrag als Datei des Pakets (Bug 14): ohne ihn findet GNOME Software BankDesk nicht
+    test -f /usr/share/applications/bankdesk-BankDesk.desktop
     echo "$(. /etc/os-release; echo $PRETTY_NAME): Installation mit gpgcheck und repo_gpgcheck in Ordnung"
   '
 done

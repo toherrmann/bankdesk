@@ -44,9 +44,10 @@ if ($IsWindows) {
 } else {
     $deb = Get-Package '*.deb'
     # Der Runner ist ein Server ohne Menüverzeichnisse: prüft zugleich, dass das Paket dann trotzdem installiert
-    # (Menüeintrag nur als Hinweis, linuxResources in build.gradle.kts).
+    # und die Menüeinträge als Dateien des Pakets anlegt (Bug 14, linuxResources in build.gradle.kts).
     sudo apt-get install -y $deb
     if ($LASTEXITCODE -ne 0) { throw "apt-get install endete mit $LASTEXITCODE" }
+    if (-not (Test-Path '/usr/share/applications/bankdesk-BankDesk.desktop')) { throw 'Menüeintrag fehlt in /usr/share/applications' }
     # ohne Bildschirm: virtueller X-Server, damit die echte GTK-Oberfläche von JavaFX läuft
     $command = @('xvfb-run', '-a', '/opt/bankdesk/bin/BankDesk Testbank')
     $xdg = if ($env:XDG_DATA_HOME) { $env:XDG_DATA_HOME } else { Join-Path $HOME '.local/share' }

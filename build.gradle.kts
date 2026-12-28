@@ -284,6 +284,9 @@ val linuxIconPath = "/opt/bankdesk/lib/$linuxIconName"
 val appStreamId = "io.github.toherrmann.bankdesk"
 val metainfoTarget = "usr/share/metainfo/$appStreamId.metainfo.xml"
 val debCopyrightTarget = "usr/share/doc/bankdesk/copyright"
+// Menüeinträge als Dateien des Pakets (Bug 14, siehe linuxResources); jpackage legt sie unter diesen Namen in lib/ ab
+val desktopFileNames = listOf("BankDesk", "BankDesk Testbank").map { "bankdesk-" + it.replace(' ', '_') + ".desktop" }
+val desktopTargets = desktopFileNames.map { "usr/share/applications/$it" }
 val imageDir = layout.buildDirectory.dir("jpackage/image")
 val releaseDir = layout.buildDirectory.dir("release")
 val appImageName = if (packagingOs == "macos") "BankDesk.app" else "BankDesk"
@@ -370,11 +373,12 @@ val jpackageImage by tasks.registering(Exec::class) {
 }
 
 val installerTypes = providers.gradleProperty("installerTypes")
-// Linux-Pakete: jpackage trägt die Starter im postinst (bzw. %post) per xdg-desktop-menu ins Menü ein. Auf Systemen ohne
-// Desktop fehlen die Menüverzeichnisse („No writable system menu directory found“); dann scheiterte die Installation des
-// .deb ganz (postinst mit set -e, dpkg Status 3), beim Entfernen ebenso das prerm (beobachtet im Starttest, PR #31).
-// Die Vorlagen aus dem JDK bekommen deshalb einen Rahmen um die Menübefehle: Fehler dort sind nur ein Hinweis.
-// Geprüft im Release-Workflow (Job smoke: Runner ohne Menüverzeichnisse) und hier nach dem Bau (checkLinuxScripts).
+// Linux-Pakete: jpackage trägt die Starter im postinst (bzw. %post) per xdg-desktop-menu ins Menü ein. Das scheitert, wenn
+// das Menüverzeichnis /etc/xdg/menus fehlt: auf Systemen ohne Desktop brach die Installation des .deb ganz ab (PR #31,
+// dann nur noch ein Hinweis), unter Rocky 10 mit GNOME fehlte der Menüeintrag, und GNOME Software fand BankDesk nicht
+// (Bug 14, 28.12.2026). Die .desktop-Dateien liegen deshalb als Dateien des Pakets in /usr/share/applications (rpm über
+// die spec-Vorlage, deb in addDebMetadata); die Menübefehle von jpackage entfallen, die Desktop-Datenbank aktualisieren
+// die Trigger von desktop-file-utils. Geprüft hier nach dem Bau (checkLinuxScripts, checkLinuxMetadata).
 val linuxMenuMarker = "BankDesk: Menüeintrag"
 
 fun linuxResources(type: String): String {
@@ -392,10 +396,9 @@ fun linuxResources(type: String): String {
         throw GradleException("Paketvorlagen nicht aus dem JDK gelesen:\n" + extract.standardError.asText.get())
     }
     fun template(name: String) = extracted.walkTopDown().single { it.name == "template.$name" }.readText()
-    val install = guardedMenu("DESKTOP_COMMANDS_INSTALL",
-        "echo \"$linuxMenuMarker nicht angelegt (kein Menüverzeichnis, z. B. System ohne Desktop). " +
-            "Start mit /opt/bankdesk/bin/BankDesk\" >&2")
-    val uninstall = guardedMenu("DESKTOP_COMMANDS_UNINSTALL", "echo \"$linuxMenuMarker nicht entfernt.\" >&2")
+    // Platzhalter ohne xdg-desktop-menu; die Marke zeigt checkLinuxScripts, dass die eigene Vorlage im Paket ist
+    val install = ": $linuxMenuMarker als Datei im Paket (/usr/share/applications)"
+    val uninstall = install
     // Menüeinträge mit eigenem Symbol (Bug 12): Aus einem App-Image (--app-image) legt jpackage 27 für jeden Starter
     // lib/<Starter>.png mit seinem Standardsymbol (Java-Maskottchen) an, überschreibt dabei unser lib/BankDesk.png und
     // ignoriert --icon und Symbole im --resource-dir (FromOptions ruft normalizeIcons dann nicht auf). Eigene
@@ -415,23 +418,23 @@ fun linuxResources(type: String): String {
         val rpmFilesystem = "%define default_filesystem / /opt /usr /usr/bin /usr/lib /usr/local /usr/local/bin /usr/local/lib"
         val rpmFilesystemList = "{ rpm -ql filesystem || echo %{default_filesystem}; } | sort > %{filesystem_filelist}"
         val copyApp = "cp -r %{_sourcedir}APPLICATION_DIRECTORY/* %{buildroot}APPLICATION_DIRECTORY"
-        val metainfo = "install -D -m 644 \"" + linuxMetainfo().absolutePath + "\" \"%{buildroot}/$metainfoTarget\""
+        val metainfo = "install -D -m 644 \"" + linuxMetainfo().absolutePath + "\" \"%{buildroot}/$metainfoTarget\"\n" +
+            // .desktop-Dateien, wie jpackage sie in lib/ geschrieben hat (Platzhalter ersetzt), ins Menü
+            desktopFileNames.indices.joinToString("\n") {
+                "install -D -m 644 \"%{buildroot}/opt/bankdesk/lib/${desktopFileNames[it]}\" \"%{buildroot}/${desktopTargets[it]}\""
+            }
         dir.resolve("bankdesk.spec").writeText(patchLine(patchLine(patchLine(patchLine(patchLine(template("spec"),
             "DESKTOP_COMMANDS_INSTALL", install), "DESKTOP_COMMANDS_UNINSTALL", uninstall),
             Regex.escape(copyApp), copyApp + "\n" + metainfo),
             // Ohne rpm-Paket filesystem (Build unter Ubuntu) gilt diese Liste; sonst gehörten /usr/share und
             // /usr/share/metainfo dem Paket. jpackage gibt sie per echo in einer Zeile aus, comm vergleicht zeilenweise:
             // so griff sie nie (seit 1.0 gehörten /opt und /usr dem Paket, sichtbar erst mit checkLinuxMetadata).
-            Regex.escape(rpmFilesystem), "$rpmFilesystem /usr/share /usr/share/metainfo"),
+            Regex.escape(rpmFilesystem), "$rpmFilesystem /usr/share /usr/share/metainfo /usr/share/applications"),
             Regex.escape(rpmFilesystemList), rpmFilesystemList.replace("echo %{default_filesystem}",
                 "echo %{default_filesystem} | tr ' ' '\\n'")))
     }
     return dir.absolutePath
 }
-
-// Unterschale mit „true“ davor, damit sie auch ohne Menübefehle gültig ist; als Bedingung ohne set -e, ihr Status ist
-// der des letzten Befehls.
-fun guardedMenu(placeholder: String, hint: String) = "if ! ( true\n$placeholder\n); then\n    $hint\nfi"
 
 fun patchLine(text: String, placeholder: String, replacement: String): String {
     val line = Regex("(?m)^" + placeholder + "$")
@@ -509,6 +512,9 @@ fun addDebMetadata(file: File) {
     dpkgDeb("-R", file.absolutePath, dir.absolutePath)
     linuxMetainfo().copyTo(dir.resolve(metainfoTarget), overwrite = true)
     debianCopyright().copyTo(dir.resolve(debCopyrightTarget), overwrite = true)
+    desktopFileNames.indices.forEach {
+        dir.resolve("opt/bankdesk/lib/" + desktopFileNames[it]).copyTo(dir.resolve(desktopTargets[it]), overwrite = true)
+    }
     // Rechte wie im übrigen Paket, nicht nach der umask des Builds
     dir.resolve("usr").walkTopDown().forEach {
         Files.setPosixFilePermissions(it.toPath(),
@@ -528,10 +534,10 @@ fun checkLinuxMetadata(type: String, file: File) {
         isIgnoreExitValue = true
     }
     val output = run.standardOutput.asText.get()
-    val expected = listOf(metainfoTarget) + (if (type == "deb") listOf(debCopyrightTarget) else emptyList())
+    val expected = listOf(metainfoTarget) + desktopTargets + (if (type == "deb") listOf(debCopyrightTarget) else emptyList())
     val missing = expected.filter { !output.contains(it) }
     // System-Ordner darf das .rpm nicht als eigene führen (siehe default_filesystem in linuxResources)
-    val systemDirs = if (type == "rpm") output.lines().filter { it in setOf("/opt", "/usr", "/usr/share", "/usr/share/metainfo") }
+    val systemDirs = if (type == "rpm") output.lines().filter { it in setOf("/opt", "/usr", "/usr/share", "/usr/share/metainfo", "/usr/share/applications") }
         else emptyList()
     if (run.result.get().exitValue != 0 || missing.isNotEmpty() || systemDirs.isNotEmpty()) {
         throw GradleException("$type: fehlt $missing, eigene System-Ordner $systemDirs:\n" + output + run.standardError.asText.get())
