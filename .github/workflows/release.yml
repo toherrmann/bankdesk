@@ -3,6 +3,8 @@
 # Manuell (workflow_dispatch) und bei PRs, die den Paketbau ändern, entstehen nur Artefakte zum Ausprobieren, kein
 # Release; PR-Pakete ohne Produktregistrierung.
 # Die FinTS-Produktregistrierung kommt aus dem Secret FINTS_PRODUCT_ID (nie im Repository) und steht im Paket.
+# Paketquellen für Linux (Feature 42, Jobs repo und repo-publish): apt und dnf in Cloudflare R2, eingerichtet über
+# Secrets REPO_SIGNING_KEY, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY und Variablen R2_ACCOUNT_ID, R2_BUCKET, REPO_URL.
 name: Release
 
 on:
@@ -141,6 +143,94 @@ jobs:
           path: smoke-logs/
           retention-days: 7
 
+  # Paketquellen bauen und testen (Feature 42, src/packaging/repo): apt mit AppStream-Katalog (DEP-11, sonst zeigt
+  # GNOME Software unter Debian keine Lizenz, Bug 13) und dnf mit signiertem .rpm. Bei Tags mit eingerichteter Quelle
+  # auf dem Stand des R2-Buckets mit dem echten Schlüssel, sonst (PR, ohne Einrichtung) leer mit Wegwerf-Schlüssel.
+  # Debian 13, Fedora und Rocky 9 installieren BankDesk im Container aus der Quelle; veröffentlicht wird erst nach dem
+  # GitHub-Release (repo-publish).
+  repo:
+    needs: [package, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: bankdesk-paketquelle
+      cancel-in-progress: false
+    outputs:
+      real: ${{ steps.setup.outputs.real }}
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      # R2 kennt nicht alle Prüfsummen, die neuere aws-cli von sich aus mitschickt
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      R2_ENDPOINT: https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: pakete-Linux
+          path: pakete
+
+      - name: Werkzeuge installieren
+        run: sudo apt-get update && sudo apt-get install -y apt-utils createrepo-c rpm gnupg python3-yaml
+
+      - name: Schlüssel und bisherige Quelle
+        id: setup
+        env:
+          REPO_SIGNING_KEY: ${{ secrets.REPO_SIGNING_KEY }}
+          REPO_URL: ${{ vars.REPO_URL }}
+          IS_TAG: ${{ github.ref_type == 'tag' }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          mkdir bucket
+          if [[ "$IS_TAG" == true && -n "$REPO_SIGNING_KEY" && -n "$AWS_ACCESS_KEY_ID" && -n "$R2_BUCKET" && -n "$REPO_URL" ]]; then
+            echo "$REPO_SIGNING_KEY" | gpg --batch --quiet --import
+            fpr=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
+            expected=$(gpg --show-keys --with-colons src/packaging/repo/bankdesk.asc | awk -F: '/^fpr/{print $10; exit}')
+            if [[ "$fpr" != "$expected" ]]; then
+              echo "::error::REPO_SIGNING_KEY ($fpr) passt nicht zu src/packaging/repo/bankdesk.asc ($expected)."
+              exit 1
+            fi
+            aws s3 sync "s3://$R2_BUCKET" bucket --endpoint-url "$R2_ENDPOINT" --only-show-errors
+            echo "real=true" >> "$GITHUB_OUTPUT"
+            echo "url=${REPO_URL%/}" >> "$GITHUB_OUTPUT"
+          else
+            if [[ "$IS_TAG" == true ]]; then
+              echo "::warning::Paketquelle nicht eingerichtet (REPO_SIGNING_KEY, R2_*, REPO_URL): nur Test, keine Veröffentlichung."
+            fi
+            gpg --batch --quiet --passphrase '' --quick-gen-key "BankDesk Test <test@example.invalid>" rsa3072 sign 1d
+            fpr=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
+            echo "real=false" >> "$GITHUB_OUTPUT"
+            echo "url=https://example.invalid/bankdesk" >> "$GITHUB_OUTPUT"
+          fi
+          echo "fpr=$fpr" >> "$GITHUB_OUTPUT"
+
+      - name: Paketquelle bauen
+        run: ./src/packaging/repo/build-repos.sh pakete bucket "${{ steps.setup.outputs.fpr }}" "${{ steps.setup.outputs.url }}"
+
+      - name: Installieren unter Debian 13, Fedora und Rocky 9
+        run: ./src/packaging/repo/test-repos.sh bucket "${{ steps.setup.outputs.url }}"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.setup.outputs.real == 'true'
+        with:
+          name: signiert-Linux
+          path: pakete/signiert/*.rpm
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        if: steps.setup.outputs.real == 'true'
+        with:
+          name: paketquelle
+          path: bucket/
+          if-no-files-found: error
+          retention-days: 1
+
   # Windows-Pakete signieren (SignPath Foundation, Feature 41): MSI samt Startern und die Starter im portablen ZIP,
   # in einem Auftrag je Release; SignPath wartet auf die Freigabe von Hand im Portal. Konfiguration der Dateien in
   # .signpath/artifact-configuration.xml (in SignPath hinterlegt). Ohne Secret SIGNPATH_API_TOKEN bleiben sie unsigniert.
@@ -240,7 +330,7 @@ jobs:
 
   release:
     if: ${{ github.ref_type == 'tag' && !failure() && !cancelled() }}
-    needs: [package, sign, windows-upgrade, smoke]
+    needs: [package, sign, windows-upgrade, smoke, repo]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -265,6 +355,17 @@ jobs:
           name: signiert-Windows
           path: pakete
 
+      # .rpm mit der Signatur der Paketquelle (Feature 42), damit Release und Quelle dasselbe Paket haben
+      - name: Unsigniertes rpm entfernen
+        if: needs.repo.outputs.real == 'true'
+        run: rm pakete/*-linux-x64.rpm
+
+      - uses: actions/download-artifact@v8
+        if: needs.repo.outputs.real == 'true'
+        with:
+          name: signiert-Linux
+          path: pakete
+
       - name: Prüfsummen
         working-directory: pakete
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
@@ -283,3 +384,50 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "BankDesk ${GITHUB_REF_NAME#v}" \
             --generate-notes
+
+  # Paketquellen veröffentlichen (Feature 42), erst nach dem GitHub-Release. Reihenfolge: Pakete, dann Metadaten, die
+  # signierten Einstiegsdateien (InRelease, repomd.xml) zuletzt, damit sie nie auf fehlende Pakete zeigen; danach
+  # alte Pakete löschen.
+  repo-publish:
+    if: ${{ github.ref_type == 'tag' && needs.repo.outputs.real == 'true' && !failure() && !cancelled() }}
+    needs: [repo, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: bankdesk-paketquelle
+      cancel-in-progress: false
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      R2_ENDPOINT: https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      REPO_URL: ${{ vars.REPO_URL }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: paketquelle
+          path: bucket
+
+      - name: Nach R2 hochladen
+        run: |
+          target="s3://$R2_BUCKET"
+          s3() { aws s3 "$@" --endpoint-url "$R2_ENDPOINT" --only-show-errors; }
+          # Pakete: Inhalt ändert sich nie, Größe genügt (das Artefakt hat neue Zeitstempel)
+          s3 sync bucket "$target" --size-only --exclude '*' --include '*.deb' --include '*.rpm'
+          s3 sync bucket "$target" --exclude '*.deb' --exclude '*.rpm' \
+            --exclude 'apt/dists/stable/InRelease' --exclude 'apt/dists/stable/Release*' --exclude 'rpm/repodata/repomd.xml*'
+          for f in apt/dists/stable/Release apt/dists/stable/Release.gpg apt/dists/stable/InRelease \
+                   rpm/repodata/repomd.xml rpm/repodata/repomd.xml.asc; do
+            s3 cp "bucket/$f" "$target/$f"
+          done
+          s3 sync bucket "$target" --size-only --delete
+
+      - name: Öffentlich erreichbar?
+        run: |
+          url=${REPO_URL%/}
+          curl -fsS "$url/apt/dists/stable/InRelease" | head -n 12
+          curl -fsS "$url/rpm/repodata/repomd.xml" > /dev/null
+          curl -fsSI "$url/bankdesk.asc" | head -n 1
