@@ -95,8 +95,8 @@ EOF
 cd "$bucket/rpm"
 rm -rf repodata
 createrepo_c --quiet --general-compress-type=gz .
-modifyrepo_c --quiet --mdtype=appstream --compress-type=gz "$catalog/appstream.xml" repodata
-modifyrepo_c --quiet --mdtype=appstream-icons --no-compress "$catalog/appstream-icons.tar.gz" repodata
+modifyrepo_c --mdtype=appstream --compress-type=gz "$catalog/appstream.xml" repodata
+modifyrepo_c --mdtype=appstream-icons --no-compress "$catalog/appstream-icons.tar.gz" repodata
 gpg --batch --yes --local-user "$key" --digest-algo SHA512 --armor --detach-sign -o repodata/repomd.xml.asc repodata/repomd.xml
 cat > bankdesk.repo <<EOF
 [bankdesk]
