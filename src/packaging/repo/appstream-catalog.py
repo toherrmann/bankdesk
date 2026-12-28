@@ -61,6 +61,20 @@ def descriptions(root):
     return result
 
 
+def dep11_screenshot(screenshot):
+    """Screenshot der Metainfo als DEP-11-Eintrag (Bild per URL, Beschriftung je Sprache)."""
+    image = screenshot.find("image")
+    entry = {}
+    if screenshot.get("type") == "default":
+        entry["default"] = True
+    captions = localized(screenshot, "caption")
+    if captions:
+        entry["caption"] = captions
+    entry["source-image"] = {"url": image.text.strip(), "width": int(image.get("width")),
+                             "height": int(image.get("height"))}
+    return entry
+
+
 def main(metainfo, version, date, icon64, icon128, out):
     root = ET.parse(metainfo).getroot()
     component_id = root.findtext("id")
@@ -75,6 +89,7 @@ def main(metainfo, version, date, icon64, icon128, out):
     launchables = [l.text.strip() for l in root.findall("launchable") if l.get("type") == "desktop-id"]
     license_id = root.findtext("project_license").strip()
     icons = {64: icon64, 128: icon128}
+    screenshots = root.findall("screenshots/screenshot")
 
     # --- DEP-11 (apt) ---
     header = {"File": "DEP-11", "Version": "1.0", "Origin": ORIGIN}
@@ -93,6 +108,8 @@ def main(metainfo, version, date, icon64, icon128, out):
                  "remote": [{"url": REMOTE_ICON[0], "width": REMOTE_ICON[1], "height": REMOTE_ICON[1]}]},
         "Releases": [{"version": version, "type": "stable", "unix-timestamp": timestamp}],
     }
+    if screenshots:
+        component["Screenshots"] = [dep11_screenshot(s) for s in screenshots]
     dump = "---\n" + yaml.safe_dump(header, sort_keys=False, allow_unicode=True) + \
            "---\n" + yaml.safe_dump(component, sort_keys=False, allow_unicode=True, width=1000)
     write_gzip(out + "/Components-amd64.yml.gz", dump.encode("utf-8"))
@@ -124,6 +141,11 @@ def main(metainfo, version, date, icon64, icon128, out):
         ET.SubElement(cats, "category").text = category
     for launchable in launchables:
         ET.SubElement(c, "launchable", {"type": "desktop-id"}).text = launchable
+    if screenshots:
+        # Bilder liegen auf der Projektseite (docs/screenshots), der Katalog verweist nur per URL darauf
+        shots = ET.SubElement(c, "screenshots")
+        for screenshot in screenshots:
+            shots.append(screenshot)
     releases = ET.SubElement(c, "releases")
     ET.SubElement(releases, "release", {"version": version, "timestamp": str(timestamp), "type": "stable"})
     ET.indent(components)

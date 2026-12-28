@@ -124,9 +124,11 @@ class DemoGifs {
             Fx.sleep(300);
         }
         rec.hold(4000);
+        screenshot("2-kontenrundruf");
         ui.click(ui.button("Schließen"));
         ui.awaitNoDialog();
         rec.hold(3000);
+        screenshot("3-konten");
         save("02-kontenrundruf");
     }
 
@@ -172,6 +174,7 @@ class DemoGifs {
         rec.hold(900);
         ui.click(ui.inDialog("#nextButton"));
         rec.hold(3500);
+        screenshot("4-ueberweisung");
         ui.click(ui.inDialog("#confirmButton"));
         tan("905518");
         ui.awaitNoDialog();
@@ -195,6 +198,7 @@ class DemoGifs {
         ui.click(ui.button("Depot abrufen"));
         ui.await("Abruf fertig", () -> !Fx.call(() -> ui.find("#fetchButton").isDisabled()) && runnerIdle());
         rec.hold(3500);
+        screenshot("5-depot");
         save("05-depot");
     }
 
@@ -337,6 +341,7 @@ class DemoGifs {
         rec.hold(3500);
         nav("bookingsNav");
         rec.hold(4500);
+        screenshot("1-umsaetze");
         save("09-regeln");
     }
 
@@ -376,6 +381,14 @@ class DemoGifs {
         ui.awaitNoDialog();
         rec.hold(3500);
         save("10-datev-export");
+    }
+
+    /**
+     * Screenshot ohne Mauszeiger für die Software-Verwaltung unter Linux (AppStream, Feature 42): nach
+     * {@code docs/screenshots} kopieren und committen; die Metainfo verweist auf die Projektseite.
+     */
+    private void screenshot(String name) {
+        rec.writePng(OUT.resolve("screenshots/" + name + ".png"));
     }
 
     private void save(String name) {
