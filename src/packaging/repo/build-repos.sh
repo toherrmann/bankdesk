@@ -47,7 +47,12 @@ mkdir -p "$pool" "$bucket/rpm/packages" "$packages/signiert"
 cp "$deb" "$pool/bankdesk_${version}_amd64.deb"
 signed_rpm="$bucket/rpm/packages/bankdesk-$version-1.x86_64.rpm"
 cp "$rpm" "$signed_rpm"
-rpmsign --define "_gpg_name $key" --addsign "$signed_rpm" > /dev/null
+# rpm 6 signiert sonst nur im neuen Format (OpenPGP-Tag), das rpm 4 (Rocky/RHEL 9) nicht liest: „is not signed“.
+# --rpmv4 schreibt die herkömmliche Signatur, die alle Versionen kennen.
+rpm --version >&2
+v4=()
+rpmsign --help 2>&1 | grep -q -- '--rpmv4' && v4=(--rpmv4)
+rpmsign --define "_gpg_name $key" "${v4[@]}" --addsign "$signed_rpm" > /dev/null
 # Signatur vorhanden? Ohne den Schlüssel in der rpm-Datenbank meldet rpm -Kv NOKEY und Exit 1; das genügt hier,
 # geprüft wird die Signatur im Container-Test (dnf mit gpgcheck). RSAHEADER füllt rpm 4.20 nicht mehr.
 check=$(rpm -Kv "$signed_rpm" 2>&1 || true)
