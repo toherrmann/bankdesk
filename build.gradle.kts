@@ -413,14 +413,18 @@ fun linuxResources(type: String): String {
         dir.resolve("prerm").writeText(patchLine(template("prerm"), "DESKTOP_COMMANDS_UNINSTALL", uninstall))
     } else {
         val rpmFilesystem = "%define default_filesystem / /opt /usr /usr/bin /usr/lib /usr/local /usr/local/bin /usr/local/lib"
+        val rpmFilesystemList = "{ rpm -ql filesystem || echo %{default_filesystem}; } | sort > %{filesystem_filelist}"
         val copyApp = "cp -r %{_sourcedir}APPLICATION_DIRECTORY/* %{buildroot}APPLICATION_DIRECTORY"
         val metainfo = "install -D -m 644 \"" + linuxMetainfo().absolutePath + "\" \"%{buildroot}/$metainfoTarget\""
-        dir.resolve("bankdesk.spec").writeText(patchLine(patchLine(patchLine(patchLine(template("spec"),
+        dir.resolve("bankdesk.spec").writeText(patchLine(patchLine(patchLine(patchLine(patchLine(template("spec"),
             "DESKTOP_COMMANDS_INSTALL", install), "DESKTOP_COMMANDS_UNINSTALL", uninstall),
             Regex.escape(copyApp), copyApp + "\n" + metainfo),
             // Ohne rpm-Paket filesystem (Build unter Ubuntu) gilt diese Liste; sonst gehörten /usr/share und
-            // /usr/share/metainfo dem Paket
-            Regex.escape(rpmFilesystem), "$rpmFilesystem /usr/share /usr/share/metainfo"))
+            // /usr/share/metainfo dem Paket. jpackage gibt sie per echo in einer Zeile aus, comm vergleicht zeilenweise:
+            // so griff sie nie (seit 1.0 gehörten /opt und /usr dem Paket, sichtbar erst mit checkLinuxMetadata).
+            Regex.escape(rpmFilesystem), "$rpmFilesystem /usr/share /usr/share/metainfo"),
+            Regex.escape(rpmFilesystemList), rpmFilesystemList.replace("echo %{default_filesystem}",
+                "echo %{default_filesystem} | tr ' ' '\\n'")))
     }
     return dir.absolutePath
 }
@@ -527,7 +531,7 @@ fun checkLinuxMetadata(type: String, file: File) {
     val expected = listOf(metainfoTarget) + (if (type == "deb") listOf(debCopyrightTarget) else emptyList())
     val missing = expected.filter { !output.contains(it) }
     // System-Ordner darf das .rpm nicht als eigene führen (siehe default_filesystem in linuxResources)
-    val systemDirs = if (type == "rpm") output.lines().filter { it in setOf("/usr", "/usr/share", "/usr/share/metainfo") }
+    val systemDirs = if (type == "rpm") output.lines().filter { it in setOf("/opt", "/usr", "/usr/share", "/usr/share/metainfo") }
         else emptyList()
     if (run.result.get().exitValue != 0 || missing.isNotEmpty() || systemDirs.isNotEmpty()) {
         throw GradleException("$type: fehlt $missing, eigene System-Ordner $systemDirs:\n" + output + run.standardError.asText.get())
