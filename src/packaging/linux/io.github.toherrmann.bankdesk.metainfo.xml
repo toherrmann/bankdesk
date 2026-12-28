@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream-Metadaten für die Software-Verwaltung (GNOME Software, KDE Discover), Bug 13. Der Build setzt
+     @VERSION@ und @DATE@ ein und legt die Datei in den Linux-Paketen unter /usr/share/metainfo ab. -->
+<component type="desktop-application">
+  <id>io.github.toherrmann.bankdesk</id>
+  <name>BankDesk</name>
+  <summary>Online banking via FinTS/HBCI and PSD2</summary>
+  <summary xml:lang="de">Online-Banking über FinTS/HBCI und PSD2</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.toherrmann">
+    <name>Torsten Herrmann</name>
+  </developer>
+  <description>
+    <p>BankDesk is a desktop application for German online banking. It retrieves accounts, balances and
+      transactions via FinTS/HBCI and PSD2 and stores them locally in an encrypted database.</p>
+    <p xml:lang="de">BankDesk ist eine Desktop-Anwendung für deutsches Online-Banking. Sie ruft Konten, Salden und
+      Umsätze über FinTS/HBCI und PSD2 ab und speichert sie lokal in einer verschlüsselten Datenbank.</p>
+    <ul>
+      <li>Transfers, instant transfers and standing orders with TAN approval</li>
+      <li xml:lang="de">Überweisungen, Echtzeitüberweisungen und Daueraufträge mit TAN-Freigabe</li>
+      <li>Securities accounts, credit cards and electronic bank statements (PDF)</li>
+      <li xml:lang="de">Depot, Kreditkarten und elektronische Kontoauszüge (PDF)</li>
+      <li>Rules, charts of accounts and DATEV export</li>
+      <li xml:lang="de">Regeln, Kontenpläne und DATEV-Export</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">bankdesk-BankDesk.desktop</launchable>
+  <url type="homepage">https://toherrmann.github.io/bankdesk/</url>
+  <url type="bugtracker">https://github.com/toherrmann/bankdesk/issues</url>
+  <url type="vcs-browser">https://github.com/toherrmann/bankdesk</url>
+  <categories>
+    <category>Office</category>
+    <category>Finance</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

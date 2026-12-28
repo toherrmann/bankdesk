@@ -1,3 +1,7 @@
+import java.time.LocalDate
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
+
 plugins {
     java
     id("org.springframework.boot") version "4.2.1"
@@ -276,6 +280,10 @@ val appIcon = packagingDir.file(
 // Symbol der Menüeinträge in den Linux-Paketen (Bug 12, siehe linuxResources)
 val linuxIconName = "bankdesk-icon.png"
 val linuxIconPath = "/opt/bankdesk/lib/$linuxIconName"
+// AppStream-Metadaten und Lizenzangabe für die Software-Verwaltung (Bug 13, siehe linuxMetadata)
+val appStreamId = "io.github.toherrmann.bankdesk"
+val metainfoTarget = "usr/share/metainfo/$appStreamId.metainfo.xml"
+val debCopyrightTarget = "usr/share/doc/bankdesk/copyright"
 val imageDir = layout.buildDirectory.dir("jpackage/image")
 val releaseDir = layout.buildDirectory.dir("release")
 val appImageName = if (packagingOs == "macos") "BankDesk.app" else "BankDesk"
@@ -398,11 +406,25 @@ fun linuxResources(type: String): String {
     }
     // Dateinamen, unter denen jpackage eigene Vorlagen aus --resource-dir nimmt
     if (type == "deb") {
+        // ersetzt die Vorlage von jpackage (/opt/bankdesk/share/doc/copyright); addDebMetadata legt sie zusätzlich dorthin,
+        // wo Debian sie erwartet
+        debianCopyright().copyTo(dir.resolve("copyright"), overwrite = true)
         dir.resolve("postinst").writeText(patchLine(template("postinst"), "DESKTOP_COMMANDS_INSTALL", install))
         dir.resolve("prerm").writeText(patchLine(template("prerm"), "DESKTOP_COMMANDS_UNINSTALL", uninstall))
     } else {
-        dir.resolve("bankdesk.spec").writeText(patchLine(patchLine(template("spec"),
-            "DESKTOP_COMMANDS_INSTALL", install), "DESKTOP_COMMANDS_UNINSTALL", uninstall))
+        val rpmFilesystem = "%define default_filesystem / /opt /usr /usr/bin /usr/lib /usr/local /usr/local/bin /usr/local/lib"
+        val rpmFilesystemList = "{ rpm -ql filesystem || echo %{default_filesystem}; } | sort > %{filesystem_filelist}"
+        val copyApp = "cp -r %{_sourcedir}APPLICATION_DIRECTORY/* %{buildroot}APPLICATION_DIRECTORY"
+        val metainfo = "install -D -m 644 \"" + linuxMetainfo().absolutePath + "\" \"%{buildroot}/$metainfoTarget\""
+        dir.resolve("bankdesk.spec").writeText(patchLine(patchLine(patchLine(patchLine(patchLine(template("spec"),
+            "DESKTOP_COMMANDS_INSTALL", install), "DESKTOP_COMMANDS_UNINSTALL", uninstall),
+            Regex.escape(copyApp), copyApp + "\n" + metainfo),
+            // Ohne rpm-Paket filesystem (Build unter Ubuntu) gilt diese Liste; sonst gehörten /usr/share und
+            // /usr/share/metainfo dem Paket. jpackage gibt sie per echo in einer Zeile aus, comm vergleicht zeilenweise:
+            // so griff sie nie (seit 1.0 gehörten /opt und /usr dem Paket, sichtbar erst mit checkLinuxMetadata).
+            Regex.escape(rpmFilesystem), "$rpmFilesystem /usr/share /usr/share/metainfo"),
+            Regex.escape(rpmFilesystemList), rpmFilesystemList.replace("echo %{default_filesystem}",
+                "echo %{default_filesystem} | tr ' ' '\\n'")))
     }
     return dir.absolutePath
 }
@@ -430,6 +452,89 @@ fun checkLinuxScripts(type: String, file: File) {
     if (run.result.get().exitValue != 0 || !run.standardOutput.asText.get().contains(linuxMenuMarker)) {
         throw GradleException("$type ohne abgesicherten Menüeintrag (eigene Vorlage nicht übernommen):\n" +
             run.standardOutput.asText.get() + run.standardError.asText.get())
+    }
+}
+
+// Software-Verwaltung (Bug 13): GNOME Software unter Debian zeigte beim .deb keine Lizenz. Ein .rpm trägt sie im Kopf
+// (License: MIT), ein .deb hat dafür kein Feld; angezeigt wird sie dort aus den AppStream-Metadaten
+// (/usr/share/metainfo, project_license) bzw. der copyright-Datei im Debian-Format unter /usr/share/doc/<Paket>.
+// jpackage legt bei /opt-Installationen alles unter /opt/bankdesk ab; ins .rpm kommt die Metainfo über die spec-Vorlage,
+// ins .deb nach dem Bau (addDebMetadata), weil jpackage dort keinen Haken bietet (post-image.sh läuft nur beim App-Image).
+fun linuxMetainfo(): File {
+    val file = layout.buildDirectory.file("jpackage/linux-meta/$appStreamId.metainfo.xml").get().asFile
+    file.parentFile.mkdirs()
+    file.writeText(packagingDir.file("linux/$appStreamId.metainfo.xml").asFile.readText()
+        .replace("@VERSION@", packageVersion).replace("@DATE@", LocalDate.now().toString()))
+    return file
+}
+
+// copyright im maschinenlesbaren Format (DEP-5) mit Lizenz-Kurzname MIT; Text aus LICENSE
+fun debianCopyright(): File {
+    val license = layout.projectDirectory.file("LICENSE").asFile.readLines()
+    val holder = license.first { it.startsWith("Copyright (c) ") }.removePrefix("Copyright (c) ")
+    val text = license.dropWhile { it != "Permission is hereby granted, free of charge, to any person obtaining a copy" }
+        .joinToString("\n") { if (it.isBlank()) " ." else " $it" }
+    val file = layout.buildDirectory.file("jpackage/linux-meta/copyright").get().asFile
+    file.parentFile.mkdirs()
+    file.writeText("""
+        |Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+        |Upstream-Name: BankDesk
+        |Upstream-Contact: https://github.com/toherrmann/bankdesk/issues
+        |Source: https://github.com/toherrmann/bankdesk
+        |
+        |Files: *
+        |Copyright: $holder
+        |License: MIT
+        |Comment: Mitgelieferte Bibliotheken (Java-Laufzeit, JavaFX, Spring, hbci4j u. a.) und die hbci4j-Erweiterungen
+        | (LGPL-2.1-or-later) haben eigene Lizenzen, siehe THIRD-PARTY-NOTICES.md und LICENSES/ in META-INF der Jars.
+        |
+        |License: MIT
+        |
+        """.trimMargin() + text + "\n")
+    return file
+}
+
+fun addDebMetadata(file: File) {
+    val dir = layout.buildDirectory.dir("jpackage/deb-root").get().asFile
+    delete(dir)
+    fun dpkgDeb(vararg args: String) {
+        val run = providers.exec {
+            commandLine(listOf("dpkg-deb") + args)
+            isIgnoreExitValue = true
+        }
+        if (run.result.get().exitValue != 0) {
+            throw GradleException("dpkg-deb ${args.first()} fehlgeschlagen:\n" + run.standardError.asText.get())
+        }
+    }
+    dpkgDeb("-R", file.absolutePath, dir.absolutePath)
+    linuxMetainfo().copyTo(dir.resolve(metainfoTarget), overwrite = true)
+    debianCopyright().copyTo(dir.resolve(debCopyrightTarget), overwrite = true)
+    // Rechte wie im übrigen Paket, nicht nach der umask des Builds
+    dir.resolve("usr").walkTopDown().forEach {
+        Files.setPosixFilePermissions(it.toPath(),
+            PosixFilePermissions.fromString(if (it.isDirectory) "rwxr-xr-x" else "rw-r--r--"))
+    }
+    val control = dir.resolve("DEBIAN/control")
+    val kib = dir.walkTopDown().onEnter { it.name != "DEBIAN" }.filter { it.isFile }.sumOf { (it.length() + 1023) / 1024 }
+    control.writeText(control.readText().replace(Regex("(?m)^Installed-Size: .*$"), "Installed-Size: $kib"))
+    dpkgDeb("--root-owner-group", "-b", dir.absolutePath, file.absolutePath)
+    delete(dir)
+}
+
+fun checkLinuxMetadata(type: String, file: File) {
+    val command = if (type == "deb") listOf("dpkg-deb", "-c", file.absolutePath) else listOf("rpm", "-qlp", file.absolutePath)
+    val run = providers.exec {
+        commandLine(command)
+        isIgnoreExitValue = true
+    }
+    val output = run.standardOutput.asText.get()
+    val expected = listOf(metainfoTarget) + (if (type == "deb") listOf(debCopyrightTarget) else emptyList())
+    val missing = expected.filter { !output.contains(it) }
+    // System-Ordner darf das .rpm nicht als eigene führen (siehe default_filesystem in linuxResources)
+    val systemDirs = if (type == "rpm") output.lines().filter { it in setOf("/opt", "/usr", "/usr/share", "/usr/share/metainfo") }
+        else emptyList()
+    if (run.result.get().exitValue != 0 || missing.isNotEmpty() || systemDirs.isNotEmpty()) {
+        throw GradleException("$type: fehlt $missing, eigene System-Ordner $systemDirs:\n" + output + run.standardError.asText.get())
     }
 }
 
@@ -578,8 +683,10 @@ val jpackageInstaller by tasks.registering {
             }
             val built = tmp.listFiles()!!.single { it.name.endsWith(".$type") }
             if (type == "deb" || type == "rpm") {
+                if (type == "deb") addDebMetadata(built)
                 checkLinuxScripts(type, built)
                 checkLinuxIcons(type, built)
+                checkLinuxMetadata(type, built)
             }
             val target = releaseDir.get().file("BankDesk-$packageVersion-$packagingOs-$packagingArch.$type").asFile
             target.parentFile.mkdirs()
