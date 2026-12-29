@@ -68,14 +68,16 @@
 
             <TableView fx:id="accountList" minWidth="100">
                 <columns>
-                    <TableColumn fx:id="accountNameColumn" text="Konto" sortable="false" reorderable="false"/>
-                    <!-- feste Breite, die Spalte „Konto“ bekommt den übrigen Platz -->
+                    <!-- „Konto“ passt beim Start mit „Saldo“ in die Breite des Kontenbaums (TREE_WIDTH) -->
+                    <TableColumn fx:id="accountNameColumn" text="Konto" sortable="false" reorderable="false"
+                                 prefWidth="270"/>
                     <TableColumn fx:id="accountBalanceColumn" text="Saldo" sortable="false" reorderable="false"
                                  styleClass="amount-column" minWidth="125" prefWidth="125" maxWidth="125"/>
+                    <!-- Füllspalte ohne Inhalt: Breite = übriger Platz (BookingsController), wenn der Kontenbaum
+                         breiter gezogen wird; „Konto“ und „Saldo“ behalten ihre Breite -->
+                    <TableColumn fx:id="accountFillColumn" sortable="false" reorderable="false" resizable="false"
+                                 minWidth="0" prefWidth="0"/>
                 </columns>
-                <columnResizePolicy>
-                    <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS" />
-                </columnResizePolicy>
                 <placeholder>
                     <Label text="Keine Konten" styleClass="muted"/>
                 </placeholder>

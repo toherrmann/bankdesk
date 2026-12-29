@@ -77,6 +77,8 @@ public class BookingsController {
 
     /** Breite des Kontenbaums links in Pixeln, beim ersten Einblenden des Bereichs gesetzt. */
     static final double TREE_WIDTH = 415;
+    /** Abzug für Rahmen und senkrechte Bildlaufleiste der Kontenliste bei der Breite der Füllspalte. */
+    static final double FILL_COLUMN_MARGIN = 20;
 
     private final BankAccessService accessService;
     private final AccountService accountService;
@@ -112,6 +114,7 @@ public class BookingsController {
     @FXML private TableView<AccountListEntry> accountList;
     @FXML private TableColumn<AccountListEntry, String> accountNameColumn;
     @FXML private TableColumn<AccountListEntry, BigDecimal> accountBalanceColumn;
+    @FXML private TableColumn<AccountListEntry, Void> accountFillColumn;
 
     @FXML private Label accountTitle;
     @FXML private Label accountDetails;
@@ -259,6 +262,11 @@ public class BookingsController {
         accountNameColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().label()));
         accountBalanceColumn.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().balance()));
         accountBalanceColumn.setCellFactory(c -> new AmountCell<>(AccountListEntry::currency));
+        // Füllspalte: nimmt den Platz rechts von „Saldo“; Rand für Rahmen und senkrechte Bildlaufleiste, sonst
+        // erschiene eine waagerechte
+        accountFillColumn.prefWidthProperty().bind(Bindings.max(0, accountList.widthProperty()
+                .subtract(accountNameColumn.widthProperty()).subtract(accountBalanceColumn.widthProperty())
+                .subtract(FILL_COLUMN_MARGIN)));
         accountList.getSelectionModel().selectedItemProperty().addListener((obs, old, item) -> {
             if (item != null && !item.isAccess() && (current == null || current.id() != item.account().id())) {
                 load(item.account().id());

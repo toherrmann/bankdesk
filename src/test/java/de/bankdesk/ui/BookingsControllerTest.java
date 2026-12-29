@@ -564,7 +564,7 @@ class BookingsControllerTest {
     @Test
     void kontenlisteMitZugangAlsGruppenkopfUndSaldoSpalte(FxRobot robot) {
         TableView<AccountListEntry> list = accountList(robot);
-        assertThat(list.getColumns()).extracting(TableColumn::getText).containsExactly("Konto", "Saldo");
+        assertThat(list.getColumns()).extracting(TableColumn::getText).containsExactly("Konto", "Saldo", ""); // dritte: Füllspalte
         assertThat(list.getItems()).extracting(AccountListEntry::label).containsExactly("Testbank", "Girokonto");
         assertThat(list.getSelectionModel().getSelectedItem().account()).isEqualTo(GIRO);
 
