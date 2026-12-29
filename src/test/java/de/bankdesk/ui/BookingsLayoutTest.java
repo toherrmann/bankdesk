@@ -100,4 +100,28 @@ class BookingsLayoutTest {
         assertThat(list.getColumns().get(1).getWidth()).isEqualTo(125);
         assertThat(list.getColumns().get(2).getWidth()).isGreaterThan(200);
     }
+
+    @Test
+    void saldoSpalteLaesstSichVerbreitern(FxRobot robot) {
+        robot.interact(() -> {
+            other.setVisible(false);
+            other.setManaged(false);
+            bookings.setVisible(true);
+            bookings.setManaged(true);
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        @SuppressWarnings("unchecked")
+        TableView<Object> list = robot.lookup("#accountList").queryAs(TableView.class);
+        SplitPane split = robot.lookup(".split-pane").queryAs(SplitPane.class);
+        robot.interact(() -> split.setDividerPositions(0.45));
+        WaitForAsyncUtils.waitForFxEvents();
+        double filler = list.getColumns().get(2).getWidth();
+
+        // wie Ziehen am Spaltenkopf: Saldo breiter, die Füllspalte gibt den Platz ab
+        robot.interact(() -> list.resizeColumn(list.getColumns().get(1), 60));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(list.getColumns().get(1).getWidth()).isCloseTo(185, org.assertj.core.data.Offset.offset(1.0));
+        assertThat(list.getColumns().get(2).getWidth()).isCloseTo(filler - 60, org.assertj.core.data.Offset.offset(1.0));
+    }
 }

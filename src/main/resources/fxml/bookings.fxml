@@ -72,7 +72,7 @@
                     <TableColumn fx:id="accountNameColumn" text="Konto" sortable="false" reorderable="false"
                                  prefWidth="270"/>
                     <TableColumn fx:id="accountBalanceColumn" text="Saldo" sortable="false" reorderable="false"
-                                 styleClass="amount-column" minWidth="125" prefWidth="125" maxWidth="125"/>
+                                 styleClass="amount-column" minWidth="80" prefWidth="125"/>
                     <!-- Füllspalte ohne Inhalt: Breite = übriger Platz (BookingsController), wenn der Kontenbaum
                          breiter gezogen wird; „Konto“ und „Saldo“ behalten ihre Breite -->
                     <TableColumn fx:id="accountFillColumn" sortable="false" reorderable="false" resizable="false"
