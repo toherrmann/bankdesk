@@ -10,6 +10,7 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.TableView;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
@@ -74,5 +75,53 @@ class BookingsLayoutTest {
         WaitForAsyncUtils.waitForFxEvents();
 
         assertThat(treeWidth(robot)).isBetween(380.0, 440.0);
+    }
+
+    @Test
+    void fuellspalteNimmtDenUebrigenPlatz(FxRobot robot) {
+        robot.interact(() -> {
+            other.setVisible(false);
+            other.setManaged(false);
+            bookings.setVisible(true);
+            bookings.setManaged(true);
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        TableView<?> list = robot.lookup("#accountList").queryAs(TableView.class);
+        double name = list.getColumns().get(0).getWidth();
+        assertThat(list.getColumns()).hasSize(3);
+        assertThat(list.getColumns().get(1).getWidth()).isEqualTo(125);
+
+        // Kontenbaum breiter ziehen: nur die Füllspalte wächst
+        SplitPane split = robot.lookup(".split-pane").queryAs(SplitPane.class);
+        robot.interact(() -> split.setDividerPositions(0.45));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(list.getColumns().get(0).getWidth()).isCloseTo(name, org.assertj.core.data.Offset.offset(1.0));
+        assertThat(list.getColumns().get(1).getWidth()).isEqualTo(125);
+        assertThat(list.getColumns().get(2).getWidth()).isGreaterThan(200);
+    }
+
+    @Test
+    void saldoSpalteLaesstSichVerbreitern(FxRobot robot) {
+        robot.interact(() -> {
+            other.setVisible(false);
+            other.setManaged(false);
+            bookings.setVisible(true);
+            bookings.setManaged(true);
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        @SuppressWarnings("unchecked")
+        TableView<Object> list = robot.lookup("#accountList").queryAs(TableView.class);
+        SplitPane split = robot.lookup(".split-pane").queryAs(SplitPane.class);
+        robot.interact(() -> split.setDividerPositions(0.45));
+        WaitForAsyncUtils.waitForFxEvents();
+        double filler = list.getColumns().get(2).getWidth();
+
+        // wie Ziehen am Spaltenkopf: Saldo breiter, die Füllspalte gibt den Platz ab
+        robot.interact(() -> list.resizeColumn(list.getColumns().get(1), 60));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(list.getColumns().get(1).getWidth()).isCloseTo(185, org.assertj.core.data.Offset.offset(1.0));
+        assertThat(list.getColumns().get(2).getWidth()).isCloseTo(filler - 60, org.assertj.core.data.Offset.offset(1.0));
     }
 }
