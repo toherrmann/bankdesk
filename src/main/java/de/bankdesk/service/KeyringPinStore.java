@@ -35,7 +35,7 @@ public class KeyringPinStore implements PinStore {
     }
 
     private static boolean probe() {
-        try (Keyring keyring = Keyring.create()) {
+        try (Keyring keyring = Keyrings.open()) {
             log.info("Schlüsselbund für die PIN: {}.", keyring.getKeyringStorageType());
             return true;
         } catch (Exception | LinkageError e) {
@@ -62,7 +62,7 @@ public class KeyringPinStore implements PinStore {
         if (!isAvailable()) {
             return Optional.empty();
         }
-        try (Keyring keyring = Keyring.create()) {
+        try (Keyring keyring = Keyrings.open()) {
             String pin = keyring.getPassword(SERVICE, key(bankCode, userId));
             return pin == null || pin.isEmpty() ? Optional.empty() : Optional.of(pin.toCharArray());
         } catch (PasswordAccessException e) {
@@ -80,7 +80,7 @@ public class KeyringPinStore implements PinStore {
         if (!isAvailable()) {
             throw new IllegalStateException("Kein Schlüsselbund verfügbar.");
         }
-        try (Keyring keyring = Keyring.create()) {
+        try (Keyring keyring = Keyrings.open()) {
             keyring.setPassword(SERVICE, key(bankCode, userId), new String(pin));
             log.info("PIN für BLZ {} im Schlüsselbund gespeichert.", bankCode);
         } catch (Exception e) {
@@ -95,7 +95,7 @@ public class KeyringPinStore implements PinStore {
         if (!isAvailable()) {
             return;
         }
-        try (Keyring keyring = Keyring.create()) {
+        try (Keyring keyring = Keyrings.open()) {
             keyring.deletePassword(SERVICE, key(bankCode, userId));
             log.info("Gespeicherte PIN für BLZ {} gelöscht.", bankCode);
         } catch (PasswordAccessException e) {
