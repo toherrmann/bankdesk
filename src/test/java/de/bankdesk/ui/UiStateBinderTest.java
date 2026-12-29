@@ -167,4 +167,21 @@ class UiStateBinderTest {
         assertThat(UiStateBinder.hasSavedDivider(pane)).isFalse();
         assertThat(state.dividers("testSplit")).isEmpty();
     }
+
+    @Test
+    void gebundeneBreiteWirdWederGesetztNochGespeichert(FxRobot robot) {
+        // z. B. Füllspalte der Kontenliste: Breite an den übrigen Platz gebunden
+        state.setColumnWidths("testTable", Map.of("dateColumn", 140.0, "purposeColumn", 250.0));
+        TableView<String> table = table();
+        TableColumn<String, ?> bound = table.getColumns().get(1);
+        bound.prefWidthProperty().bind(table.widthProperty().divide(4));
+
+        Runnable capture = show(robot, new StackPane(table));
+        Node header = robot.from(table).lookup(".column-header-background").query();
+        drag(robot, header, () -> table.getColumns().get(0).setPrefWidth(160));
+        robot.interact(capture);
+
+        assertThat(table.getColumns().get(0).getPrefWidth()).isEqualTo(160);
+        assertThat(state.columnWidths("testTable")).containsOnlyKeys("dateColumn");
+    }
 }
