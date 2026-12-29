@@ -11,6 +11,9 @@
 #                (DEP-11) der Quelle muss die App mit Paket und Lizenz MIT liefern (Bug 13: GNOME Software).
 #   Fedora, Rocky: bankdesk.repo, dnf install bankdesk mit gpgcheck und repo_gpgcheck.
 #   openSUSE:     dieselbe bankdesk.repo für zypper; Schlüssel beim refresh übernommen, wie nach der Rückfrage.
+# Überall danach: ldd findet für jede native Bibliothek von JavaFX alle Systembibliotheken (Bug 15: unter openSUSE
+# fehlte libgthread-2.0.so.0, JavaFX startete nicht). Die Bibliotheken stecken in den Jars des Pakets und werden hier
+# vorab ausgepackt (im Container fehlt unzip), ohne die ffmpeg-Plugins (je ffmpeg-Version eins, optional).
 set -euo pipefail
 
 bucket=$(realpath "$1")
@@ -22,10 +25,26 @@ server=$!
 trap 'kill $server' EXIT
 sleep 1
 
+fxlibs=$(mktemp -d)
+deb=$(find "$bucket/apt/pool" -name 'bankdesk_*.deb' | sort -V | tail -n 1)
+dpkg-deb --fsys-tarfile "$deb" | tar -x -C "$fxlibs" ./opt/bankdesk/lib/app/javafx
+for jar in "$fxlibs"/opt/bankdesk/lib/app/javafx/*.jar; do
+  unzip -q -j -o "$jar" '*.so' -x '*libavplugin*' -d "$fxlibs/so" 2> /dev/null || true
+done
+test -f "$fxlibs/so/libglassgtk3.so"
+check_libs='
+  missing=$(for f in /fxlibs/*.so; do
+    LD_LIBRARY_PATH=/fxlibs:/opt/bankdesk/lib/runtime/lib/server ldd "$f" | grep "not found" || true
+  done | sort -u)
+  if [ -n "$missing" ]; then echo "JavaFX findet Systembibliotheken nicht:" >&2; echo "$missing" >&2; exit 1; fi
+  echo "JavaFX: alle Systembibliotheken vorhanden ($(ls /fxlibs | wc -l) Bibliotheken geprüft)"
+'
+
 run() {
   local image=$1 script=$2
   echo "::group::$image"
-  docker run --rm --network host -e URL="$url" -e PUBLIC="$public" "$image" bash -euo pipefail -c "$script"
+  docker run --rm --network host -v "$fxlibs/so:/fxlibs:ro" -e URL="$url" -e PUBLIC="$public" "$image" \
+    bash -euo pipefail -c "$script$check_libs"
   echo "::endgroup::"
 }
 
