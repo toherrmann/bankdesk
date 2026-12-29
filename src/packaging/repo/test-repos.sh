@@ -89,7 +89,11 @@ done
 for image in registry.opensuse.org/opensuse/leap:16.0 registry.opensuse.org/opensuse/tumbleweed:latest; do
   run "$image" '
     zypper -n -q install -y curl > /dev/null
-    curl -fsSL "$URL/rpm/bankdesk.repo" | sed "s|$PUBLIC|$URL|" > /etc/zypp/repos.d/bankdesk.repo
+    # wie in der README mit --refresh: sonst aktualisiert weder zypper noch Discover (PackageKit) die Quelle selbst,
+    # neue Versionen erschienen nicht (gemeldet unter openSUSE, 29.12.2026)
+    curl -fsSL "$URL/rpm/bankdesk.repo" | sed "s|$PUBLIC|$URL|" > /tmp/bankdesk.repo
+    zypper -n addrepo --refresh /tmp/bankdesk.repo
+    zypper -x lr bankdesk | grep -q "autorefresh=\"1\""
     curl -fsSL "$URL/rpm/repodata/repomd.xml" | grep -q "<data type=\"appdata\">"
     zypper -n --gpg-auto-import-keys refresh bankdesk
     zypper -n -q install -y bankdesk
