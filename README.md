@@ -183,7 +183,15 @@ sudo curl -fsSL https://pub-df6cf19314d94903a4eb5cdc3a9b5c24.r2.dev/rpm/bankdesk
 sudo dnf install bankdesk
 ```
 
-dnf fragt beim ersten Mal, ob es dem Schlüssel vertrauen soll. Paketquelle und Pakete sind mit diesem Schlüssel
+**openSUSE Leap, Tumbleweed:**
+
+```
+sudo zypper addrepo https://pub-df6cf19314d94903a4eb5cdc3a9b5c24.r2.dev/rpm/bankdesk.repo
+sudo zypper refresh
+sudo zypper install bankdesk
+```
+
+dnf bzw. zypper fragt beim ersten Mal, ob es dem Schlüssel vertrauen soll. Paketquelle und Pakete sind mit diesem Schlüssel
 signiert; der Fingerabdruck muss übereinstimmen:
 
 ```
@@ -192,7 +200,7 @@ BankDesk Paketquelle <29305547+toherrmann@users.noreply.github.com>
 ```
 
 Prüfen unter Debian/Ubuntu mit `gpg --show-keys /etc/apt/keyrings/bankdesk.asc`. Die Quelle enthält die letzten drei
-Versionen. Entfernen: die Datei unter `/etc/apt/sources.list.d` bzw. `/etc/yum.repos.d` löschen.
+Versionen. Entfernen: die Datei unter `/etc/apt/sources.list.d` bzw. `/etc/yum.repos.d` löschen, bei openSUSE `sudo zypper removerepo bankdesk`.
 
 ## Aus dem Quellcode starten
 

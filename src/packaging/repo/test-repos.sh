@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Ende-zu-Ende-Test der Paketquellen (Feature 42): Debian 13, Fedora und Rocky 9 installieren BankDesk aus der Quelle.
+# Ende-zu-Ende-Test der Paketquellen (Feature 42): Debian 13, Fedora, Rocky 9 und 10 sowie openSUSE Leap 16 und
+# Tumbleweed installieren BankDesk aus der Quelle.
 #
 #   test-repos.sh BUCKET URL
 #
@@ -8,7 +9,8 @@
 # Startet einen HTTP-Server auf BUCKET (wie R2, nur lokal) und prüft je in einem Container:
 #   Debian 13:   Schlüssel und bankdesk.sources wie in der README, apt-get install bankdesk; der AppStream-Katalog
 #                (DEP-11) der Quelle muss die App mit Paket und Lizenz MIT liefern (Bug 13: GNOME Software).
-#   Fedora, Rocky 9: bankdesk.repo, dnf install bankdesk mit gpgcheck und repo_gpgcheck.
+#   Fedora, Rocky: bankdesk.repo, dnf install bankdesk mit gpgcheck und repo_gpgcheck.
+#   openSUSE:     dieselbe bankdesk.repo für zypper; Schlüssel beim refresh übernommen, wie nach der Rückfrage.
 set -euo pipefail
 
 bucket=$(realpath "$1")
@@ -59,5 +61,22 @@ for image in fedora:latest rockylinux/rockylinux:9 rockylinux/rockylinux:10; do
     # Menüeintrag als Datei des Pakets (Bug 14): ohne ihn findet GNOME Software BankDesk nicht
     test -f /usr/share/applications/bankdesk-BankDesk.desktop
     echo "$(. /etc/os-release; echo $PRETTY_NAME): Installation mit gpgcheck und repo_gpgcheck in Ordnung"
+  '
+done
+
+# openSUSE: zypper liest dieselbe rpm-md-Quelle; die AppStream-Daten heißen dort appdata (build-repos.sh)
+for image in registry.opensuse.org/opensuse/leap:16.0 registry.opensuse.org/opensuse/tumbleweed:latest; do
+  run "$image" '
+    zypper -n -q install -y curl > /dev/null
+    curl -fsSL "$URL/rpm/bankdesk.repo" | sed "s|$PUBLIC|$URL|" > /etc/zypp/repos.d/bankdesk.repo
+    curl -fsSL "$URL/rpm/repodata/repomd.xml" | grep -q "<data type=\"appdata\">"
+    zypper -n --gpg-auto-import-keys refresh bankdesk
+    zypper -n -q install -y bankdesk
+    rpm -q bankdesk
+    rpm -qi bankdesk | grep -E "^(Signature|License)"
+    if rpm -qi bankdesk | grep -q "^Signature *: (none)"; then echo "Paket nicht signiert" >&2; exit 1; fi
+    test -x /opt/bankdesk/bin/BankDesk
+    test -f /usr/share/applications/bankdesk-BankDesk.desktop
+    echo "$(. /etc/os-release; echo $PRETTY_NAME): Installation mit zypper und Signaturprüfung in Ordnung"
   '
 done

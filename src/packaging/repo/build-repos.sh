@@ -102,6 +102,12 @@ rm -rf repodata
 createrepo_c --quiet --general-compress-type=gz .
 modifyrepo_c --mdtype=appstream --compress-type=gz "$catalog/appstream.xml" repodata
 modifyrepo_c --mdtype=appstream-icons --no-compress "$catalog/appstream-icons.tar.gz" repodata
+# Dieselben Daten unter den Namen von openSUSE (PackageKit-zypp liest appdata/appdata-icons, wie die Quellen von
+# Leap und Tumbleweed); als eigene Dateien, sonst zeigten zwei Einträge auf dieselbe Datei
+cp "$catalog/appstream.xml" "$catalog/appdata.xml"
+cp "$catalog/appstream-icons.tar.gz" "$catalog/appdata-icons.tar.gz"
+modifyrepo_c --mdtype=appdata --compress-type=gz "$catalog/appdata.xml" repodata
+modifyrepo_c --mdtype=appdata-icons --no-compress "$catalog/appdata-icons.tar.gz" repodata
 gpg --batch --yes --local-user "$key" --digest-algo SHA512 --armor --detach-sign -o repodata/repomd.xml.asc repodata/repomd.xml
 cat > bankdesk.repo <<EOF
 [bankdesk]
