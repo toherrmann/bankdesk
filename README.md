@@ -186,10 +186,13 @@ sudo dnf install bankdesk
 **openSUSE Leap, Tumbleweed:**
 
 ```
-sudo zypper addrepo https://pub-df6cf19314d94903a4eb5cdc3a9b5c24.r2.dev/rpm/bankdesk.repo
+sudo zypper addrepo --refresh https://pub-df6cf19314d94903a4eb5cdc3a9b5c24.r2.dev/rpm/bankdesk.repo
 sudo zypper refresh
 sudo zypper install bankdesk
 ```
+
+`--refresh` lässt zypper und Discover die Quelle selbst aktualisieren; ohne melden sie neue Versionen nicht. Schon
+eingerichtet ohne: `sudo zypper modifyrepo --refresh bankdesk`.
 
 dnf bzw. zypper fragt beim ersten Mal, ob es dem Schlüssel vertrauen soll. Paketquelle und Pakete sind mit diesem Schlüssel
 signiert; der Fingerabdruck muss übereinstimmen:
