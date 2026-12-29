@@ -35,7 +35,7 @@ public class KeyringPsd2KeyStore implements Psd2KeyStore {
         if (!isAvailable()) {
             return Optional.empty();
         }
-        try (Keyring keyring = Keyring.create()) {
+        try (Keyring keyring = Keyrings.open()) {
             String pem = keyring.getPassword(KeyringPinStore.SERVICE, key(applicationId));
             return pem == null || pem.isEmpty() ? Optional.empty() : Optional.of(pem.toCharArray());
         } catch (PasswordAccessException e) {
@@ -52,7 +52,7 @@ public class KeyringPsd2KeyStore implements Psd2KeyStore {
         if (!isAvailable()) {
             throw new IllegalStateException("Kein Schlüsselbund verfügbar.");
         }
-        try (Keyring keyring = Keyring.create()) {
+        try (Keyring keyring = Keyrings.open()) {
             keyring.setPassword(KeyringPinStore.SERVICE, key(applicationId), new String(privateKeyPem));
             log.info("PSD2-Schlüssel im Schlüsselbund gespeichert.");
         } catch (Exception e) {
@@ -66,7 +66,7 @@ public class KeyringPsd2KeyStore implements Psd2KeyStore {
         if (!isAvailable()) {
             return;
         }
-        try (Keyring keyring = Keyring.create()) {
+        try (Keyring keyring = Keyrings.open()) {
             keyring.deletePassword(KeyringPinStore.SERVICE, key(applicationId));
             log.info("PSD2-Schlüssel aus dem Schlüsselbund gelöscht.");
         } catch (PasswordAccessException e) {
