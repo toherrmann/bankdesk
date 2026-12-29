@@ -73,7 +73,7 @@ class StatementsControllerTest {
 
     @SuppressWarnings("unchecked")
     private static TableView<StatementRow> table(FxRobot robot) {
-        return robot.lookup("#table").queryAs(TableView.class);
+        return robot.lookup("#statementTable").queryAs(TableView.class);
     }
 
     private static boolean disabled(FxRobot robot, String id) {
@@ -100,10 +100,10 @@ class StatementsControllerTest {
         robot.interact(() -> table(robot).getSelectionModel().select(NOVEMBER));
 
         // Spaltenkopf (dort liegt auch die Spaltengrenze, deren Doppelklick die Breite anpasst)
-        robot.doubleClickOn(robot.lookup("#table .column-header").nth(1).queryAs(javafx.scene.Node.class));
+        robot.doubleClickOn(robot.lookup("#statementTable .column-header").nth(1).queryAs(javafx.scene.Node.class));
         verify(opener, never()).open(any());
 
-        robot.doubleClickOn(robot.lookup("#table .table-row-cell").nth(table(robot).getItems().indexOf(NOVEMBER))
+        robot.doubleClickOn(robot.lookup("#statementTable .table-row-cell").nth(table(robot).getItems().indexOf(NOVEMBER))
                 .queryAs(javafx.scene.Node.class));
         verify(opener).open(file.toUri());
     }

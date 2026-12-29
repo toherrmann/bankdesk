@@ -103,7 +103,7 @@ public class BookingsController {
     /** Hinweis an Vormerkungen; erst in {@code initialize} angelegt (braucht das JavaFX-Toolkit). */
     private Tooltip pendingTooltip;
 
-    @FXML private SplitPane splitPane;
+    @FXML private SplitPane bookingsSplit;
     @FXML private Button roundCallButton;
     @FXML private Button fetchButton;
     @FXML private Button transferButton;
@@ -234,7 +234,7 @@ public class BookingsController {
         // Die Trennlinie aus dem FXML ist nicht verlässlich: Der Bereich ist beim Start ausgeblendet, und die
         // SplitPane verschiebt sie schon beim Layout in falscher Größe. Daher nach dem ersten Layout-Durchlauf
         // mit eingeblendetem Bereich einmalig setzen (dann stimmt die Breite).
-        splitPane.sceneProperty().addListener((o, old, scene) -> {
+        bookingsSplit.sceneProperty().addListener((o, old, scene) -> {
             if (old != null) {
                 old.removePostLayoutPulseListener(placeDivider);
             }
@@ -679,13 +679,16 @@ public class BookingsController {
      * verschiebt sie sich anteilig mit der Fensterbreite.
      */
     private void placeDivider() {
-        double width = splitPane.getWidth();
-        if (dividerPlaced || !splitPane.getParent().isManaged() || width <= TREE_WIDTH) {
+        double width = bookingsSplit.getWidth();
+        if (dividerPlaced || !bookingsSplit.getParent().isManaged() || width <= TREE_WIDTH) {
             return;
         }
         dividerPlaced = true;
-        splitPane.getScene().removePostLayoutPulseListener(placeDivider);
-        splitPane.setDividerPositions(TREE_WIDTH / width);
+        bookingsSplit.getScene().removePostLayoutPulseListener(placeDivider);
+        // vom Benutzer gezogen und gespeichert (Feature 43): setzt UiStateBinder
+        if (!UiStateBinder.hasSavedDivider(bookingsSplit)) {
+            bookingsSplit.setDividerPositions(TREE_WIDTH / width);
+        }
     }
 
     /** Liegt der Knoten in einer Zelle der Spalte? */

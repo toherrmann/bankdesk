@@ -61,7 +61,7 @@
                 <Label fx:id="existingHint" styleClass="hint" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"
                        text="Vorhandene Kontonummern bekommen die Bezeichnung aus der Datei; andere Sachkonten des Plans bleiben unverändert."/>
 
-                <TableView fx:id="previewTable" prefHeight="200">
+                <TableView fx:id="chartPreviewTable" prefHeight="200">
                     <columns>
                         <TableColumn fx:id="numberColumn" prefWidth="120" text="Kontonummer"/>
                         <TableColumn fx:id="nameColumn" prefWidth="400" text="Kontobezeichnung"/>

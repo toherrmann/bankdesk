@@ -24,3 +24,6 @@ bankdesk:
   # Kein Test spricht den echten Schlüsselbund an.
   pin-store:
     enabled: false
+  # Kein Test schreibt ui-state.properties in den Arbeitsordner (Feature 43).
+  ui-state:
+    enabled: false

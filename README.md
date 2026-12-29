@@ -148,6 +148,8 @@ erfundenen Daten (eigene Datenbank). Unter macOS startet die Test-Bank mit
 Deine Daten (Datenbank, Kontoauszüge, Logs) liegen im Benutzerordner, nicht beim Programm:
 Windows `%LOCALAPPDATA%\BankDesk`, macOS `~/Library/Application Support/BankDesk`, Linux `~/.local/share/bankdesk`.
 Eine eigene FinTS-Registrierungsnummer kannst du dort in `application-local.properties` eintragen (siehe unten).
+BankDesk merkt sich dort auch Fenstergröße, Spaltenbreiten und Trenner (`ui-state.properties`); Löschen der Datei
+setzt die Ansicht zurück.
 
 **Schnellerer Start:** Beim ersten Beenden legt Java ein Archiv der geladenen Klassen an (ca. 120 MB) und nutzt es bei
 jedem weiteren Start; das Hauptfenster erscheint dann etwa doppelt so schnell. Es liegt unter Windows beim Programm,

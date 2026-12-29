@@ -4,6 +4,8 @@ import de.bankdesk.ui.AppIcons;
 import de.bankdesk.ui.DialogSizing;
 import de.bankdesk.ui.MainWindowSizing;
 import de.bankdesk.ui.MasterPasswordDialogController;
+import de.bankdesk.ui.UiState;
+import de.bankdesk.ui.UiStateBinder;
 import javafx.animation.PauseTransition;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -42,6 +44,10 @@ public class FxApplication extends Application {
     private final DatabaseGate gate = new DatabaseGate(AppHome.dataDir());
     private final CompletableFuture<ConfigurableApplicationContext> starting = new CompletableFuture<>();
     private ConfigurableApplicationContext context;
+    /** Zustand der Oberfläche (Feature 43), gesetzt mit dem Hauptfenster; beim Beenden gespeichert. */
+    private UiState uiState;
+    /** Übernimmt Fenster, Spalten und Trenner in {@link #uiState}; gesetzt mit dem Hauptfenster. */
+    private Runnable captureUiState;
 
     @Override
     public void init() throws SQLException, InterruptedException {
@@ -74,6 +80,15 @@ public class FxApplication extends Application {
     @Override
     public void stop() {
         log.info("BankDesk wird beendet.");
+        // hier statt beim Schließen des Fensters: Platform.exit (Update, Starttest) beendet ohne es zu schließen
+        if (captureUiState != null) {
+            try {
+                captureUiState.run();
+                uiState.save();
+            } catch (RuntimeException e) {
+                log.warn("Zustand der Oberfläche nicht gespeichert", e); // Beenden nie daran scheitern lassen
+            }
+        }
         gate.abort(); // falls Spring noch auf das Passwort wartet
         if (context != null) {
             context.close();
@@ -136,8 +151,17 @@ public class FxApplication extends Application {
                 ? "BankDesk – Testmodus (Mock-Bank)" : "BankDesk");
         AppIcons.apply(stage);
         stage.setScene(new Scene(root));
-        MainWindowSizing.apply(stage);
+        // Fenstergröße, Spaltenbreiten und Trenner vom letzten Mal (Feature 43); übernommen beim Schließen
+        uiState = context.getBean(UiState.class);
+        Optional<UiState.WindowBounds> saved = uiState.mainWindow();
+        Runnable captureViews = UiStateBinder.bind(root, uiState);
+        MainWindowSizing.apply(stage, saved);
         stage.show();
+        var captureWindow = MainWindowSizing.remember(stage, saved);
+        captureUiState = () -> {
+            captureViews.run();
+            uiState.setMainWindow(captureWindow.get());
+        };
         MainWindowSizing.keepOnScreen(stage);
         log.info("Hauptfenster geöffnet.");
         if (Boolean.getBoolean(SMOKE_TEST)) {

@@ -36,7 +36,7 @@
     </top>
 
     <center>
-        <SplitPane dividerPositions="0.3">
+        <SplitPane fx:id="chartsSplit" dividerPositions="0.3">
 
             <!-- Links: Kontenpläne -->
             <TableView fx:id="chartTable" minWidth="260">

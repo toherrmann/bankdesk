@@ -11,6 +11,8 @@ import lombok.experimental.UtilityClass;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Größe des Hauptfensters passend zum Bildschirm. JavaFX begrenzt ein Fenster nicht auf den Bildschirm:
@@ -36,8 +38,19 @@ public class MainWindowSizing {
 
     /** Setzt Größe, Mindestgröße und Lage des Hauptfensters; vor {@code show()} aufrufen, danach {@link #keepOnScreen}. */
     public static void apply(Stage stage) {
+        apply(stage, Optional.empty());
+    }
+
+    /**
+     * Wie {@link #apply(Stage)}, aber mit der zuletzt genutzten Lage und Größe, wenn sie noch auf einen Bildschirm
+     * passt (Feature 43, {@link #restored}); maximiert wird erst nach {@code show()} ({@link #remember}).
+     */
+    public static void apply(Stage stage, Optional<UiState.WindowBounds> saved) {
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
-        Rectangle2D window = fit(screen);
+        Rectangle2D window = saved.flatMap(bounds -> restored(bounds,
+                        Screen.getScreens().stream().map(Screen::getBounds).toList(),
+                        Screen.getScreens().stream().map(Screen::getVisualBounds).toList()))
+                .orElseGet(() -> fit(screen));
         Dimension2D minimum = minimumFor(screen);
         stage.setMinWidth(minimum.getWidth());
         stage.setMinHeight(minimum.getHeight());
@@ -182,6 +195,51 @@ public class MainWindowSizing {
             }
         }
         return best;
+    }
+
+    /**
+     * Gespeicherte Lage und Größe auf dem Bildschirm, mit dem sie sich am meisten überschneiden, in dessen nutzbaren
+     * Bereich geholt (kleinere Auflösung: kleiner, Rand: verschoben). Liegen sie auf keinem Bildschirm mehr (z. B.
+     * zweiter Monitor abgesteckt), leer: dann gilt die Vorgabe.
+     */
+    static Optional<Rectangle2D> restored(UiState.WindowBounds saved, List<Rectangle2D> screens,
+                                          List<Rectangle2D> visualBounds) {
+        Rectangle2D window = new Rectangle2D(saved.x(), saved.y(), saved.width(), saved.height());
+        int index = largestOverlap(window, screens);
+        if (index < 0) {
+            return Optional.empty();
+        }
+        Rectangle2D screen = visualBounds.get(index);
+        Dimension2D minimum = minimumFor(screen);
+        Rectangle2D sized = new Rectangle2D(window.getMinX(), window.getMinY(),
+                Math.max(window.getWidth(), minimum.getWidth()), Math.max(window.getHeight(), minimum.getHeight()));
+        return Optional.of(inside(sized, screen));
+    }
+
+    /**
+     * Nach {@code show()}: maximiert, wenn es beim letzten Beenden maximiert war, und merkt sich Lage und Größe, solange
+     * das Fenster weder maximiert noch minimiert ist, damit „Wiederherstellen“ beim nächsten Mal die alte Größe bringt.
+     * Geprüft wird erst im nächsten Durchlauf, weil der Fenstermanager beim Maximieren zuerst die Größe und dann den
+     * Zustand melden kann.
+     *
+     * @return liefert beim Aufruf die zu speichernden Maße (beim Schließen aufrufen)
+     */
+    public static Supplier<UiState.WindowBounds> remember(Stage stage, Optional<UiState.WindowBounds> saved) {
+        Rectangle2D[] normal = {boundsOf(stage)};
+        InvalidationListener listener = o -> Platform.runLater(() -> {
+            if (stage.isShowing() && !stage.isMaximized() && !stage.isIconified() && !stage.isFullScreen()) {
+                normal[0] = boundsOf(stage);
+            }
+        });
+        stage.xProperty().addListener(listener);
+        stage.yProperty().addListener(listener);
+        stage.widthProperty().addListener(listener);
+        stage.heightProperty().addListener(listener);
+        if (saved.map(UiState.WindowBounds::maximized).orElse(false)) {
+            stage.setMaximized(true);
+        }
+        return () -> new UiState.WindowBounds(normal[0].getMinX(), normal[0].getMinY(), normal[0].getWidth(),
+                normal[0].getHeight(), stage.isMaximized());
     }
 
     /** Fenstergröße (inklusive Rahmen und Titelleiste) und Lage für den nutzbaren Bildschirmbereich. */

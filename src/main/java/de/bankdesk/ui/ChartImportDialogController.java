@@ -43,7 +43,7 @@ public class ChartImportDialogController {
     @FXML private RadioButton existingChartRadio;
     @FXML private TextField nameField;
     @FXML private ComboBox<ChartOfAccountsView> chartBox;
-    @FXML private TableView<ChartOfAccountsCsv.Entry> previewTable;
+    @FXML private TableView<ChartOfAccountsCsv.Entry> chartPreviewTable;
     @FXML private TableColumn<ChartOfAccountsCsv.Entry, String> numberColumn;
     @FXML private TableColumn<ChartOfAccountsCsv.Entry, String> nameColumn;
     @FXML private Label errorLabel;
@@ -91,7 +91,7 @@ public class ChartImportDialogController {
         }
         entries = parsed.entries();
         summaryLabel.setText(entries.size() == 1 ? "1 Sachkonto gelesen" : entries.size() + " Sachkonten gelesen");
-        previewTable.getItems().setAll(entries);
+        chartPreviewTable.getItems().setAll(entries);
     }
 
     /** Ergebnis des Imports; leer = abgebrochen. */

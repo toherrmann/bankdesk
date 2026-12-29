@@ -58,7 +58,7 @@ class ChartImportDialogControllerTest {
                 .thenReturn(new ChartImportResult(9L, "SKR04 Kontenrahmen", 2, 0));
 
         assertThat(robot.lookup("#summaryLabel").queryAs(Label.class).getText()).isEqualTo("2 Sachkonten gelesen");
-        assertThat(robot.lookup("#previewTable").queryAs(TableView.class).getItems()).hasSize(2);
+        assertThat(robot.lookup("#chartPreviewTable").queryAs(TableView.class).getItems()).hasSize(2);
         assertThat(robot.lookup("#nameField").queryAs(TextField.class).getText()).isEqualTo("SKR04 Kontenrahmen");
         robot.clickOn("#importButton");
 

@@ -37,7 +37,7 @@
 
     <center>
         <!-- Bevorzugte Größe klein: der Bereich füllt das Fenster ohnehin, Tests laufen auf 1000 × 1000 px. -->
-        <TableView fx:id="table" prefWidth="900" prefHeight="400">
+        <TableView fx:id="statementTable" prefWidth="900" prefHeight="400">
             <columns>
                 <TableColumn fx:id="numberColumn" prefWidth="90.0" text="Nr." />
                 <TableColumn fx:id="periodColumn" prefWidth="200.0" text="Zeitraum" />

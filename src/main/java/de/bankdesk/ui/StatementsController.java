@@ -59,7 +59,7 @@ public class StatementsController {
     @FXML private Button fetchAllButton;
     @FXML private Button openButton;
     @FXML private Button folderButton;
-    @FXML private TableView<StatementRow> table;
+    @FXML private TableView<StatementRow> statementTable;
     @FXML private Label placeholder;
     @FXML private TableColumn<StatementRow, String> numberColumn;
     @FXML private TableColumn<StatementRow, String> periodColumn;
@@ -104,10 +104,10 @@ public class StatementsController {
                 : DATE_TIME.format(c.getValue().fetchedAt())));
         sizeColumn.setCellValueFactory(c -> new SimpleStringProperty(size(c.getValue().size())));
         fileColumn.setCellValueFactory(c -> new SimpleStringProperty(fileName(c.getValue().filePath())));
-        table.setItems(statements);
+        statementTable.setItems(statements);
         // Doppelklick auf einen Auszug öffnet ihn; nur auf Zeilen, nicht auf den Spaltenköpfen (dort passt der
         // Doppelklick auf die Spaltengrenze die Breite an)
-        table.setRowFactory(t -> {
+        statementTable.setRowFactory(t -> {
             TableRow<StatementRow> row = new TableRow<>();
             row.setOnMouseClicked(e -> {
                 if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && !row.isEmpty()) {
@@ -122,7 +122,7 @@ public class StatementsController {
                 actions.runningProperty());
         fetchButton.disableProperty().bind(noAccount.or(running));
         fetchAllButton.disableProperty().bind(Bindings.isEmpty(accountList).or(running));
-        openButton.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
+        openButton.disableProperty().bind(statementTable.getSelectionModel().selectedItemProperty().isNull());
         folderButton.disableProperty().bind(noAccount);
         showEmpty();
     }
@@ -158,7 +158,7 @@ public class StatementsController {
 
     @FXML
     private void onOpen() {
-        StatementRow row = table.getSelectionModel().getSelectedItem();
+        StatementRow row = statementTable.getSelectionModel().getSelectedItem();
         if (row == null) {
             return;
         }
@@ -237,7 +237,7 @@ public class StatementsController {
     }
 
     private Window window() {
-        return table.getScene() == null ? null : table.getScene().getWindow();
+        return statementTable.getScene() == null ? null : statementTable.getScene().getWindow();
     }
 
     private static String period(StatementRow row) {
