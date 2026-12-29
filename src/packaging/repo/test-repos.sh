@@ -66,7 +66,9 @@ run debian:13 '
   appstreamcli dump io.github.toherrmann.bankdesk --format=yaml | tee /tmp/app.yml
   grep -q "^Package: bankdesk" /tmp/app.yml
   grep -q "^ProjectLicense: MIT" /tmp/app.yml
-  echo "Debian 13: Installation und AppStream (Lizenz MIT) in Ordnung"
+  # ohne Entwickler zeigt KDE Discover „unbekannter Autor“
+  grep -q "^Developer:" /tmp/app.yml
+  echo "Debian 13: Installation und AppStream (Lizenz MIT, Entwickler) in Ordnung"
 '
 
 for image in fedora:latest rockylinux/rockylinux:9 rockylinux/rockylinux:10; do

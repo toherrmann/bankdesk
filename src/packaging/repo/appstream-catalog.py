@@ -88,6 +88,10 @@ def main(metainfo, version, date, icon64, icon128, out):
     categories = [c.text.strip() for c in root.findall("categories/category")]
     launchables = [l.text.strip() for l in root.findall("launchable") if l.get("type") == "desktop-id"]
     license_id = root.findtext("project_license").strip()
+    # Entwickler: ohne ihn zeigt KDE Discover „unbekannter Autor“ (gemeldet unter openSUSE, 29.12.2026)
+    developer = root.find("developer")
+    developer_id = developer.get("id")
+    developer_names = localized(developer, "name")
     icons = {64: icon64, 128: icon128}
     screenshots = root.findall("screenshots/screenshot")
 
@@ -101,6 +105,8 @@ def main(metainfo, version, date, icon64, icon128, out):
         "Summary": summaries,
         "Description": texts,
         "ProjectLicense": license_id,
+        "Developer": {"id": developer_id, "name": developer_names},
+        "DeveloperName": dict(developer_names),
         "Categories": categories,
         "Url": urls,
         "Launchable": {"desktop-id": launchables},
@@ -134,6 +140,10 @@ def main(metainfo, version, date, icon64, icon128, out):
     ET.SubElement(c, "icon", {"type": "remote", "width": str(REMOTE_ICON[1]),
                               "height": str(REMOTE_ICON[1])}).text = REMOTE_ICON[0]
     ET.SubElement(c, "project_license").text = license_id
+    c.append(developer)
+    # ältere Leser (AppStream < 1.0) kennen nur developer_name
+    for lang, value in developer_names.items():
+        ET.SubElement(c, "developer_name", {} if lang == "C" else {LANG: lang}).text = value
     for kind, url in urls.items():
         ET.SubElement(c, "url", {"type": kind}).text = url
     cats = ET.SubElement(c, "categories")

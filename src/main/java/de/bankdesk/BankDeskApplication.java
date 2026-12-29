@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.Collectors;
 
 /**
  * Einstiegspunkt. Spring Boot wird nicht direkt gestartet, sondern aus
@@ -21,6 +22,24 @@ public class BankDeskApplication {
         AppHome.initialize();
         prepareSharedArchive();
         Application.launch(FxApplication.class, args);
+        // Nach stop() (Spring und Datenbank geschlossen) beenden, auch wenn eine Bibliothek noch einen Thread ohne
+        // Daemon-Kennzeichen laufen lässt: Unter openSUSE/KDE lief der Prozess nach „Shutdown completed“ weiter
+        // (Bug 16, 29.12.2026). Shutdown-Hooks (Neustart nach Update) und das CDS-Archiv laufen trotzdem.
+        reportRemainingThreads();
+        System.exit(0);
+    }
+
+    /** Nennt auf stderr Threads, die das Ende der JVM sonst aufgehalten hätten (Logback ist dann schon beendet). */
+    static void reportRemainingThreads() {
+        String names = Thread.getAllStackTraces().keySet().stream()
+                .filter(t -> t.isAlive() && !t.isDaemon() && t != Thread.currentThread()
+                        && !"DestroyJavaVM".equals(t.getName()))
+                .map(Thread::getName)
+                .sorted()
+                .collect(Collectors.joining(", "));
+        if (!names.isEmpty()) {
+            System.err.println("BankDesk beendet, offene Threads: " + names);
+        }
     }
 
     /**
