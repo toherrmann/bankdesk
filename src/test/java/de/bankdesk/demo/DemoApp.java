@@ -40,7 +40,8 @@ final class DemoApp {
                         "bankdesk.mock.delay-ms", "700",
                         "bankdesk.statements.dir", DemoGifs.OUT.resolve("kontoauszuege").toString(),
                         "spring.datasource.url", "jdbc:h2:mem:bankdesk-demo;DB_CLOSE_DELAY=-1",
-                        "logging.level.root", "WARN"))
+                        "logging.level.root", "WARN",
+                        "bankdesk.ui-state.enabled", "false"))
                 .initializers(ctx -> {
                     ctx.getBeanFactory().registerSingleton("browserOpener", (BrowserOpener) uri -> { });
                     ((GenericApplicationContext) ctx).registerBean("demoPinStore", PinStore.class,

@@ -89,7 +89,7 @@ public class BookingImportDialogController {
     @FXML private Label summaryLabel;
     @FXML private VBox errorBox;
     @FXML private ListView<String> errorList;
-    @FXML private TableView<PreviewRow> previewTable;
+    @FXML private TableView<PreviewRow> bookingPreviewTable;
     @FXML private TableColumn<PreviewRow, Number> lineColumn;
     @FXML private TableColumn<PreviewRow, String> dateColumn;
     @FXML private TableColumn<PreviewRow, BigDecimal> amountColumn;
@@ -230,23 +230,23 @@ public class BookingImportDialogController {
         parsed = BookingCsvReader.parse(table, format, account.iban(), account.currency());
         if (!parsed.valid()) {
             preview = null;
-            previewTable.getItems().clear();
+            bookingPreviewTable.getItems().clear();
             errorList.getItems().setAll(parsed.errors());
             // Die leere Vorschau weicht der Fehlerliste, sonst wird der Dialog zu hoch
             show(errorBox, true);
-            show(previewTable, false);
+            show(bookingPreviewTable, false);
             summaryLabel.setText(parsed.errors().size() == 1 ? "1 Fehler" : parsed.errors().size() + " Fehler");
             importButton.setDisable(true);
             return;
         }
         show(errorBox, false);
-        show(previewTable, true);
+        show(bookingPreviewTable, true);
         preview = service.preview(account.id(), parsed.bookings());
         List<PreviewRow> rows = new ArrayList<>();
         for (int i = 0; i < parsed.bookings().size(); i++) {
             rows.add(new PreviewRow(parsed.bookings().get(i), preview.statuses().get(i)));
         }
-        previewTable.getItems().setAll(rows);
+        bookingPreviewTable.getItems().setAll(rows);
         int total = parsed.bookings().size();
         summaryLabel.setText((total == 1 ? "1 Umsatz" : total + " Umsätze") + ": " + preview.newCount() + " neu, "
                 + preview.skippedCount() + " übersprungen (Tag schon vorhanden oder heute/später)");

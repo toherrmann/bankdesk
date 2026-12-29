@@ -371,8 +371,12 @@ public class DialogService {
         }
     }
 
-    private static void showAndWait(Window owner, Parent root, String title) {
-        stage(owner, root, title).showAndWait();
+    /** Zeigt den Dialog; Spaltenbreiten seiner Tabellen wie zuletzt (Feature 43), gezogene werden übernommen. */
+    private void showAndWait(Window owner, Parent root, String title) {
+        Stage stage = stage(owner, root, title);
+        Runnable capture = UiStateBinder.bind(root, context.getBean(UiState.class));
+        stage.showAndWait();
+        capture.run();
     }
 
     /** Fenstermodale Dialog-Stage, deren Höhe dem Inhalt folgt (siehe {@link DialogSizing}). */

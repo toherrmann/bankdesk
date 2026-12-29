@@ -75,7 +75,7 @@ class BookingImportDialogControllerTest {
         assertThat(label(robot, "#summaryLabel").getText()).startsWith("2 Umsätze: 1 neu, 1 übersprungen");
         assertThat(column(robot, BookingCsvField.PURPOSE).getValue().index()).isEqualTo(2);
         assertThat(column(robot, BookingCsvField.COUNTERPARTY).getValue().index()).isNull();
-        assertThat(robot.lookup("#previewTable").queryAs(TableView.class).getItems()).hasSize(2);
+        assertThat(robot.lookup("#bookingPreviewTable").queryAs(TableView.class).getItems()).hasSize(2);
         robot.clickOn("#importButton");
 
         verify(service).importBookings(eq(7L), anyList());
@@ -100,7 +100,7 @@ class BookingImportDialogControllerTest {
         assertThat(label(robot, "#summaryLabel").getText()).startsWith("1 Umsatz: 1 neu");
         assertThat(robot.lookup("#importButton").queryAs(Button.class).isDisabled()).isFalse();
         @SuppressWarnings("unchecked")
-        TableView<BookingImportDialogController.PreviewRow> preview = robot.lookup("#previewTable").queryAs(TableView.class);
+        TableView<BookingImportDialogController.PreviewRow> preview = robot.lookup("#bookingPreviewTable").queryAs(TableView.class);
         assertThat(preview.getItems().getFirst().booking().amount()).isEqualByComparingTo(new BigDecimal("-5.00"));
     }
 
@@ -112,7 +112,7 @@ class BookingImportDialogControllerTest {
                 .containsExactly("Zeile 2: Der Betrag „abc“ ist ungültig.");
         assertThat(label(robot, "#summaryLabel").getText()).isEqualTo("1 Fehler");
         assertThat(robot.lookup("#importButton").queryAs(Button.class).isDisabled()).isTrue();
-        assertThat(robot.lookup("#previewTable").query().isManaged()).isFalse();
+        assertThat(robot.lookup("#bookingPreviewTable").query().isManaged()).isFalse();
         verify(service, never()).preview(anyLong(), anyList());
     }
 

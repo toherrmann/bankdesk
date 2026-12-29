@@ -124,4 +124,52 @@ class MainWindowSizingTest {
 
         assertThat(window.getMinX()).isEqualTo(1920 + 480);
     }
+
+    // --- Feature 43: gespeicherte Lage und Größe ---
+
+    private static final Rectangle2D FULL_HD = new Rectangle2D(0, 0, 1920, 1080);
+    private static final Rectangle2D FULL_HD_VISUAL = new Rectangle2D(0, 0, 1920, 1040);
+
+    @Test
+    void gespeicherteMasseWerdenUebernommen() {
+        var restored = MainWindowSizing.restored(new UiState.WindowBounds(100, 50, 1700, 900, false),
+                List.of(FULL_HD), List.of(FULL_HD_VISUAL));
+
+        assertThat(restored).contains(new Rectangle2D(100, 50, 1700, 900));
+    }
+
+    @Test
+    void aufAbgestecktemZweitbildschirmGiltDieVorgabe() {
+        var restored = MainWindowSizing.restored(new UiState.WindowBounds(2200, 100, 1600, 900, false),
+                List.of(FULL_HD), List.of(FULL_HD_VISUAL));
+
+        assertThat(restored).isEmpty();
+    }
+
+    @Test
+    void groesserAlsDerBildschirmWirdEingepasst() {
+        // zuletzt auf 2560 × 1440, jetzt Full HD
+        var restored = MainWindowSizing.restored(new UiState.WindowBounds(200, 100, 2400, 1300, false),
+                List.of(FULL_HD), List.of(FULL_HD_VISUAL));
+
+        assertThat(restored).contains(new Rectangle2D(0, 0, 1920, 1040));
+    }
+
+    @Test
+    void kleinerAlsDieMindestgroesseWirdVergroessert() {
+        var restored = MainWindowSizing.restored(new UiState.WindowBounds(10, 10, 400, 300, false),
+                List.of(FULL_HD), List.of(FULL_HD_VISUAL));
+
+        assertThat(restored).contains(new Rectangle2D(10, 10, MainWindowSizing.MIN_WIDTH, MainWindowSizing.MIN_HEIGHT));
+    }
+
+    @Test
+    void zweiterBildschirmMitDemGroesstenTeil() {
+        Rectangle2D second = new Rectangle2D(1920, 0, 2560, 1440);
+        var restored = MainWindowSizing.restored(new UiState.WindowBounds(1800, 100, 2000, 1000, false),
+                List.of(FULL_HD, second), List.of(FULL_HD_VISUAL, second));
+
+        // überwiegend auf dem zweiten: dorthin geschoben
+        assertThat(restored).contains(new Rectangle2D(1920, 100, 2000, 1000));
+    }
 }

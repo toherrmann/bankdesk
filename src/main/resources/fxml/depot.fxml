@@ -39,7 +39,7 @@
     </top>
 
     <center>
-        <SplitPane fx:id="splitPane" dividerPositions="0.6" orientation="VERTICAL">
+        <SplitPane fx:id="depotSplit" dividerPositions="0.6" orientation="VERTICAL">
             <BorderPane minHeight="150">
                 <center>
                     <TableView fx:id="positionTable">

@@ -67,7 +67,7 @@
                 <ListView fx:id="errorList" prefHeight="140"/>
             </VBox>
 
-            <TableView fx:id="previewTable" prefHeight="260">
+            <TableView fx:id="bookingPreviewTable" prefHeight="260">
                 <columns>
                     <TableColumn fx:id="lineColumn" prefWidth="60" text="Zeile"/>
                     <TableColumn fx:id="dateColumn" prefWidth="100" text="Buchungstag"/>

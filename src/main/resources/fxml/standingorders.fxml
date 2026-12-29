@@ -38,7 +38,7 @@
     </top>
 
     <center>
-        <SplitPane dividerPositions="0.6" orientation="VERTICAL">
+        <SplitPane fx:id="standingOrdersSplit" dividerPositions="0.6" orientation="VERTICAL">
             <VBox minHeight="150">
                 <Label styleClass="section-title,table-caption" text="Daueraufträge" />
                 <!-- Bevorzugte Größe klein: der Bereich füllt das Fenster ohnehin, Tests laufen auf 1000 × 1000 px. -->
