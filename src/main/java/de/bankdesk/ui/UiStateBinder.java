@@ -66,7 +66,7 @@ public final class UiStateBinder {
     private static Runnable bindTable(TableView<?> table, UiState state) {
         Map<String, Double> saved = state.columnWidths(table.getId());
         for (TableColumn<?, ?> column : leafColumns(table)) {
-            Double width = column.getId() == null ? null : saved.get(column.getId());
+            Double width = remembered(column) ? saved.get(column.getId()) : null;
             if (width != null) {
                 column.setPrefWidth(width);
             }
@@ -177,7 +177,7 @@ public final class UiStateBinder {
     static Map<String, Double> widths(TableView<?> table) {
         Map<String, Double> widths = new LinkedHashMap<>();
         for (TableColumn<?, ?> column : leafColumns(table)) {
-            if (column.getId() != null) {
+            if (remembered(column)) {
                 widths.put(column.getId(), (double) Math.round(column.getWidth()));
             }
         }
@@ -187,6 +187,14 @@ public final class UiStateBinder {
     /** Trennerpositionen auf vier Stellen gerundet. */
     static List<Double> positions(SplitPane pane) {
         return pane.getDividers().stream().map(d -> Math.round(d.getPosition() * 10_000) / 10_000.0).toList();
+    }
+
+    /**
+     * Spalten mit ID, deren Breite nicht gebunden ist: Eine gebundene Breite (z. B. die Füllspalte der Kontenliste,
+     * {@code BookingsController}) rechnet der Controller selbst, und {@code setPrefWidth} würfe dort eine Exception.
+     */
+    private static boolean remembered(TableColumn<?, ?> column) {
+        return column.getId() != null && !column.prefWidthProperty().isBound();
     }
 
     private static List<TableColumn<?, ?>> leafColumns(TableView<?> table) {
