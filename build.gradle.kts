@@ -1,6 +1,8 @@
 import java.time.LocalDate
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.Collections
+import java.util.zip.ZipFile
 
 plugins {
     java
@@ -353,6 +355,11 @@ val jpackageImage by tasks.registering(Exec::class) {
             // Schnellerer Start (Feature 40): CDS-Archiv, das die JVM beim ersten Beenden selbst anlegt
             "--java-options", "-XX:+AutoCreateSharedArchive",
             "--java-options", "-XX:SharedArchiveFile=" + sharedArchive,
+            // Ohne Meldungen der JVM zum Archiv: Beim Start aus dem Terminal standen bei jedem Start „[error][cds] …
+            // Disabling optimized module handling“ (Modulpfad von JavaFX passt nicht zum Basis-Archiv von jlink) und beim
+            // ersten Beenden viele „Skipping … Failed verification“. Harmlos, das Archiv wird trotzdem angelegt und genutzt,
+            // las sich aber wie ein Fehler (gemeldet unter openSUSE, 29.12.2026).
+            "--java-options", "-Xlog:cds*=off,aot*=off",
             "--arguments", "--spring.profiles.active=fints",
             "--add-launcher", "BankDesk Testbank=" + testbank.get().asFile.absolutePath,
             "--add-modules", runtimeModules,
@@ -435,6 +442,56 @@ fun linuxResources(type: String): String {
                 "echo %{default_filesystem} | tr ' ' '\\n'")))
     }
     return dir.absolutePath
+}
+
+// Systembibliotheken, die JavaFX braucht (Bug 15): Die nativen Bibliotheken von JavaFX liegen in den Jars unter javafx/
+// und werden erst beim Start ausgepackt (~/.openjfx/cache); jpackage sieht sie nicht und trägt nur die Abhängigkeiten der
+// Java-Laufzeit ein (.rpm: gar keine, nur xdg-utils). Unter openSUSE fehlte libgthread-2.0.so.0 (eigenes Paket
+// libgthread-2_0-0), JavaFX startete nicht (UnsatisfiedLinkError glassgtk3, 29.12.2026). Das .rpm verlangt deshalb jede
+// Bibliothek, die die JavaFX-Bibliotheken laut ELF-Kopf (NEEDED) brauchen, als soname-Fähigkeit; die passt unter Fedora,
+// Rocky und openSUSE trotz verschiedener Paketnamen. Ohne die ffmpeg-Plugins von javafx.media (je eine Fassung pro
+// ffmpeg-Version, JavaFX nimmt die passende, falls vorhanden), ohne eigene Bibliotheken (JavaFX, Laufzeit) und ohne glibc.
+// Geprüft in test-repos.sh (ldd in jedem Container nach der Installation).
+fun javafxSystemLibraries(): List<String> {
+    val app = imageDir.get().dir("BankDesk/lib").asFile
+    val dir = layout.buildDirectory.dir("jpackage/javafx-native").get().asFile
+    delete(dir)
+    dir.mkdirs()
+    val own = app.walkTopDown().filter { it.name.endsWith(".so") }.map { it.name }.toMutableSet()
+    app.resolve("app/javafx").listFiles()!!.filter { it.name.endsWith(".jar") }.forEach { jar ->
+        val zip = ZipFile(jar)
+        try {
+            for (entry in Collections.list(zip.entries()).filter { it.name.endsWith(".so") }) {
+                val name = entry.name.substringAfterLast('/')
+                own += name
+                if (!name.startsWith("libavplugin")) {
+                    val input = zip.getInputStream(entry)
+                    try { Files.copy(input, dir.resolve(name).toPath()) } finally { input.close() }
+                }
+            }
+        } finally {
+            zip.close()
+        }
+    }
+    val libraries = dir.listFiles()!!.sortedBy { it.name }
+    if (libraries.none { it.name == "libglassgtk3.so" }) {
+        throw GradleException("Keine nativen JavaFX-Bibliotheken in ${app.resolve("app/javafx")}")
+    }
+    val run = providers.exec {
+        commandLine(listOf("objdump", "-p") + libraries.map { it.absolutePath })
+        isIgnoreExitValue = true
+    }
+    if (run.result.get().exitValue != 0) {
+        throw GradleException("objdump fehlgeschlagen:\n" + run.standardError.asText.get())
+    }
+    val glibc = Regex("^(libc|libm|libdl|libpthread|librt)\\.so\\.\\d+$|^ld-linux.*")
+    val needed = Regex("(?m)^\\s*NEEDED\\s+(\\S+)$").findAll(run.standardOutput.asText.get()).map { it.groupValues[1] }
+        .filter { it !in own && !glibc.matches(it) }.toSortedSet().toList()
+    delete(dir)
+    if ("libgthread-2.0.so.0" !in needed) {
+        throw GradleException("Abhängigkeiten von JavaFX unvollständig ermittelt: $needed")
+    }
+    return needed
 }
 
 fun patchLine(text: String, placeholder: String, replacement: String): String {
@@ -542,6 +599,22 @@ fun checkLinuxMetadata(type: String, file: File) {
         else emptyList()
     if (run.result.get().exitValue != 0 || missing.isNotEmpty() || systemDirs.isNotEmpty()) {
         throw GradleException("$type: fehlt $missing, eigene System-Ordner $systemDirs:\n" + output + run.standardError.asText.get())
+    }
+}
+
+// Prüft im fertigen Paket, dass es die Bibliotheken von JavaFX verlangt (Bug 15, javafxSystemLibraries).
+fun checkLinuxDependencies(type: String, file: File) {
+    val command = if (type == "deb") listOf("dpkg-deb", "-f", file.absolutePath, "Depends")
+        else listOf("rpm", "-qp", "--requires", file.absolutePath)
+    val expected = if (type == "deb") "libgtk-3-0" else "libgthread-2.0.so.0()(64bit)"
+    val run = providers.exec {
+        commandLine(command)
+        isIgnoreExitValue = true
+    }
+    val output = run.standardOutput.asText.get()
+    if (run.result.get().exitValue != 0 || !output.contains(expected)) {
+        throw GradleException("$type verlangt die Bibliotheken von JavaFX nicht ($expected):\n" +
+            output + run.standardError.asText.get())
     }
 }
 
@@ -671,8 +744,13 @@ val jpackageInstaller by tasks.registering {
                     "--linux-shortcut",
                     "--about-url", "https://github.com/toherrmann/bankdesk",
                     "--resource-dir", linuxResources(type)) +
-                    (if (type == "deb") listOf("--linux-deb-maintainer", "29305547+toherrmann@users.noreply.github.com")
-                    else listOf("--linux-rpm-license-type", "MIT"))
+                    (if (type == "deb") listOf("--linux-deb-maintainer", "29305547+toherrmann@users.noreply.github.com",
+                        // Bibliotheken von JavaFX (Bug 15, siehe javafxSystemLibraries): GTK 3 zieht GLib (mit
+                        // libgthread), Pango, Cairo, gdk-pixbuf, ATK, fontconfig und freetype nach; dazu OpenGL für
+                        // Prism. Paketnamen von Debian 13 (t64), Alternative für ältere Systeme.
+                        "--linux-package-deps", "libgtk-3-0t64 | libgtk-3-0, libgl1, libxxf86vm1")
+                    else listOf("--linux-rpm-license-type", "MIT",
+                        "--linux-package-deps", javafxSystemLibraries().joinToString(", ") { "$it()(64bit)" }))
                 "msi" -> args += listOf(
                     "--win-menu", "--win-menu-group", "BankDesk",
                     "--win-shortcut", "--win-per-user-install",
@@ -697,6 +775,7 @@ val jpackageInstaller by tasks.registering {
                 checkLinuxScripts(type, built)
                 checkLinuxIcons(type, built)
                 checkLinuxMetadata(type, built)
+                checkLinuxDependencies(type, built)
             }
             val target = releaseDir.get().file("BankDesk-$packageVersion-$packagingOs-$packagingArch.$type").asFile
             target.parentFile.mkdirs()
