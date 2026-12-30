@@ -8,7 +8,9 @@ import java.util.regex.PatternSyntaxException;
 /**
  * Suchen und Ersetzen im Verwendungszweck mit einem regulären Ausdruck, wie bei sed: Nur die Treffer werden ersetzt
  * (alle), der Rest bleibt stehen. In der Ersetzung setzen {@code $1}, {@code $2} … bzw. {@code ${name}} Gruppen ein,
- * {@code \$} steht für ein Dollarzeichen. Groß-/Kleinschreibung zählt nicht (wie bei den Bedingungen).
+ * {@code \$} steht für ein Dollarzeichen. Groß-/Kleinschreibung zählt nicht (wie bei den Bedingungen), {@code .} trifft
+ * jedes Zeichen, auch einen Zeilenumbruch. Wie bei sed zählt ein leerer Treffer direkt hinter einem Treffer nicht:
+ * {@code (.*)} ersetzt den ganzen Text einmal ({@link String#replaceAll} hängte die Ersetzung ein zweites Mal an).
  */
 public final class PurposeReplacement {
 
@@ -29,7 +31,7 @@ public final class PurposeReplacement {
      * @throws IllegalArgumentException wenn die Ersetzung auf eine fehlende Gruppe verweist oder unvollständig ist
      */
     public static PurposeReplacement compile(String pattern, String replacement) {
-        Pattern compiled = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        Pattern compiled = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL);
         String text = replacement == null ? "" : replacement;
         checkReplacement(compiled, text);
         return new PurposeReplacement(compiled, text);
@@ -40,18 +42,39 @@ public final class PurposeReplacement {
      * (auch wenn das Ergebnis leer wäre).
      */
     public String apply(String text) {
+        String result = replace(text);
+        return result == null || result.isEmpty() || result.equals(text.strip()) ? null : result;
+    }
+
+    /**
+     * Ergebnis des Ersetzens (gekürzt, ohne Leerraum am Rand), auch wenn es leer oder unverändert ist; {@code null}
+     * nur, wenn das Muster nicht trifft.
+     */
+    public String replace(String text) {
         if (text == null) {
             return null;
         }
         Matcher matcher = pattern.matcher(text);
-        if (!matcher.find()) {
+        StringBuilder out = new StringBuilder();
+        boolean found = false;
+        int lastEnd = -1;
+        while (matcher.find()) {
+            if (matcher.start() == matcher.end() && matcher.start() == lastEnd) {
+                continue; // leerer Treffer direkt hinter dem vorigen (wie sed)
+            }
+            found = true;
+            matcher.appendReplacement(out, replacement);
+            lastEnd = matcher.end();
+        }
+        if (!found) {
             return null;
         }
-        String result = matcher.replaceAll(replacement).strip();
+        matcher.appendTail(out);
+        String result = out.toString().strip();
         if (result.length() > MAX_LENGTH) {
             result = result.substring(0, MAX_LENGTH).strip();
         }
-        return result.isEmpty() || result.equals(text.strip()) ? null : result;
+        return result;
     }
 
     /** Prüft die Gruppenverweise, damit Fehler beim Speichern statt erst beim Abruf auffallen. */
