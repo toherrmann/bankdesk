@@ -213,7 +213,7 @@ public class RuleDialogController {
         } else if (sampleField.getText() == null || sampleField.getText().isBlank()) {
             previewLabel.setText("Beispiel eingeben, um das Ergebnis zu sehen.");
         } else if (preview.result() == null) {
-            previewLabel.setText("Kein Treffer oder keine Änderung – der Zweck bliebe unverändert.");
+            previewLabel.setText(preview.note());
         } else {
             previewLabel.setText("→ " + preview.result());
         }

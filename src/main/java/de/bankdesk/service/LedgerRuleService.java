@@ -38,9 +38,14 @@ public class LedgerRuleService {
 
     /**
      * Vorschau für Suchen und Ersetzen im Regel-Dialog: {@code result} = neuer Zweck, {@code null} ohne Treffer
-     * bzw. ohne Änderung; {@code error} = Fehler in Muster oder Ersetzung.
+     * bzw. ohne Änderung; {@code error} = Fehler in Muster oder Ersetzung; {@code note} = warum der Zweck ohne
+     * Ergebnis unverändert bliebe (kein Treffer, Ergebnis gleich oder leer).
      */
-    public record PurposePreview(String result, String error) {
+    public record PurposePreview(String result, String error, String note) {
+
+        public PurposePreview(String result, String error) {
+            this(result, error, null);
+        }
     }
 
     private final LedgerRuleRepository rules;
@@ -151,8 +156,16 @@ public class LedgerRuleService {
         if (sample == null || sample.isBlank()) {
             return new PurposePreview(null, null);
         }
-        return new PurposePreview(PurposeReplacement.compile(trimmed, replacement == null ? "" : replacement.strip())
-                .apply(sample), null);
+        PurposeReplacement compiled = PurposeReplacement.compile(trimmed, replacement == null ? "" : replacement.strip());
+        String result = compiled.apply(sample);
+        if (result != null) {
+            return new PurposePreview(result, null);
+        }
+        String replaced = compiled.replace(sample);
+        String note = replaced == null ? "Kein Treffer – der Zweck bliebe unverändert."
+                : replaced.isEmpty() ? "Treffer, aber das Ergebnis wäre leer – der Zweck bliebe unverändert."
+                : "Treffer, aber keine Änderung – der Zweck bliebe unverändert.";
+        return new PurposePreview(null, null, note);
     }
 
     /** Fehlertext zu Suchmuster und Ersetzung, {@code null} = in Ordnung. */

@@ -295,7 +295,10 @@ class LedgerRuleServiceTest {
         String bill = "Festnetz Vertragskonto 4725747165 RG 7395190172/09.12.2026";
         assertThat(service.previewPurpose(".*RG (\\d+).*", "Mobilfunk ReNr $1", bill))
                 .isEqualTo(new LedgerRuleService.PurposePreview("Mobilfunk ReNr 7395190172", null));
-        assertThat(service.previewPurpose("Miete", "x", bill)).isEqualTo(new LedgerRuleService.PurposePreview(null, null));
+        assertThat(service.previewPurpose("Miete", "x", bill).note()).startsWith("Kein Treffer");
+        assertThat(service.previewPurpose("(.*)", "$1", bill).note()).startsWith("Treffer, aber keine Änderung");
+        assertThat(service.previewPurpose("(.*)", "", bill).note()).startsWith("Treffer, aber das Ergebnis wäre leer");
+        assertThat(service.previewPurpose("(.*)", "Telefon $1", "abc").result()).isEqualTo("Telefon abc");
         assertThat(service.previewPurpose("RG", "$1", bill).error()).isEqualTo("Die Gruppe $1 gibt es im Suchmuster nicht.");
         assertThat(service.previewPurpose(" ", "x", bill)).isEqualTo(new LedgerRuleService.PurposePreview(null, null));
         // Fehler auch ohne Beispiel

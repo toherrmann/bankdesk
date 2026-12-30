@@ -76,6 +76,25 @@ class PurposeReplacementTest {
     }
 
     @Test
+    void allesTrifftDenGanzenTextNurEinmal() {
+        assertThat(PurposeReplacement.compile("(.*)", "Miete $1").apply("abc")).isEqualTo("Miete abc");
+        assertThat(PurposeReplacement.compile(".*", "X").apply(TELEKOM)).isEqualTo("X");
+        assertThat(PurposeReplacement.compile("x*", "-").apply("abc")).isEqualTo("-a-b-c-");
+    }
+
+    @Test
+    void punktTrifftAuchZeilenumbrueche() {
+        assertThat(PurposeReplacement.compile("(.*)", "Miete $1").apply("a\nb")).isEqualTo("Miete a\nb");
+    }
+
+    @Test
+    void replaceUnterscheidetKeinenTrefferVonKeinerAenderung() {
+        assertThat(PurposeReplacement.compile("Miete", "X").replace(TELEKOM)).isNull();
+        assertThat(PurposeReplacement.compile("(.*)", "$1").replace(TELEKOM)).isEqualTo(TELEKOM);
+        assertThat(PurposeReplacement.compile("(.*)", "").replace(TELEKOM)).isEmpty();
+    }
+
+    @Test
     void mehrstelligeGruppennummerWieMatcher() {
         // $10 bei nur einer Gruppe: Gruppe 1, gefolgt von „0“ (wie java.util.regex.Matcher)
         assertThat(PurposeReplacement.compile("RG (\\d+).*", "Nr $10").apply("RG 7"))
