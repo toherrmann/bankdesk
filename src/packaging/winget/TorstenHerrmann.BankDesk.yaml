@@ -1,0 +1,6 @@
+# Vorlage für winget (Feature 44); ${…} füllt src/packaging/winget/manifest.py
+PackageIdentifier: TorstenHerrmann.BankDesk
+PackageVersion: ${version}
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.10.0
