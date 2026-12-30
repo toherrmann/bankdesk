@@ -5,6 +5,8 @@
 # Die FinTS-Produktregistrierung kommt aus dem Secret FINTS_PRODUCT_ID (nie im Repository) und steht im Paket.
 # Paketquellen für Linux (Feature 42, Jobs repo und repo-publish): apt und dnf in Cloudflare R2, eingerichtet über
 # Secrets REPO_SIGNING_KEY, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY und Variablen R2_ACCOUNT_ID, R2_BUCKET, REPO_URL.
+# winget (Feature 44, Jobs winget-test und winget): Manifest-Test bei jedem Lauf, Einreichung der neuen Version bei
+# microsoft/winget-pkgs nach dem Release, nur mit Secret WINGET_TOKEN.
 name: Release
 
 on:
@@ -328,9 +330,36 @@ jobs:
           path: msi-logs/
           retention-days: 7
 
+  # winget (Feature 44): passt das Manifest (src/packaging/winget) zum gebauten MSI? validate, Installation mit winget,
+  # Produktcode im Uninstall-Eintrag, Deinstallation. Signiert oder nicht: Produktcode und Inhalt sind gleich.
+  winget-test:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: pakete-Windows
+          path: neu
+      - name: Manifest, Installation und Deinstallation mit winget
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem neu\*-windows-x64.msi | Select-Object -First 1).FullName
+          $version = ([regex]::Match((Split-Path -Leaf $msi), '^BankDesk-(.+)-windows-x64\.msi$')).Groups[1].Value
+          ./src/packaging/winget/winget-test.ps1 -Msi $msi -Version $version
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: winget-manifest
+          path: |
+            winget-manifest/
+            winget-logs/
+          retention-days: 7
+
   release:
     if: ${{ github.ref_type == 'tag' && !failure() && !cancelled() }}
-    needs: [package, sign, windows-upgrade, smoke, repo]
+    needs: [package, sign, windows-upgrade, winget-test, smoke, repo]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -431,3 +460,28 @@ jobs:
           curl -fsS "$url/apt/dists/stable/InRelease" | head -n 12
           curl -fsS "$url/rpm/repodata/repomd.xml" > /dev/null
           curl -fsSI "$url/bankdesk.asc" | head -n 1
+
+  # Neue Version bei winget einreichen (Feature 44): Pull Request an microsoft/winget-pkgs über den Fork
+  # toherrmann/winget-pkgs (komac, liest Produktcode und SHA256 aus dem MSI im Release, übernimmt Beschreibungen der
+  # vorigen Version). Braucht das Secret WINGET_TOKEN (klassischer PAT, Scope public_repo) und ein schon
+  # aufgenommenes Paket TorstenHerrmann.BankDesk; ohne Secret übersprungen. Scheitert nur dieser Job, bleibt das Release.
+  winget:
+    if: ${{ github.ref_type == 'tag' && !failure() && !cancelled() }}
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+    steps:
+      - name: Secret vorhanden?
+        id: check
+        run: |
+          if [[ -n "$WINGET_TOKEN" ]]; then echo "token=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Secret WINGET_TOKEN fehlt: keine Einreichung bei winget."; fi
+      - uses: vedantmgoyal9/winget-releaser@v2
+        if: steps.check.outputs.token == 'true'
+        with:
+          identifier: TorstenHerrmann.BankDesk
+          release-tag: ${{ github.ref_name }}
+          installers-regex: '-windows-x64\.msi$'
+          token: ${{ secrets.WINGET_TOKEN }}
