@@ -48,17 +48,25 @@ try {
     Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
 }
 
-# winget erkennt das installierte Paket über den Uninstall-Eintrag mit diesem Produktcode
-$key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$productCode"
-if (-not (Test-Path $key)) {
-    Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Select-Object -ExpandProperty Name | Write-Host
-    throw "Uninstall-Eintrag $productCode fehlt: Produktcode im Manifest passt nicht zum MSI"
+# winget erkennt das installierte Paket über den Produktcode: Windows Installer muss genau diesen kennen
+# (per Benutzer installiert, daher kein Eintrag unter HKCU\...\Uninstall, sondern in den Installer-Daten)
+$installer = New-Object -ComObject WindowsInstaller.Installer
+function Get-ProductInfo([string] $property) {
+    $installer.GetType().InvokeMember('ProductInfo', 'GetProperty', $null, $installer, @($productCode, $property))
 }
-$entry = Get-ItemProperty $key
-if ($entry.DisplayVersion -ne $Version -or $entry.DisplayName -ne 'BankDesk' -or $entry.Publisher -ne 'Torsten Herrmann') {
-    throw "Uninstall-Eintrag passt nicht: $($entry.DisplayName) $($entry.DisplayVersion) $($entry.Publisher)"
+$state = $installer.GetType().InvokeMember('ProductState', 'GetProperty', $null, $installer, @($productCode))
+if ($state -ne 5) {
+    throw "Produkt $productCode nicht installiert (Zustand $state): Produktcode im Manifest passt nicht zum MSI"
 }
-Write-Host "ok: Uninstall-Eintrag $productCode ($($entry.DisplayName) $($entry.DisplayVersion), $($entry.Publisher))"
+$installed = @{
+    Name      = Get-ProductInfo 'InstalledProductName'
+    Version   = Get-ProductInfo 'VersionString'
+    Publisher = Get-ProductInfo 'Publisher'
+}
+if ($installed.Version -ne $Version -or $installed.Name -ne 'BankDesk' -or $installed.Publisher -ne 'Torsten Herrmann') {
+    throw "Installiertes Produkt passt nicht: $($installed.Name) $($installed.Version) $($installed.Publisher)"
+}
+Write-Host "ok: installiert als $productCode ($($installed.Name) $($installed.Version), $($installed.Publisher))"
 $exe = Join-Path $env:LOCALAPPDATA 'Programs\BankDesk\BankDesk.exe'
 if (-not (Test-Path $exe)) { throw "$exe fehlt nach winget install" }
 Write-Host "ok: $exe"
