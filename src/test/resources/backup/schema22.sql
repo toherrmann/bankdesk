@@ -1,0 +1,20 @@
+-- Erfundene Daten: jede Tabelle des Schemas 22 mit mindestens einer Zeile (BackupServiceTest, Referenzdatei).
+INSERT INTO bank_access (id, bank_code, fints_url, name, user_id, tan_method, access_type) VALUES (1, '12030000', 'https://bank.example/fints', 'Müsterbank „Süd“', 'erika', '940', 'FINTS');
+INSERT INTO bank_access (id, name, access_type) VALUES (2, 'Amazon', 'AMAZON');
+INSERT INTO chart_of_accounts (id, name) VALUES (1, 'SKR03');
+INSERT INTO ledger_account (id, chart_of_accounts_id, number, name) VALUES (1, 1, '4930', 'Bürobedarf');
+INSERT INTO account (id, bank_access_id, iban, bic, name, currency, balance, balance_timestamp, booking_history_complete, chart_of_accounts_id, ledger_account_number) VALUES (1, 1, 'DE02120300000000202051', 'BYLADEM1001', 'Girokonto', 'EUR', 1234.50, TIMESTAMP '2026-12-31 10:15:30.123456', TRUE, 1, '1200');
+INSERT INTO booking_entry (id, account_id, booking_date, value_date, amount, currency, counterparty, purpose, purpose_lines, fingerprint, balance_after) VALUES (120, 1, DATE '2026-12-30', DATE '2026-12-31', -12.50, 'EUR', 'Schreibwaren Größe & Söhne', 'Zeile 1' || CHAR(10) || 'Zeile "2" \ € 🙂', NULL, 'f1', 1234.50);
+INSERT INTO booking_entry (id, account_id, booking_date, amount, currency, fingerprint, source, purpose_edited) VALUES (121, 1, DATE '2020-02-29', 99999999999.99, 'EUR', 'f2', 'IMPORT', TRUE);
+INSERT INTO account_balance (id, account_id, balance_date, amount, currency, fetched_at) VALUES (1, 1, DATE '2026-12-31', 1234.50, 'EUR', TIMESTAMP '2026-12-31 10:15:30');
+INSERT INTO transfer (id, account_id, recipient_name, recipient_iban, amount, currency, purpose, status, created_at) VALUES (1, 1, 'Max Beispiel', 'DE02100100100006820101', 5.00, 'EUR', 'Test', 'GESENDET', TIMESTAMP '2026-12-01 08:00:00');
+INSERT INTO ledger_rule (id, position, name, account_id, direction, ledger_account_number, enabled) VALUES (1, 0, 'Büro', 1, 'OUTGOING', '4930', TRUE);
+INSERT INTO ledger_rule_condition (rule_id, position, field, operator, pattern) VALUES (1, 0, 'COUNTERPARTY', 'CONTAINS', 'schreibwaren');
+INSERT INTO ledger_rule_condition (rule_id, position, field, operator, pattern) VALUES (1, 1, 'PURPOSE', 'CONTAINS', 'zeile');
+INSERT INTO depot_position (id, account_id, snapshot_date, isin, name, quantity, quantity_unit, price, market_value, value_currency) VALUES (1, 1, DATE '2026-12-31', 'DE0001234567', 'Muster AG', 1.234567, 'STUECK', 10.5, 12.96, 'EUR');
+INSERT INTO depot_transaction (id, account_id, trade_date, isin, quantity, amount, currency, fingerprint) VALUES (1, 1, DATE '2026-12-15', 'DE0001234567', 1.234567, -12.96, 'EUR', 'd1');
+INSERT INTO standing_order (id, account_id, order_id, recipient_name, amount, currency, time_unit, turnus, execution_day) VALUES (1, 1, 'A1', 'Vermieter', 500.00, 'EUR', 'MONTHLY', 1, 99);
+INSERT INTO scheduled_transfer (id, account_id, order_id, recipient_name, amount, currency, execution_date) VALUES (1, 1, 'T1', 'Finanzamt', 100.00, 'EUR', DATE '2027-01-10');
+INSERT INTO account_statement (id, account_id, statement_year, statement_number, file_path, sha256, size, fetched_at, receipt) VALUES (1, 1, 2026, 1, 'DE02120300000000202051/2026/Kontoauszug_1.pdf', 'aa', 12, TIMESTAMP '2026-12-31 10:00:00', X'00FF10');
+INSERT INTO amazon_order (id, bank_access_id, order_id, order_date, total, currency, status, fetched_at) VALUES (1, 2, '302-1234567-1234567', DATE '2026-12-01', 9.99, 'EUR', 'Zugestellt', TIMESTAMP '2026-12-31 10:00:00');
+INSERT INTO amazon_order_item (amazon_order_id, position, title, quantity) VALUES (1, 0, 'Notizbuch', 2);

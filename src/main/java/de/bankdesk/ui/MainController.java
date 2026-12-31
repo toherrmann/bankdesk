@@ -19,6 +19,7 @@ import javafx.scene.layout.HBox;
 import javafx.util.Duration;
 import org.kordamp.ikonli.javafx.FontIcon;
 import de.bankdesk.service.AppSettings;
+import de.bankdesk.service.backup.BackupService;
 import de.bankdesk.service.update.UpdateCheck;
 import de.bankdesk.service.update.UpdateService;
 import lombok.extern.slf4j.Slf4j;
@@ -44,6 +45,7 @@ public class MainController {
     private final DialogService dialogs;
     private final UpdateService updates;
     private final AppSettings settings;
+    private final BackupService backups;
 
     @FXML private HBox header;
     @FXML private HBox brand;
@@ -58,6 +60,7 @@ public class MainController {
     @FXML private ToggleButton chartsNav;
     @FXML private ToggleButton rulesNav;
     @FXML private Label modeLabel;
+    @FXML private Button backupButton;
     @FXML private ProgressIndicator progress;
     @FXML private Label statusLabel;
     @FXML private HBox statusInfoBox;
@@ -88,13 +91,14 @@ public class MainController {
     private SequentialTransition statusInfoFade;
 
     public MainController(BankTaskRunner runner, Environment environment, StatusInfo statusInfo, DialogService dialogs,
-                          UpdateService updates, AppSettings settings) {
+                          UpdateService updates, AppSettings settings, BackupService backups) {
         this.runner = runner;
         this.environment = environment;
         this.statusInfo = statusInfo;
         this.dialogs = dialogs;
         this.updates = updates;
         this.settings = settings;
+        this.backups = backups;
     }
 
     @FXML
@@ -106,6 +110,8 @@ public class MainController {
         HeaderLayout.install(header);
         Tooltip.install(brand, new Tooltip("Über BankDesk"));
         startUpdateCheck();
+        backupButton.disableProperty().bind(runner.runningProperty());
+        showBackupReminder();
 
         boolean fints = environment.matchesProfiles("fints");
         modeLabel.setText(fints ? "Echtbetrieb – echte Banken" : "Testbetrieb – Mock-Bank");
@@ -221,6 +227,31 @@ public class MainController {
     @FXML
     private void onUpdateBadge() {
         showAbout();
+    }
+
+    /** „Datensicherung …“ in der Statusleiste. */
+    @FXML
+    private void onBackup() {
+        dialogs.showBackup(backupButton.getScene().getWindow()).ifPresent(result -> {
+            String text = result.file() + "\n" + result.bookings() + " Umsätze, " + result.statements() + " Kontoauszüge";
+            if (result.missingStatements() > 0) {
+                statusInfo.warn("Datensicherung erstellt", text + "\n" + result.missingStatements()
+                        + " Kontoauszüge fehlen im Archivordner");
+            } else {
+                statusInfo.show("Datensicherung erstellt", text);
+            }
+            showBackupReminder();
+        });
+    }
+
+    /** Fehlt eine aktuelle Sicherung, wird der Button zum Hinweis. */
+    private void showBackupReminder() {
+        var reminder = backups.reminder();
+        backupButton.setText(reminder.orElse("Datensicherung") + " …");
+        backupButton.getStyleClass().remove("reminder");
+        if (reminder.isPresent()) {
+            backupButton.getStyleClass().add("reminder");
+        }
     }
 
     private void showAbout() {

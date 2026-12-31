@@ -31,6 +31,13 @@ public class QuestionDialogController {
         noButton.setText(noText);
     }
 
+    /** Enter wählt „Nein“ statt „Ja“ (Schritte, die Daten ersetzen). */
+    void preferNo() {
+        yesButton.setDefaultButton(false);
+        noButton.setDefaultButton(true);
+        noButton.requestFocus();
+    }
+
     /** {@code true} = „Ja“ (bzw. „OK“) gewählt. */
     boolean isYes() {
         return yes;

@@ -105,6 +105,21 @@ Für Selbstständige, Vereine und alle, die ihre Finanzen sauber verbuchen wolle
 - **Nichts geht ohne dich:** Jede Überweisung zeigt vorher alle Daten und braucht deine TAN; weicht der Empfängername
   ab, entscheidest du.
 
+## Datensicherung
+
+**Datensicherung …** unten rechts in der Statusleiste sichert alles in eine Datei: Zugänge, Konten, Umsätze, Regeln,
+Kontenpläne, Aufträge, Depots und Kontoauszüge. Die Datei ist in der Vorgabe mit einem eigenen Passwort verschlüsselt;
+BankDesk speichert es nicht, ohne Passwort ist die Sicherung verloren. Ist die letzte Sicherung älter als 30 Tage,
+erinnert die Statusleiste daran.
+
+**Wiederherstellen** ersetzt alle Daten durch die Sicherung, auch wenn sie aus einer älteren Version von BankDesk stammt.
+So geht auch der **Umzug auf einen neuen Rechner**: BankDesk installieren, Masterpasswort festlegen (es darf ein anderes
+sein), Sicherung wiederherstellen. PINs und PSD2-Schlüssel sind aus Sicherheitsgründen nicht enthalten: Die PINs fragt
+BankDesk neu ab, für PSD2-Zugänge lädst du die `.pem`-Datei erneut; anfangs verlangen die Banken mehr TANs.
+
+Die Sicherung ist ein ZIP mit JSON-Dateien und PDFs und lässt sich im Notfall auch ohne BankDesk öffnen, siehe
+[Aufbau und Dateiformat](docs/datensicherung.md).
+
 ## Installation
 
 Fertige Pakete für Windows, macOS und Linux stehen unter

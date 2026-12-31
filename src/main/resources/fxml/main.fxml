@@ -115,8 +115,12 @@
             <Region HBox.hgrow="ALWAYS" />
             <!-- Betriebsart: Echtbetrieb (Profil fints) oder Testbetrieb mit der Mock-Bank -->
             <Label fx:id="modeLabel" minWidth="-Infinity" styleClass="mode-badge" />
-            <FontIcon iconLiteral="fas-database" />
-            <Label text="Daten lokal gespeichert" />
+            <!-- Datensicherung (Feature 45); fehlt eine aktuelle Sicherung, steht hier der Hinweis -->
+            <Button fx:id="backupButton" minWidth="-Infinity" onAction="#onBackup" styleClass="status-button" text="Datensicherung …">
+                <graphic>
+                    <FontIcon iconLiteral="fas-database" />
+                </graphic>
+            </Button>
         </HBox>
     </bottom>
 
