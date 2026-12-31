@@ -185,26 +185,6 @@ public class UpdateService {
         return exit;
     }
 
-    /**
-     * Startet BankDesk nach dem Beenden neu (jpackage-Starter mit seinen eigenen Argumenten). Erst beim Beenden der JVM,
-     * wenn die Datenbank geschlossen ist. {@code false}, wenn kein Starter bekannt ist.
-     */
-    public boolean restartOnExit() {
-        String launcher = System.getProperty("jpackage.app-path");
-        if (launcher == null) {
-            return false;
-        }
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            try {
-                new ProcessBuilder(launcher).redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                        .redirectErrorStream(true).start();
-            } catch (IOException e) {
-                log.warn("Neustart fehlgeschlagen", e);
-            }
-        }, "bankdesk-restart"));
-        return true;
-    }
-
     /** Nur Downloads aus den Releases dieses Repositorys, nur per https. */
     static void requireReleaseDownload(URI url) throws IOException {
         String rawPath = url.getRawPath();

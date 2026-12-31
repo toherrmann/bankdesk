@@ -12,6 +12,7 @@ import de.bankdesk.service.BookingImportService.BookingImportResult;
 import de.bankdesk.service.BookingRow;
 import de.bankdesk.service.BookingFilter;
 import de.bankdesk.service.ChartImportResult;
+import de.bankdesk.service.backup.BackupResult;
 import de.bankdesk.service.datev.DatevExportResult;
 import de.bankdesk.service.ChartOfAccountsCsv;
 import de.bankdesk.service.ChartOfAccountsView;
@@ -343,6 +344,38 @@ public class DialogService {
     /** Sicherheitsabfrage. {@code true} = bestätigt. */
     public boolean confirm(Window owner, String title, String header, String message) {
         return ask(owner, title, header, message, "OK", "Abbrechen");
+    }
+
+    /** Wie {@link #ask}, aber Enter wählt „Nein“ (für Schritte, die Daten ersetzen oder löschen). */
+    public boolean confirmCarefully(Window owner, String title, String header, String message, String yes, String no) {
+        FXMLLoader loader = loader("/fxml/question-dialog.fxml");
+        Parent root = load(loader);
+        QuestionDialogController controller = loader.getController();
+        controller.init(header, message, yes, no);
+        controller.preferNo();
+
+        showAndWait(owner, root, title);
+        return controller.isYes();
+    }
+
+    /** Hinweis, der bestätigt werden muss. */
+    public void showInfo(Window owner, String title, String header, String text) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION, text, ButtonType.OK);
+        alert.initOwner(owner);
+        alert.setTitle(title);
+        alert.setHeaderText(header);
+        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
+        alert.showAndWait();
+    }
+
+    /** Datensicherung (Feature 45). Ergebnis ist eine fertige Sicherung; nach dem Zurückspielen beendet sich BankDesk. */
+    public Optional<BackupResult> showBackup(Window owner) {
+        FXMLLoader loader = loader("/fxml/backup-dialog.fxml");
+        Parent root = load(loader);
+        BackupDialogController controller = loader.getController();
+
+        showAndWait(owner, root, "Datensicherung");
+        return controller.getResult();
     }
 
     /** Auswahl aus einer Liste (z. B. TAN-Verfahren). Leer = abgebrochen. */

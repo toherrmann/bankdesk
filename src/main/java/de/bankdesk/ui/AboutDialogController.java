@@ -2,6 +2,7 @@ package de.bankdesk.ui;
 
 import de.bankdesk.service.AboutInfo;
 import de.bankdesk.service.AboutService;
+import de.bankdesk.service.AppRestart;
 import de.bankdesk.service.AppSettings;
 import de.bankdesk.service.update.InstallKind;
 import de.bankdesk.service.update.UpdateCheck;
@@ -308,7 +309,7 @@ public class AboutDialogController {
             setVisible(updatePane, false);
             if (dialogs.ask(window(), "Update installiert", "Version " + check.release().version() + " ist installiert",
                     "Die neue Version gilt nach einem Neustart von BankDesk.", "Jetzt neu starten", "Später")) {
-                updates.restartOnExit();
+                AppRestart.onExit();
                 exit.run();
             }
         });

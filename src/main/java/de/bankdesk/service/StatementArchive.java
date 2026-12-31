@@ -6,13 +6,22 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Archivordner der Kontoauszüge: {@code <IBAN>/<Jahr>/Kontoauszug_<IBAN>_<Jahr>-<Nr>.pdf}. Dateien werden über eine
@@ -86,8 +95,66 @@ public class StatementArchive {
         return path;
     }
 
+    /** Ergebnis von {@link #restore}: tatsächlicher Pfad und ob die Datei neu geschrieben wurde. */
+    public record RestoredFile(String path, boolean created) {
+    }
+
+    /** Alle PDFs im Archiv als relative Pfade mit {@code /}, auch die gelöschter Konten (Datensicherung). */
+    public List<String> files() throws IOException {
+        if (!Files.isDirectory(root)) {
+            return List.of();
+        }
+        try (Stream<Path> paths = Files.walk(root)) {
+            return paths.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                    .map(path -> root.relativize(path).toString().replace('\\', '/'))
+                    .filter(path -> path.endsWith(".pdf")).sorted().toList();
+        }
+    }
+
+    /**
+     * Schreibt einen Auszug aus einer Datensicherung. Liegt er schon da, bleibt er; steht unter dem Namen etwas
+     * anderes, bekommt er den Hash-Zusatz (nie überschreiben).
+     */
+    public RestoredFile restore(String relativePath, InputStream pdf, String sha256) throws IOException {
+        Path target = resolve(relativePath);
+        Path dir = target.getParent();
+        Files.createDirectories(dir);
+        Path temp = Files.createTempFile(dir, ".kontoauszug", ".tmp");
+        try {
+            Files.copy(pdf, temp, StandardCopyOption.REPLACE_EXISTING);
+            if (!sha256(temp).equals(sha256)) {
+                throw new IOException("Ein Kontoauszug der Sicherung ist beschädigt.");
+            }
+            if (Files.exists(target) && !sha256(target).equals(sha256)) {
+                String name = target.getFileName().toString();
+                String base = name.endsWith(".pdf") ? name.substring(0, name.length() - ".pdf".length()) : name;
+                target = dir.resolve(base + "_" + sha256.substring(0, 8) + ".pdf");
+            }
+            boolean create = !Files.exists(target);
+            if (create) {
+                Files.move(temp, target);
+            } else if (!sha256(target).equals(sha256)) {
+                throw new IOException("Im Archivordner liegt schon eine andere Datei mit dem Namen "
+                        + target.getFileName() + ".");
+            }
+            return new RestoredFile(root.relativize(target).toString().replace('\\', '/'), create);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    private static String sha256(Path file) throws IOException {
+        try (InputStream in = Files.newInputStream(file)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            in.transferTo(new DigestOutputStream(OutputStream.nullOutputStream(), digest));
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Entfernt eine gerade geschriebene Datei wieder (Speichern in der Datenbank gescheitert). */
-    void deleteQuietly(String relativePath) {
+    public void deleteQuietly(String relativePath) {
         try {
             Files.deleteIfExists(resolve(relativePath));
         } catch (IOException | RuntimeException e) {

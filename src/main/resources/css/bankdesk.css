@@ -308,6 +308,18 @@
 .status-bar .label.mode-badge { -fx-background-radius: 8; -fx-padding: 1 8 1 8; -fx-font-size: 12px; -fx-font-weight: bold; }
 .status-bar .label.mode-badge.mode-mock { -fx-background-color: -bd-badge-mock; -fx-text-fill: -bd-badge-mock-text; }
 .status-bar .label.mode-badge.mode-live { -fx-background-color: -bd-badge-live; -fx-text-fill: -bd-badge-live-text; }
+/* Datensicherung; mit Erinnerung (reminder) orange */
+.status-bar .button.status-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 4;
+    -fx-text-fill: white;
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
+    -fx-padding: 2 10 2 10;
+    -fx-cursor: hand;
+}
+.status-bar .button.status-button:hover, .status-bar .button.status-button:focused { -fx-background-color: -bd-blue-dark; }
+.status-bar .button.status-button.reminder { -fx-background-color: -bd-orange-dark; -fx-font-weight: bold; }
 
 /* ---------- Dialoge ---------- */
 .dialog-header {

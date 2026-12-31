@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<!-- Datensicherung: alles in eine Datei sichern oder aus einer Datei wiederherstellen (Feature 45). -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="de.bankdesk.ui.BackupDialogController"
+            prefWidth="640">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css"/>
+    </stylesheets>
+
+    <fx:define>
+        <ToggleGroup fx:id="modeGroup"/>
+    </fx:define>
+
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-database"/>
+            <VBox spacing="2">
+                <Label text="Datensicherung" styleClass="dialog-title"/>
+                <Label text="Alle Daten in eine Datei sichern oder daraus wiederherstellen" styleClass="muted-small"/>
+            </VBox>
+        </HBox>
+    </top>
+
+    <center>
+        <VBox spacing="14">
+            <padding>
+                <Insets top="22" right="28" bottom="24" left="28"/>
+            </padding>
+
+            <HBox fx:id="modeBox" spacing="24">
+                <RadioButton fx:id="createRadio" text="Sichern" selected="true" minWidth="-Infinity" toggleGroup="$modeGroup"/>
+                <RadioButton fx:id="restoreRadio" text="Wiederherstellen" minWidth="-Infinity" toggleGroup="$modeGroup"/>
+            </HBox>
+
+            <VBox spacing="4">
+                <Label fx:id="fileLabel" text="Sicherungsdatei" styleClass="field-label"/>
+                <HBox spacing="8" alignment="CENTER_LEFT">
+                    <TextField fx:id="fileField" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                    <Button fx:id="browseButton" minWidth="-Infinity" styleClass="secondary" onAction="#onBrowse">
+                        <graphic><FontIcon iconLiteral="fas-folder-open"/></graphic>
+                        <tooltip><Tooltip text="Datei auswählen"/></tooltip>
+                    </Button>
+                </HBox>
+            </VBox>
+
+            <CheckBox fx:id="encryptBox" text="Mit Passwort verschlüsseln" selected="true" minWidth="-Infinity"/>
+            <Label fx:id="plainWarning" styleClass="error-text" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"
+                   visible="false" managed="false"
+                   text="Ohne Verschlüsselung kann jeder, der die Datei bekommt, alle Umsätze, IBANs, Kartennummern und Kontoauszüge lesen."/>
+
+            <VBox fx:id="passwordBox" spacing="6">
+                <Label text="Sicherungspasswort" styleClass="field-label"/>
+                <StackPane alignment="CENTER_RIGHT">
+                    <PasswordField fx:id="passwordField" styleClass="with-eye"/>
+                    <TextField fx:id="passwordVisibleField" styleClass="with-eye" visible="false" managed="false"/>
+                    <ToggleButton fx:id="showPasswordToggle" styleClass="field-eye" focusTraversable="false"
+                                  maxWidth="-Infinity" maxHeight="-Infinity">
+                        <StackPane.margin><Insets right="4"/></StackPane.margin>
+                        <graphic><FontIcon fx:id="showPasswordIcon" iconLiteral="fas-eye"/></graphic>
+                        <tooltip><Tooltip text="Passwort anzeigen oder verbergen"/></tooltip>
+                    </ToggleButton>
+                </StackPane>
+                <VBox fx:id="repeatBox" spacing="6">
+                    <Label text="Sicherungspasswort wiederholen" styleClass="field-label"/>
+                    <StackPane>
+                        <PasswordField fx:id="repeatField"/>
+                        <TextField fx:id="repeatVisibleField" visible="false" managed="false"/>
+                    </StackPane>
+                    <HBox spacing="6" alignment="TOP_LEFT">
+                        <FontIcon iconLiteral="fas-info-circle" styleClass="info-icon"/>
+                        <Label styleClass="hint" wrapText="true" HBox.hgrow="ALWAYS" maxWidth="Infinity" minHeight="-Infinity"
+                               text="Mindestens 8 Zeichen, unabhängig vom Masterpasswort. BankDesk speichert es nicht: Ohne das Passwort ist die Sicherung verloren."/>
+                    </HBox>
+                </VBox>
+            </VBox>
+
+            <VBox fx:id="previewBox" spacing="4" visible="false" managed="false">
+                <Label fx:id="previewLabel" styleClass="field-label-strong" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"/>
+                <Label fx:id="previewDetails" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"/>
+            </VBox>
+
+            <HBox spacing="6" alignment="TOP_LEFT">
+                <FontIcon iconLiteral="fas-shield-alt" styleClass="info-icon"/>
+                <Label fx:id="scopeHint" styleClass="hint" wrapText="true" HBox.hgrow="ALWAYS" maxWidth="Infinity" minHeight="-Infinity"/>
+            </HBox>
+
+            <HBox fx:id="busyBox" spacing="8" alignment="CENTER_LEFT" visible="false" managed="false">
+                <ProgressIndicator maxHeight="18" maxWidth="18"/>
+                <Label fx:id="busyLabel" styleClass="muted"/>
+            </HBox>
+            <Label fx:id="errorLabel" styleClass="error-text" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"
+                   visible="false" managed="false"/>
+        </VBox>
+    </center>
+
+    <bottom>
+        <HBox styleClass="dialog-buttons">
+            <Button fx:id="cancelButton" text="Abbrechen" minWidth="-Infinity" cancelButton="true" styleClass="secondary"
+                    onAction="#onCancel">
+                <graphic><FontIcon iconLiteral="fas-times"/></graphic>
+            </Button>
+            <Button fx:id="actionButton" text="Sichern" minWidth="-Infinity" defaultButton="true" styleClass="primary"
+                    onAction="#onAction">
+                <graphic><FontIcon fx:id="actionIcon" iconLiteral="fas-save"/></graphic>
+            </Button>
+        </HBox>
+    </bottom>
+
+</BorderPane>
