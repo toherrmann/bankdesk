@@ -20,6 +20,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import org.kordamp.ikonli.javafx.FontIcon;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
@@ -55,9 +56,9 @@ public class BackupDialogController {
     private final BackupService service;
     private final BankTaskRunner runner;
     private final DialogService dialogs;
-    /** Neustart vormerken und beenden; in Tests ersetzt. */
-    private final BooleanSupplier restart;
-    private final Runnable exit;
+    /** Startet BankDesk sich selbst neu oder beendet es sich nur? In Tests ersetzt. */
+    private final BooleanSupplier restarts;
+    private final Runnable restart;
 
     @FXML private HBox modeBox;
     @FXML private RadioButton createRadio;
@@ -92,17 +93,19 @@ public class BackupDialogController {
     private BackupResult result;
 
     @Autowired
-    public BackupDialogController(BackupService service, BankTaskRunner runner, DialogService dialogs) {
-        this(service, runner, dialogs, AppRestart::onExit, Platform::exit);
+    public BackupDialogController(BackupService service, BankTaskRunner runner, DialogService dialogs,
+                                  ObjectProvider<Restarter> restarter) {
+        this(service, runner, dialogs, AppRestart::available,
+                () -> restarter.getIfAvailable(() -> Platform::exit).restart());
     }
 
-    BackupDialogController(BackupService service, BankTaskRunner runner, DialogService dialogs, BooleanSupplier restart,
-                           Runnable exit) {
+    BackupDialogController(BackupService service, BankTaskRunner runner, DialogService dialogs, BooleanSupplier restarts,
+                           Runnable restart) {
         this.service = service;
         this.runner = runner;
         this.dialogs = dialogs;
+        this.restarts = restarts;
         this.restart = restart;
-        this.exit = exit;
     }
 
     @FXML
@@ -261,10 +264,9 @@ public class BackupDialogController {
         run("Sicherung wird zurückgespielt …", () -> service.restore(file, password), restored -> {
             clearPasswords();
             // Kein Weiterarbeiten: Hibernate und die Bereiche kennen noch die alten Daten
-            boolean restarts = restart.getAsBoolean();
             dialogs.showInfo(window(), "Datensicherung", "Die Sicherung ist zurückgespielt",
-                    restarts ? "BankDesk startet jetzt neu." : "BankDesk wird jetzt beendet. Bitte danach neu starten.");
-            exit.run();
+                    restarts.getAsBoolean() ? "BankDesk startet jetzt neu." : "BankDesk wird jetzt beendet. Bitte danach neu starten.");
+            restart.run();
         });
     }
 

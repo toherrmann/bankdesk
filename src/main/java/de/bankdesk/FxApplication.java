@@ -3,7 +3,10 @@ package de.bankdesk;
 import de.bankdesk.ui.AppIcons;
 import de.bankdesk.ui.DialogSizing;
 import de.bankdesk.ui.MainWindowSizing;
+import de.bankdesk.service.AppRestart;
 import de.bankdesk.ui.MasterPasswordDialogController;
+import de.bankdesk.ui.RestartWindowController;
+import de.bankdesk.ui.Restarter;
 import de.bankdesk.ui.UiState;
 import de.bankdesk.ui.UiStateBinder;
 import javafx.animation.PauseTransition;
@@ -15,6 +18,7 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import javafx.util.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -40,6 +44,8 @@ public class FxApplication extends Application {
 
     /** Systemproperty für den Starttest der Pakete: nach dem Hauptfenster beenden. */
     static final String SMOKE_TEST = "bankdesk.smoke-test";
+    /** Systemproperty, zusätzlich zu {@link #SMOKE_TEST}: statt zu beenden einmal neu starten. */
+    static final String SMOKE_RESTART = "bankdesk.smoke-restart";
 
     private final DatabaseGate gate = new DatabaseGate(AppHome.dataDir());
     private final CompletableFuture<ConfigurableApplicationContext> starting = new CompletableFuture<>();
@@ -81,6 +87,15 @@ public class FxApplication extends Application {
     public void stop() {
         log.info("BankDesk wird beendet.");
         // hier statt beim Schließen des Fensters: Platform.exit (Update, Starttest) beendet ohne es zu schließen
+        saveUiState();
+        gate.abort(); // falls Spring noch auf das Passwort wartet
+        if (context != null) {
+            context.close();
+        }
+        Platform.exit();
+    }
+
+    private void saveUiState() {
         if (captureUiState != null) {
             try {
                 captureUiState.run();
@@ -88,12 +103,41 @@ public class FxApplication extends Application {
             } catch (RuntimeException e) {
                 log.warn("Zustand der Oberfläche nicht gespeichert", e); // Beenden nie daran scheitern lassen
             }
+            captureUiState = null;
         }
-        gate.abort(); // falls Spring noch auf das Passwort wartet
-        if (context != null) {
-            context.close();
+    }
+
+    /**
+     * Neustart ({@link Restarter}): Wartefenster zeigen, Spring und Datenbank im Hintergrund schließen, das neue BankDesk
+     * starten und erst beenden, wenn es sein Fenster zeigt. Klappt das nicht, sagt es das Wartefenster.
+     */
+    private void restart() {
+        if (!AppRestart.available()) {
+            Platform.exit();
+            return;
         }
-        Platform.exit();
+        log.info("BankDesk startet neu.");
+        saveUiState(); // vor dem Schließen der Fenster
+        ConfigurableApplicationContext closing = context;
+        context = null; // stop() schließt ihn nicht noch einmal
+        Platform.setImplicitExit(false);
+        List<Window> open = List.copyOf(Window.getWindows());
+        RestartWindowController waiting = RestartWindowController.open();
+        open.forEach(Window::hide);
+        Thread thread = new Thread(() -> {
+            boolean shown = false;
+            try {
+                closing.close();
+                shown = AppRestart.startAndAwaitWindow();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (RuntimeException e) {
+                log.error("Neustart fehlgeschlagen", e);
+            }
+            Platform.runLater(shown ? Platform::exit : waiting::showFailed);
+        }, "bankdesk-restart");
+        // erst, wenn die geschlossenen Dialoge zurückgekehrt sind: Ihr Code kann noch Services brauchen
+        Platform.runLater(thread::start);
     }
 
     /**
@@ -120,6 +164,7 @@ public class FxApplication extends Application {
                 // Browser öffnen geht nur über die HostServices der laufenden JavaFX-Anwendung.
                 .initializers(ctx -> ctx.getBeanFactory().registerSingleton("browserOpener",
                         (de.bankdesk.ui.BrowserOpener) uri -> getHostServices().showDocument(uri.toString())))
+                .initializers(ctx -> ctx.getBeanFactory().registerSingleton("restarter", (Restarter) this::restart))
                 // nach asDatabaseName, die URL enthält den Datenbanknamen
                 .initializers(gate.initializer());
         ConfigurableApplicationContext started = builder.run(args);
@@ -164,11 +209,17 @@ public class FxApplication extends Application {
         };
         MainWindowSizing.keepOnScreen(stage);
         log.info("Hauptfenster geöffnet.");
+        boolean restarted = AppRestart.windowShown();
         if (Boolean.getBoolean(SMOKE_TEST)) {
             // Starttest der Pakete (Release-Workflow, Job smoke): normal beenden wie mit dem Fenster-Schließen, damit
             // auch stop() und das CDS-Archiv beim Beenden geprüft werden; die Pause lässt Hintergrundarbeit anlaufen.
             PauseTransition pause = new PauseTransition(Duration.seconds(3));
             pause.setOnFinished(event -> {
+                if (Boolean.getBoolean(SMOKE_RESTART) && !restarted) {
+                    log.info("Starttest: BankDesk wird neu gestartet.");
+                    restart();
+                    return;
+                }
                 log.info("Starttest: BankDesk wird beendet.");
                 Platform.exit();
             });
@@ -213,6 +264,7 @@ public class FxApplication extends Application {
                     Platform.exit();
                 });
         dialog.show();
+        AppRestart.windowShown();
     }
 
     /**

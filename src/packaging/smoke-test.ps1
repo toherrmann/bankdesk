@@ -1,5 +1,6 @@
 # Starttest der Release-Pakete (Job smoke im Release-Workflow), für Linux (.deb), Windows (.msi) und macOS (.dmg):
-# installieren wie ein Benutzer, „BankDesk Testbank“ (Mock-Bank, erfundene Daten) zweimal starten und beenden.
+# installieren wie ein Benutzer, „BankDesk Testbank“ (Mock-Bank, erfundene Daten) zweimal starten und beenden,
+# dann einmal mit Neustart (AppRestart).
 # Geprüft: Spring, verschlüsselte Datenbank, Flyway, Hauptfenster, normales Beenden (stop()), Datenordner und das
 # CDS-Archiv nach dem ersten Beenden (Feature 40). Nicht geprüft: Gatekeeper/SmartScreen, Schlüsselbund-Dialoge,
 # Update-Funktion. Das Masterpasswort ist ein erfundener Testwert für eine leere Datenbank.
@@ -60,7 +61,7 @@ if (Test-Path -LiteralPath $data) { throw "Datenordner $data gibt es schon; der 
 $env:BANKDESK_DB_PASSWORD = 'starttest-erfunden-1'
 $env:JAVA_TOOL_OPTIONS = '-Dbankdesk.smoke-test=true'
 
-function Invoke-BankDesk([string] $run) {
+function Invoke-BankDesk([string] $run, [int] $windowsExpected = 1) {
     $info = [System.Diagnostics.ProcessStartInfo]::new($command[0])
     foreach ($argument in $command | Select-Object -Skip 1) { $info.ArgumentList.Add($argument) }
     $info.UseShellExecute = $false
@@ -81,7 +82,7 @@ function Invoke-BankDesk([string] $run) {
     if ($process.ExitCode -ne 0) { throw "${run}: BankDesk endete mit $($process.ExitCode), Ausgabe in $LogDir\$run.out" }
     if (-not (Test-Path -LiteralPath $log)) { throw "${run}: kein Log unter $log" }
     $windows = @(Select-String -LiteralPath $log -Pattern 'Hauptfenster geöffnet')
-    if ($windows.Count -le $before) { throw "${run}: kein 'Hauptfenster geöffnet' in $log" }
+    if ($windows.Count -lt $before + $windowsExpected) { throw "${run}: 'Hauptfenster geöffnet' $($windows.Count - $before)-mal statt $windowsExpected-mal in $log" }
     $opened = [DateTimeOffset]::Parse(($windows[-1].Line -split '\s+')[0])
     $seconds = [math]::Round(($opened - $started).TotalSeconds, 1)
     Write-Host "${run}: Hauptfenster nach $seconds s, beendet mit 0"
@@ -93,11 +94,16 @@ if (-not (Test-Path -LiteralPath $archive)) { throw "CDS-Archiv $archive fehlt n
 $size = [math]::Round((Get-Item -LiteralPath $archive).Length / 1MB)
 Write-Host "CDS-Archiv $archive ($size MB)"
 $second = Invoke-BankDesk 'zweiter-start'
+# Neustart wie nach dem Zurückspielen einer Datensicherung (Bug 17): Das alte BankDesk endet erst mit 0, wenn das neue sein
+# Hauptfenster gezeigt hat; bleibt das aus, zeigt es eine Meldung und der Lauf scheitert an der Zeitgrenze.
+$env:JAVA_TOOL_OPTIONS = '-Dbankdesk.smoke-test=true -Dbankdesk.smoke-restart=true'
+$restart = Invoke-BankDesk 'neustart' 2
 Copy-Item -LiteralPath $log -Destination $LogDir
 
 if ($env:GITHUB_STEP_SUMMARY) {
     @("## Starttest $($PSVersionTable.OS)", '',
       '| Lauf | Hauptfenster nach |', '|---|---|',
-      "| erster Start | $first s |", "| zweiter Start (mit CDS-Archiv, $size MB) | $second s |", '') |
+      "| erster Start | $first s |", "| zweiter Start (mit CDS-Archiv, $size MB) | $second s |",
+      "| Neustart (zweites Fenster, ab dem ersten Start) | $restart s |", '') |
         Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
 }
