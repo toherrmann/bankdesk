@@ -55,6 +55,7 @@ class AboutDialogControllerTest {
     private final BankTaskRunner runner = mock(BankTaskRunner.class);
     private final DialogService dialogs = mock(DialogService.class);
     private final AtomicBoolean exited = new AtomicBoolean();
+    private final AtomicBoolean restarted = new AtomicBoolean();
     private Stage stage;
 
     @Start
@@ -71,8 +72,11 @@ class AboutDialogControllerTest {
         @SuppressWarnings("unchecked")
         ObjectProvider<BrowserOpener> opener = mock(ObjectProvider.class);
         when(opener.getIfAvailable()).thenReturn(browser);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<Restarter> restarter = mock(ObjectProvider.class);
+        when(restarter.getIfAvailable(any())).thenReturn(() -> restarted.set(true));
         AboutDialogController controller = new AboutDialogController(service, updates, settings, runner, dialogs, opener,
-                mock(StatusInfo.class));
+                mock(StatusInfo.class), restarter);
         controller.setExit(() -> exited.set(true));
         robot.interact(() -> FxTestSupport.show(stage, "/fxml/about-dialog.fxml", controller));
     }
@@ -202,6 +206,23 @@ class AboutDialogControllerTest {
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, exited::get);
 
         verify(updates).startInstaller(command);
+    }
+
+    @Test
+    void linuxInstalliertUndStartetNachRueckfrageNeu(FxRobot robot) throws Exception {
+        Path file = Path.of("/tmp/erika/updates/BankDesk-1.3.0-linux-x64.rpm");
+        List<String> command = List.of("pkexec", "dnf", "install", "-y", file.toString());
+        when(updates.lastCheck()).thenReturn(Optional.of(update(InstallKind.RPM, Optional.of(MSI))));
+        when(dialogs.ask(any(), anyString(), anyString(), anyString(), anyString(), anyString())).thenReturn(true);
+        when(updates.download(any(), any(), any())).thenReturn(file);
+        when(updates.installCommand(file)).thenReturn(command);
+        when(updates.runInstaller(command)).thenReturn(0);
+        show(robot);
+
+        robot.interact(() -> robot.lookup("#installButton").queryButton().fire());
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, restarted::get);
+
+        assertThat(exited).isFalse(); // beendet sich erst, wenn das neue BankDesk sein Fenster zeigt
     }
 
     @Test

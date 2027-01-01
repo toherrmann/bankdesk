@@ -2,7 +2,6 @@ package de.bankdesk.ui;
 
 import de.bankdesk.service.AboutInfo;
 import de.bankdesk.service.AboutService;
-import de.bankdesk.service.AppRestart;
 import de.bankdesk.service.AppSettings;
 import de.bankdesk.service.update.InstallKind;
 import de.bankdesk.service.update.UpdateCheck;
@@ -56,6 +55,7 @@ public class AboutDialogController {
     private final DialogService dialogs;
     private final ObjectProvider<BrowserOpener> opener;
     private final StatusInfo statusInfo;
+    private final ObjectProvider<Restarter> restarter;
     /** Beendet BankDesk regulär ({@code FxApplication.stop} schließt Spring und Datenbank); in Tests ersetzbar. */
     private Runnable exit = Platform::exit;
 
@@ -84,7 +84,8 @@ public class AboutDialogController {
     private Task<?> download;
 
     public AboutDialogController(AboutService service, UpdateService updates, AppSettings settings, BankTaskRunner runner,
-                                 DialogService dialogs, ObjectProvider<BrowserOpener> opener, StatusInfo statusInfo) {
+                                 DialogService dialogs, ObjectProvider<BrowserOpener> opener, StatusInfo statusInfo,
+                                 ObjectProvider<Restarter> restarter) {
         this.service = service;
         this.updates = updates;
         this.settings = settings;
@@ -92,6 +93,7 @@ public class AboutDialogController {
         this.dialogs = dialogs;
         this.opener = opener;
         this.statusInfo = statusInfo;
+        this.restarter = restarter;
     }
 
     void setExit(Runnable exit) {
@@ -309,8 +311,7 @@ public class AboutDialogController {
             setVisible(updatePane, false);
             if (dialogs.ask(window(), "Update installiert", "Version " + check.release().version() + " ist installiert",
                     "Die neue Version gilt nach einem Neustart von BankDesk.", "Jetzt neu starten", "Später")) {
-                AppRestart.onExit();
-                exit.run();
+                restarter.getIfAvailable(() -> () -> exit.run()).restart();
             }
         });
         task.setOnFailed(event -> {

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<!-- Wartefenster beim Neustart; der Controller wird von FXMLLoader selbst erzeugt (keine Spring-Bean). -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            fx:controller="de.bankdesk.ui.RestartWindowController"
+            prefWidth="460">
+
+    <stylesheets>
+        <URL value="@/css/bankdesk.css"/>
+    </stylesheets>
+
+    <top>
+        <HBox styleClass="dialog-header">
+            <FontIcon iconLiteral="fas-hourglass-half"/>
+            <Label text="BankDesk startet neu" styleClass="dialog-title"/>
+        </HBox>
+    </top>
+
+    <center>
+        <VBox spacing="16">
+            <padding>
+                <Insets top="22" right="28" bottom="24" left="28"/>
+            </padding>
+            <HBox spacing="16" alignment="CENTER_LEFT">
+                <ProgressIndicator fx:id="progress" prefWidth="36" prefHeight="36" minWidth="36" minHeight="36"/>
+                <Label fx:id="messageLabel" text="Einen Moment bitte, BankDesk öffnet sich gleich wieder."
+                       wrapText="true" minHeight="-Infinity" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+            </HBox>
+            <HBox alignment="CENTER_RIGHT">
+                <Button fx:id="quitButton" text="BankDesk beenden" onAction="#quit" minWidth="-Infinity"
+                        visible="false" managed="false"/>
+            </HBox>
+        </VBox>
+    </center>
+</BorderPane>
