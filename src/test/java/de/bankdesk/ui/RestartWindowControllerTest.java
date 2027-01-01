@@ -8,6 +8,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.testfx.api.FxRobot;
 import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
+import org.testfx.framework.junit5.Stop;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -21,9 +22,15 @@ class RestartWindowControllerTest {
     private Stage stage;
 
     @Start
-    void start(Stage stage) {
-        this.stage = stage;
+    void start(Stage shared) {
+        // Eigenes Fenster: Das gemeinsame von TestFX behielte feste Größe und gesperrtes Schließen für die nächsten Tests
+        stage = new Stage();
         controller = RestartWindowController.open(stage, () -> exited.set(true));
+    }
+
+    @Stop
+    void stop() {
+        stage.hide();
     }
 
     @Test
