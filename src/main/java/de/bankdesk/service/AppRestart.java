@@ -77,7 +77,8 @@ public class AppRestart {
     /**
      * Befehle der Reihe nach, der nächste nur, wenn der vorige kein Fenster brachte. Unter Linux zuerst in einem eigenen
      * systemd-Scope: Läuft BankDesk als systemd-Dienst, beendet systemd mit dem alten Prozess sonst auch den neuen
-     * (nachgestellt 01.01.2027 mit systemd-run; UNGEPRÜFT, ob GNOME unter Fedora BankDesk so startet).
+     * (nachgestellt 01.01.2027 mit systemd-run). GEPRÜFT (Fedora mit GNOME, 02.01.2027): Der Neustart klappt mit 1.3.2,
+     * mit 1.3.1 (ohne Scope) nicht; ob GNOME BankDesk als Dienst startet, ist nicht festgestellt.
      */
     static List<List<String>> commands(String launcher, String os) {
         List<String> direct = List.of(launcher);
